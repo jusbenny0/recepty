@@ -1,0 +1,278 @@
+"use server";
+
+import { db } from "@/db";
+import { user as userTable, account as accountTable, session as sessionTable, recipes as recipesTable } from "@/db/schema";
+import { eq, and, sql } from "drizzle-orm";
+import { randomUUID } from "crypto";
+import { hashPassword } from "@better-auth/utils/password";
+import { requireAdmin, requireAuthorizedSession } from "@/lib/auth-access";
+
+function handleUniqueConstraintError(err: unknown): never {
+  const errorObj = err as {
+    code?: string;
+    constraint?: string;
+    detail?: string;
+    message?: string;
+    cause?: { code?: string; constraint?: string; detail?: string; message?: string };
+  };
+
+  const code = errorObj?.code ?? errorObj?.cause?.code ?? "";
+  const detail = (errorObj?.detail ?? errorObj?.cause?.detail ?? "").toLowerCase();
+  const message = (errorObj?.message ?? errorObj?.cause?.message ?? "").toLowerCase();
+
+  const isUniqueViolation =
+    code === "23505" ||
+    message.includes("23505") ||
+    message.includes("unique constraint") ||
+    message.includes("duplicate key");
+
+  if (isUniqueViolation) {
+    if (detail.includes("username") || message.includes("username")) {
+      throw new Error("Uživatel s tímto uživatelským jménem už existuje.");
+    }
+    throw new Error("Uživatel se zadanými údaji již existuje.");
+  }
+
+  if (err instanceof Error && !code) {
+    throw err;
+  }
+
+  console.error("Chyba při operaci v databázi:", errorObj?.code || "unknown", err);
+  throw new Error("Operaci se nepodařilo dokončit. Zkuste to prosím znovu.");
+}
+
+/**
+ * List all users (admin only).
+ */
+export async function getUsers() {
+  await requireAdmin();
+
+  return await db
+    .select({
+      id: userTable.id,
+      name: userTable.name,
+      username: userTable.username,
+      displayUsername: userTable.displayUsername,
+      isAdmin: userTable.isAdmin,
+      mustChangePassword: userTable.mustChangePassword,
+      createdAt: userTable.createdAt,
+      updatedAt: userTable.updatedAt,
+      lastLoginAt: sql<Date | null>`(SELECT max(${sessionTable.createdAt}) FROM ${sessionTable} WHERE ${sessionTable.userId} = ${userTable.id})`,
+    })
+    .from(userTable)
+    .orderBy(userTable.createdAt);
+}
+
+/**
+ * Create a new user with a username and a temporary password (admin only).
+ * The user must set a new password on first login (mustChangePassword = true).
+ */
+export async function createUser(input: {
+  username: string;
+  password: string;
+  isAdmin?: boolean;
+}) {
+  await requireAdmin();
+
+  const rawUsername = input.username?.trim() ?? "";
+  const username = rawUsername.toLowerCase();
+
+  if (!rawUsername || !input.password) {
+    throw new Error("Uživatelské jméno a heslo jsou povinné.");
+  }
+  if (rawUsername.length < 2 || rawUsername.length > 100) {
+    throw new Error("Uživatelské jméno musí mít 2 až 100 znaků.");
+  }
+  if (!/^[\p{L}\p{N}_.\s-]+$/u.test(rawUsername)) {
+    throw new Error("Uživatelské jméno smí obsahovat jen písmena, čísla, mezery, tečky a pomlčky.");
+  }
+  if (input.password.length < 6) {
+    throw new Error("Heslo musí mít alespoň 6 znaků.");
+  }
+
+  const existing = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.username, username));
+
+  if (existing.length > 0) {
+    throw new Error("Uživatel s tímto uživatelským jménem už existuje.");
+  }
+
+  const userId = randomUUID();
+  const accountId = randomUUID();
+  const now = new Date();
+  const hash = await hashPassword(input.password);
+  const email = `${username}@recepty.local`;
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(userTable).values({
+        id: userId,
+        name: rawUsername,
+        username,
+        displayUsername: rawUsername,
+        email,
+        emailVerified: true,
+        mustChangePassword: true,
+        isAdmin: Boolean(input.isAdmin),
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await tx.insert(accountTable).values({
+        id: accountId,
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: hash,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+  } catch (err) {
+    handleUniqueConstraintError(err);
+  }
+
+  return { success: true };
+}
+
+/**
+ * Admin reset of user's password to a new temporary one (re-triggers first-login flow).
+ */
+export async function resetUserPassword(userId: string, tempPassword: string) {
+  await requireAdmin();
+
+  const [targetUser] = await db
+    .select({
+      id: userTable.id,
+      username: userTable.username,
+      name: userTable.name,
+    })
+    .from(userTable)
+    .where(eq(userTable.id, userId));
+
+  if (!targetUser) {
+    throw new Error("Uživatel nenalezen.");
+  }
+
+  if (tempPassword.length < 6) {
+    throw new Error("Dočasné heslo musí mít alespoň 6 znaků.");
+  }
+
+  const hash = await hashPassword(tempPassword);
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(accountTable)
+      .set({ password: hash, updatedAt: now })
+      .where(and(eq(accountTable.userId, userId), eq(accountTable.providerId, "credential")))
+      .returning({ id: accountTable.id });
+
+    if (updated.length === 0) {
+      throw new Error("Credential účet nenalezen.");
+    }
+
+    await tx
+      .update(userTable)
+      .set({ mustChangePassword: true, updatedAt: now })
+      .where(eq(userTable.id, userId));
+
+    // Revoke all existing sessions for this user
+    await tx.delete(sessionTable).where(eq(sessionTable.userId, userId));
+  });
+
+  return { success: true };
+}
+
+/**
+ * Delete another user (admin only, never self).
+ */
+export async function deleteUser(userId: string) {
+  const { session } = await requireAdmin();
+
+  if (session.user.id === userId) {
+    throw new Error("Nemůžete smazat svůj vlastní účet.");
+  }
+
+  const [target] = await db
+    .select({ id: userTable.id, isAdmin: userTable.isAdmin })
+    .from(userTable)
+    .where(eq(userTable.id, userId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error("Uživatel nenalezen.");
+  }
+
+  if (target.isAdmin) {
+    const [adminCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(userTable)
+      .where(eq(userTable.isAdmin, true));
+
+    if ((adminCount?.count ?? 0) <= 1) {
+      throw new Error("Posledního administrátora nelze smazat.");
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    // Reassign recipes to current admin so recipes are not orphaned
+    await tx
+      .update(recipesTable)
+      .set({ user_id: session.user.id })
+      .where(eq(recipesTable.user_id, userId));
+
+    // Delete user (cascades to session and account)
+    await tx.delete(userTable).where(eq(userTable.id, userId));
+  });
+
+  return { success: true };
+}
+
+/**
+ * Change own password (strictly gated to signed-in user during mustChangePassword flow).
+ */
+export async function setUserPassword(newPassword: string, confirmPassword: string) {
+  const { session, user: currentUser } = await requireAuthorizedSession({
+    allowMustChangePassword: true,
+  });
+
+  if (!currentUser.mustChangePassword) {
+    throw new Error("Nastavení počátečního hesla není vyžadováno.");
+  }
+
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error("Nové heslo musí mít alespoň 6 znaků.");
+  }
+
+  if (newPassword !== confirmPassword) {
+    throw new Error("Hesla se neshodují.");
+  }
+
+  const hash = await hashPassword(newPassword);
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(accountTable)
+      .set({ password: hash, updatedAt: now })
+      .where(and(eq(accountTable.userId, session.user.id), eq(accountTable.providerId, "credential")))
+      .returning({ id: accountTable.id });
+
+    if (updated.length === 0) {
+      throw new Error("Credential účet nenalezen.");
+    }
+
+    await tx
+      .update(userTable)
+      .set({
+        mustChangePassword: false,
+        updatedAt: now,
+      })
+      .where(eq(userTable.id, session.user.id));
+  });
+
+  return { success: true };
+}

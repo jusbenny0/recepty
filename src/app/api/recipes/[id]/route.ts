@@ -1,0 +1,413 @@
+import { NextResponse } from "next/server";
+import { db } from "@/db";
+import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
+import { eq, and, asc } from "drizzle-orm";
+import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
+import { parseIngredientsText } from "@/lib/ingredients";
+import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: rawId } = await params;
+  const id = parseInt(rawId, 10);
+
+  if (isNaN(id)) {
+    return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
+  }
+
+  try {
+    const [recipe] = await db
+      .select()
+      .from(recipes)
+      .where(eq(recipes.id, id));
+
+    if (!recipe) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+
+    const { session } = await getSessionAccess();
+    if (!session?.user) {
+      return NextResponse.json(
+        { error: "Vyžadováno přihlášení (Unauthorized)" },
+        { status: 401 }
+      );
+    }
+    let isOwner = false;
+    let isAdmin = false;
+
+    if (session?.user) {
+      const [u] = await db
+        .select({ id: userTable.id, isAdmin: userTable.isAdmin })
+        .from(userTable)
+        .where(eq(userTable.id, session.user.id))
+        .limit(1);
+
+      if (u) {
+        isAdmin = Boolean(u.isAdmin);
+        isOwner = recipe.user_id === u.id;
+      }
+    }
+
+    // Private recipe: only author or admin can view; everyone else gets 404
+    if (recipe.visibility === "private" && !isOwner && !isAdmin) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+
+    // Sticky notes: only owner and admin can view notes
+    let notes: (typeof stickyNotes.$inferSelect)[] = [];
+    if (isOwner || isAdmin) {
+      notes = await db
+        .select()
+        .from(stickyNotes)
+        .where(eq(stickyNotes.recipe_id, id))
+        .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id));
+    }
+
+    let isFavorite = false;
+    if (session?.user) {
+      const [fav] = await db
+        .select({ id: userFavorites.id })
+        .from(userFavorites)
+        .where(and(eq(userFavorites.userId, session.user.id), eq(userFavorites.recipeId, id)))
+        .limit(1);
+      isFavorite = Boolean(fav);
+    }
+
+    return NextResponse.json({
+      ...recipe,
+      is_favorite: isFavorite,
+      sticky_notes: notes,
+    });
+  } catch (err) {
+    console.error("GET /api/recipes/[id] error:", err);
+    return NextResponse.json(
+      { error: "Chyba při načítání receptu" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: rawId } = await params;
+  const id = parseInt(rawId, 10);
+
+  if (isNaN(id)) {
+    return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
+  }
+
+  let currentUser;
+  try {
+    const authResult = await requireAuthorizedSession();
+    currentUser = authResult.user;
+  } catch (authErr) {
+    const msg = authErr instanceof Error ? authErr.message : "Unauthorized";
+    return NextResponse.json({ error: msg }, { status: 401 });
+  }
+
+  try {
+    const [existing] = await db
+      .select()
+      .from(recipes)
+      .where(eq(recipes.id, id));
+
+    if (!existing) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+
+    // Only owner or admin may modify the recipe
+    if (existing.user_id !== currentUser.id && !currentUser.isAdmin) {
+      return NextResponse.json(
+        { error: "Nemáte oprávnění upravovat tento recept" },
+        { status: 403 }
+      );
+    }
+
+    const contentType = request.headers.get("content-type") || "";
+    const updateData: Partial<typeof recipes.$inferInsert> = {
+      updated_at: new Date(),
+    };
+
+    let newPhotoKey: string | null = null;
+    const oldPhotoKey = existing.photo_key;
+
+    let favToUpdate: boolean | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const title = formData.get("title");
+      const description = formData.get("description");
+      const instructions = formData.get("instructions");
+      const rawIngredients = formData.get("ingredients");
+      const photoFile = formData.get("photo") as File | null;
+      const rawVisibility = formData.get("visibility");
+
+      if (title !== null) {
+        const titleStr = (title as string).trim();
+        if (!titleStr) {
+          return NextResponse.json({ error: "Název receptu nemůže být prázdný" }, { status: 400 });
+        }
+        if (titleStr.length > 200) {
+          return NextResponse.json({ error: "Název receptu může mít maximálně 200 znaků" }, { status: 400 });
+        }
+        updateData.title = titleStr;
+      }
+
+      if (description !== null) {
+        updateData.description = (description as string).trim() || null;
+      }
+
+      if (instructions !== null) {
+        const instStr = (instructions as string).trim();
+        if (!instStr) {
+          return NextResponse.json({ error: "Postup nemůže být prázdný" }, { status: 400 });
+        }
+        updateData.instructions = instStr;
+      }
+
+      if (rawIngredients !== null) {
+        let ingredients: Ingredient[] = [];
+        if (typeof rawIngredients === "string") {
+          try {
+            const parsed = JSON.parse(rawIngredients);
+            if (Array.isArray(parsed)) {
+              ingredients = parsed;
+            } else {
+              ingredients = parseIngredientsText(rawIngredients);
+            }
+          } catch {
+            ingredients = parseIngredientsText(rawIngredients);
+          }
+        }
+        if (ingredients.length === 0) {
+          return NextResponse.json({ error: "Zadejte alespoň jednu ingredienci" }, { status: 400 });
+        }
+        updateData.ingredients = ingredients;
+      }
+
+      if (photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0) {
+        const arrayBuffer = await photoFile.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        newPhotoKey = await processAndSavePhoto(buffer);
+        updateData.photo_key = newPhotoKey;
+      }
+
+      const rawTags = formData.get("tags");
+      if (rawTags !== null) {
+        let tags: string[] = [];
+        const rawStr = String(rawTags);
+        try {
+          const parsed = JSON.parse(rawStr);
+          if (Array.isArray(parsed)) {
+            tags = parsed.map((t) => String(t).trim()).filter(Boolean);
+          } else {
+            tags = rawStr.split(",").map((t) => t.trim()).filter(Boolean);
+          }
+        } catch {
+          tags = rawStr.split(",").map((t) => t.trim()).filter(Boolean);
+        }
+        updateData.tags = tags;
+      }
+
+      const rawServings = formData.get("servings");
+      if (rawServings !== null) {
+        const parsed = parseInt(String(rawServings), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          updateData.servings = parsed;
+        }
+      }
+
+      const rawFav = formData.get("is_favorite");
+      if (rawFav !== null) {
+        favToUpdate = rawFav === "true" || rawFav === "1";
+      }
+
+      if (rawVisibility !== null) {
+        const visStr = String(rawVisibility).trim();
+        updateData.visibility = visStr === "public" ? "public" : "private";
+      }
+    } else {
+      // JSON body
+      const body = await request.json();
+      if (body.title !== undefined) {
+        const titleStr = String(body.title).trim();
+        if (!titleStr) {
+          return NextResponse.json({ error: "Název receptu nemůže být prázdný" }, { status: 400 });
+        }
+        if (titleStr.length > 200) {
+          return NextResponse.json({ error: "Název receptu může mít maximálně 200 znaků" }, { status: 400 });
+        }
+        updateData.title = titleStr;
+      }
+
+      if (body.description !== undefined) {
+        updateData.description = body.description ? String(body.description).trim() : null;
+      }
+
+      if (body.instructions !== undefined) {
+        const instStr = String(body.instructions).trim();
+        if (!instStr) {
+          return NextResponse.json({ error: "Postup nemůže být prázdný" }, { status: 400 });
+        }
+        updateData.instructions = instStr;
+      }
+
+      if (body.ingredients !== undefined) {
+        let ingredients: Ingredient[] = [];
+        if (Array.isArray(body.ingredients)) {
+          ingredients = body.ingredients;
+        } else if (typeof body.ingredients === "string") {
+          ingredients = parseIngredientsText(body.ingredients);
+        }
+        if (ingredients.length === 0) {
+          return NextResponse.json({ error: "Zadejte alespoň jednu ingredienci" }, { status: 400 });
+        }
+        updateData.ingredients = ingredients;
+      }
+
+      if (body.tags !== undefined) {
+        let tags: string[] = [];
+        if (Array.isArray(body.tags)) {
+          tags = body.tags.map((t: unknown) => String(t).trim()).filter(Boolean);
+        } else if (typeof body.tags === "string") {
+          try {
+            const parsed = JSON.parse(body.tags);
+            if (Array.isArray(parsed)) {
+              tags = parsed.map((t: unknown) => String(t).trim()).filter(Boolean);
+            } else {
+              tags = body.tags.split(",").map((t: string) => t.trim()).filter(Boolean);
+            }
+          } catch {
+            tags = body.tags.split(",").map((t: string) => t.trim()).filter(Boolean);
+          }
+        }
+        updateData.tags = tags;
+      }
+
+      if (body.servings !== undefined) {
+        const parsed = parseInt(String(body.servings), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          updateData.servings = parsed;
+        }
+      }
+
+      if (body.is_favorite !== undefined) {
+        favToUpdate = Boolean(body.is_favorite);
+      }
+
+      if (body.visibility !== undefined) {
+        updateData.visibility = String(body.visibility).trim() === "public" ? "public" : "private";
+      }
+    }
+
+    try {
+      const [updated] = await db
+        .update(recipes)
+        .set(updateData)
+        .where(eq(recipes.id, id))
+        .returning();
+
+      // If a new photo was uploaded and successfully saved to DB, clean up the old photo
+      if (newPhotoKey && oldPhotoKey && newPhotoKey !== oldPhotoKey) {
+        await deletePhotoFile(oldPhotoKey);
+      }
+
+      if (favToUpdate !== null) {
+        if (favToUpdate) {
+          await db
+            .insert(userFavorites)
+            .values({
+              userId: currentUser.id,
+              recipeId: id,
+            })
+            .onConflictDoNothing();
+        } else {
+          await db
+            .delete(userFavorites)
+            .where(
+              and(eq(userFavorites.userId, currentUser.id), eq(userFavorites.recipeId, id))
+            );
+        }
+      }
+
+      return NextResponse.json({
+        ...updated,
+        is_favorite: favToUpdate ?? undefined,
+      });
+    } catch (dbErr) {
+      if (newPhotoKey) {
+        await deletePhotoFile(newPhotoKey);
+      }
+      throw dbErr;
+    }
+  } catch (err: unknown) {
+    console.error("PATCH /api/recipes/[id] error:", err);
+    return NextResponse.json(
+      { error: "Při úpravě receptu došlo k interní chybě serveru." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: rawId } = await params;
+  const id = parseInt(rawId, 10);
+
+  if (isNaN(id)) {
+    return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
+  }
+
+  let currentUser;
+  try {
+    const authResult = await requireAuthorizedSession();
+    currentUser = authResult.user;
+  } catch (authErr) {
+    const msg = authErr instanceof Error ? authErr.message : "Unauthorized";
+    return NextResponse.json({ error: msg }, { status: 401 });
+  }
+
+  try {
+    const [recipe] = await db
+      .select()
+      .from(recipes)
+      .where(eq(recipes.id, id));
+
+    if (!recipe) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+
+    // Only owner or admin may delete the recipe
+    if (recipe.user_id !== currentUser.id && !currentUser.isAdmin) {
+      return NextResponse.json(
+        { error: "Nemáte oprávnění smazat tento recept" },
+        { status: 403 }
+      );
+    }
+
+    // Cascade delete on recipes will automatically delete sticky notes in Postgres
+    await db.delete(recipes).where(eq(recipes.id, id));
+
+    // Delete photo file from disk
+    if (recipe.photo_key) {
+      await deletePhotoFile(recipe.photo_key);
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Recept byl úspěšně smazán",
+    });
+  } catch (err) {
+    console.error("DELETE /api/recipes/[id] error:", err);
+    return NextResponse.json(
+      { error: "Nepodařilo se smazat recept" },
+      { status: 500 }
+    );
+  }
+}

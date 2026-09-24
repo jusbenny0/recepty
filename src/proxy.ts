@@ -1,0 +1,125 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionCookie } from "better-auth/cookies";
+import { auth } from "@/lib/auth";
+
+/**
+ * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
+ * - Blocks anonymous users across all routes:
+ *   - /api/* returns 401 Unauthorized (except /api/auth/*)
+ *   - Pages redirect to /login with ?redirect=...
+ * - Authenticated users with mustChangePassword are redirected to /set-password
+ * - Authenticated users visiting /login are redirected to /recepty
+ */
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const sessionCookie = getSessionCookie(request);
+
+  // 1. Auth endpoints: always allowed
+  if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
+    return NextResponse.next();
+  }
+
+  // 2. Login page
+  if (pathname === "/login") {
+    if (sessionCookie) {
+      try {
+        const session = await auth.api.getSession({
+          headers: request.headers,
+        });
+
+        if (session?.user) {
+          if ((session.user as { mustChangePassword?: boolean })?.mustChangePassword) {
+            return NextResponse.redirect(new URL("/set-password", request.url));
+          }
+          return NextResponse.redirect(new URL("/recepty", request.url));
+        }
+      } catch (err) {
+        console.error("[proxy] Error checking session on /login:", err);
+      }
+    }
+    return NextResponse.next();
+  }
+
+  // 3. Set-password page
+  if (pathname === "/set-password") {
+    if (!sessionCookie) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Helper to build redirect URL
+  const getLoginRedirect = () => {
+    return NextResponse.redirect(new URL("/login", request.url));
+  };
+
+  // 4. Any API request (/api/* including /api/photos/*, /api/recipes/*, etc.)
+  if (pathname.startsWith("/api/")) {
+    if (!sessionCookie) {
+      return NextResponse.json(
+        { error: "Vyžadováno přihlášení (Unauthorized)" },
+        { status: 401 }
+      );
+    }
+
+    try {
+      const session = await auth.api.getSession({
+        headers: request.headers,
+      });
+
+      if (!session?.user) {
+        return NextResponse.json(
+          { error: "Vyžadováno přihlášení (Unauthorized)" },
+          { status: 401 }
+        );
+      }
+
+      if ((session.user as { mustChangePassword?: boolean })?.mustChangePassword) {
+        return NextResponse.json(
+          { error: "Vyžadována změna hesla" },
+          { status: 403 }
+        );
+      }
+    } catch {
+      return NextResponse.json(
+        { error: "Vyžadováno přihlášení (Unauthorized)" },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.next();
+  }
+
+  // 5. All application pages (/, /recepty, /recepty/*, /admin, etc.)
+  if (!sessionCookie) {
+    return getLoginRedirect();
+  }
+
+  try {
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
+
+    if (!session?.user) {
+      return getLoginRedirect();
+    }
+
+    if ((session.user as { mustChangePassword?: boolean })?.mustChangePassword) {
+      return NextResponse.redirect(new URL("/set-password", request.url));
+    }
+  } catch (err) {
+    console.error("[proxy] Error verifying session:", err);
+    return getLoginRedirect();
+  }
+
+  return NextResponse.next();
+}
+
+export default proxy;
+export const middleware = proxy;
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|manifest.json|icons/|apple-touch-icon.png|opengraph-image.png|twitter-image.png).*)",
+  ],
+};
