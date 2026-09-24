@@ -195,8 +195,8 @@ else
 fi
 
 # Verify in DB that recipe and notes are completely gone (Cascade check)
-psql -h localhost -U postgres -d recepty -c "SELECT count(*) FROM recipes WHERE id = ${RECIPE_ID};"
-psql -h localhost -U postgres -d recepty -c "SELECT count(*) FROM sticky_notes WHERE recipe_id = ${RECIPE_ID};"
+PGPASSWORD=postgres psql -h localhost -U postgres -d recepty -c "SELECT count(*) FROM recipes WHERE id = ${RECIPE_ID};"
+PGPASSWORD=postgres psql -h localhost -U postgres -d recepty -c "SELECT count(*) FROM sticky_notes WHERE recipe_id = ${RECIPE_ID};"
 
 echo ""
 echo "ALL API & CURL TESTS PASSED SUCCESSFULLY!"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/db";
-import { recipes, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
+import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { RecipeDetailView } from "@/components/recipe/RecipeDetailView";
 import { getSessionAccess } from "@/lib/auth-access";
@@ -60,10 +60,13 @@ export async function generateMetadata({
 
 export default async function RecipeDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ v?: string }>;
 }) {
   const { id: rawId } = await params;
+  const requestedVariationId = Number.parseInt((await searchParams).v ?? "", 10);
   const id = parseInt(rawId, 10);
 
   if (isNaN(id)) {
@@ -116,15 +119,21 @@ export default async function RecipeDetailPage({
   const canEdit = isOwner || isAdmin;
   const canManageNotes = isOwner || isAdmin;
 
-  // Sticky notes: only owner and admin can view notes
-  let notes: (typeof stickyNotes.$inferSelect)[] = [];
-  if (canManageNotes) {
-    notes = await db
-      .select()
-      .from(stickyNotes)
-      .where(eq(stickyNotes.recipe_id, id))
-      .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id));
-  }
+  // Variace (sticky notes): vidí je každý, kdo vidí recept; upravovat je smí jen autor nebo admin
+  const notes = await db
+    .select()
+    .from(stickyNotes)
+    .where(eq(stickyNotes.recipe_id, id))
+    .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id));
+
+  const variations = await db
+    .select()
+    .from(recipeVariations)
+    .where(eq(recipeVariations.recipe_id, id))
+    .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+  const initialVariationId = variations.some((variation) => variation.id === requestedVariationId)
+    ? requestedVariationId
+    : null;
 
   return (
     <RecipeDetailView
@@ -133,6 +142,9 @@ export default async function RecipeDetailPage({
         is_favorite: isFavorite,
       }}
       notes={notes}
+      initialVariations={variations}
+      initialVariationId={initialVariationId}
+      user={session.user}
       canEdit={canEdit}
       canManageNotes={canManageNotes}
       isLoggedIn={Boolean(session?.user)}

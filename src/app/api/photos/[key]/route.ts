@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getPhotoBuffer } from "@/lib/photos";
 import { db } from "@/db";
-import { recipes, user as userTable } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { eq, or } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 
 export async function GET(
@@ -15,7 +15,8 @@ export async function GET(
   }
 
   try {
-    // Lookup recipe by photo_key to determine visibility and ownership
+    // Resolve either a base-recipe photo or a variation photo to its parent recipe.
+    // Visibility always comes from the parent; unknown keys never fall through to disk.
     const [recipe] = await db
       .select({
         id: recipes.id,
@@ -23,7 +24,8 @@ export async function GET(
         visibility: recipes.visibility,
       })
       .from(recipes)
-      .where(eq(recipes.photo_key, key))
+      .leftJoin(recipeVariations, eq(recipeVariations.recipe_id, recipes.id))
+      .where(or(eq(recipes.photo_key, key), eq(recipeVariations.photo_key, key)))
       .limit(1);
 
     if (!recipe) {

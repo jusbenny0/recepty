@@ -7,6 +7,16 @@ export interface Ingredient {
   unit: string;
 }
 
+export type IngredientChange =
+  | { type: 'add'; ingredient: Ingredient }
+  | { type: 'remove'; name: string }
+  | { type: 'replace'; name: string; ingredient: Ingredient };
+
+export interface VariationChanges {
+  version: 1;
+  ingredients: IngredientChange[];
+}
+
 export const PASTEL_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange'] as const;
 export type PastelColor = (typeof PASTEL_COLORS)[number];
 
@@ -94,6 +104,24 @@ export const recipes = pgTable('recipes', {
   index('idx_recipes_visibility').on(table.visibility),
 ]);
 
+export const recipeVariations = pgTable('recipe_variations', {
+  id: serial('id').primaryKey(),
+  recipe_id: integer('recipe_id')
+    .notNull()
+    .references(() => recipes.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 200 }).notNull(),
+  description: text('description').notNull(),
+  changes: jsonb('changes').$type<VariationChanges>().notNull().default(sql`'{"version":1,"ingredients":[]}'::jsonb`),
+  instructions_override: text('instructions_override'),
+  photo_key: text('photo_key'),
+  sort_order: integer('sort_order').notNull().default(0),
+  created_by: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('idx_recipe_variations_recipe_id').on(table.recipe_id),
+]);
+
 export const stickyNotes = pgTable('sticky_notes', {
   id: serial('id').primaryKey(),
   recipe_id: integer('recipe_id')
@@ -125,6 +153,8 @@ export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Recipe = typeof recipes.$inferSelect;
 export type NewRecipe = typeof recipes.$inferInsert;
+export type RecipeVariation = typeof recipeVariations.$inferSelect;
+export type NewRecipeVariation = typeof recipeVariations.$inferInsert;
 export type StickyNote = typeof stickyNotes.$inferSelect;
 export type NewStickyNote = typeof stickyNotes.$inferInsert;
 export type UserFavorite = typeof userFavorites.$inferSelect;

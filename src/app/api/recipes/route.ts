@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, stickyNotes, userFavorites, Ingredient } from "@/db/schema";
+import { recipes, recipeVariations, stickyNotes, userFavorites, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
@@ -76,6 +76,8 @@ export async function GET(request?: Request) {
         created_at: recipes.created_at,
         updated_at: recipes.updated_at,
         notes_count: sql<number>`cast(count(${stickyNotes.id}) as int)`,
+        variations_count: sql<number>`(select count(*)::int from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id})`,
+        first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
       })
       .from(recipes)
       .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))

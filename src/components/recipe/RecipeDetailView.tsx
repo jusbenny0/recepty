@@ -16,14 +16,16 @@ import {
   Lock,
   Check,
 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
+import { Navbar, type NavbarUser } from "@/components/Navbar";
 import { IngredientsList } from "@/components/recipe/IngredientsList";
 import { NoteList } from "@/components/recipe/NoteList";
+import { VariationPanel } from "@/components/recipe/VariationPanel";
 import { DeleteRecipeButton } from "@/components/recipe/DeleteRecipeButton";
 import { Button } from "@/components/ui/button";
-import { Ingredient, StickyNote } from "@/db/schema";
+import { Ingredient, RecipeVariation, StickyNote } from "@/db/schema";
 import { getPhotoUrl } from "@/lib/photo-utils";
 import { scaleIngredients } from "@/lib/ingredients";
+import { composeIngredients } from "@/lib/variations";
 import { getTagColor } from "@/lib/tag-colors";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +48,9 @@ interface RecipeData {
 interface RecipeDetailViewProps {
   recipe: RecipeData;
   notes: StickyNote[];
+  initialVariations: RecipeVariation[];
+  initialVariationId: number | null;
+  user: NavbarUser;
   canEdit?: boolean;
   canManageNotes?: boolean;
   isLoggedIn?: boolean;
@@ -70,6 +75,9 @@ function parseInstructionSteps(instructions: string): string[] {
 export function RecipeDetailView({
   recipe,
   notes,
+  initialVariations,
+  initialVariationId,
+  user,
   canEdit = true,
   canManageNotes = true,
   isLoggedIn = false,
@@ -81,19 +89,43 @@ export function RecipeDetailView({
   const [servings, setServings] = useState<number>(recipe.servings || 4);
   const [isCookingMode, setIsCookingMode] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
+  const [variations, setVariations] = useState(initialVariations);
+  const [selectedVariationId, setSelectedVariationId] = useState<number | null>(initialVariationId);
 
+  const selectedVariation = variations.find((item) => item.id === selectedVariationId) ?? null;
+  const variationKey = selectedVariation ? String(selectedVariation.id) : "base";
   const baseServings = recipe.servings || 4;
-  const photoUrl = getPhotoUrl(recipe.photo_key);
+  const photoUrl = getPhotoUrl(selectedVariation?.photo_key || recipe.photo_key);
+  const composedIngredients = useMemo(
+    () => composeIngredients(recipe.ingredients, selectedVariation?.changes),
+    [recipe.ingredients, selectedVariation]
+  );
+  const effectiveInstructions = selectedVariation?.instructions_override || recipe.instructions;
+
+  const selectVariation = (id: number | null) => {
+    setSelectedVariationId(id);
+    setActiveStep(0);
+    try {
+      const key = id === null ? "base" : String(id);
+      const stored = localStorage.getItem(`recepty_cooking_${recipe.id}_${key}_steps_dimmed`);
+      const parsed = stored ? JSON.parse(stored) : [];
+      setDimmedSteps(new Set(Array.isArray(parsed) ? parsed : []));
+    } catch { setDimmedSteps(new Set()); }
+    const url = new URL(window.location.href);
+    if (id === null) url.searchParams.delete("v"); else url.searchParams.set("v", String(id));
+    history.replaceState(history.state, "", `${url.pathname}${url.search}${id === null ? "" : "#variace"}`);
+  };
 
   const instructionSteps = useMemo(() => {
-    return parseInstructionSteps(recipe.instructions);
-  }, [recipe.instructions]);
+    return parseInstructionSteps(effectiveInstructions);
+  }, [effectiveInstructions]);
 
   // Dimmed steps state for cooking mode
   const [dimmedSteps, setDimmedSteps] = useState<Set<number>>(() => {
     if (typeof window === "undefined" || !recipe?.id) return new Set();
     try {
-      const stored = localStorage.getItem(`recepty_cooking_${recipe.id}_steps_dimmed`);
+      const stored = localStorage.getItem(`recepty_cooking_${recipe.id}_${variationKey}_steps_dimmed`);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) return new Set(parsed);
@@ -114,7 +146,7 @@ export function RecipeDetailView({
       }
       try {
         localStorage.setItem(
-          `recepty_cooking_${recipe.id}_steps_dimmed`,
+          `recepty_cooking_${recipe.id}_${variationKey}_steps_dimmed`,
           JSON.stringify(Array.from(next))
         );
       } catch {
@@ -127,7 +159,7 @@ export function RecipeDetailView({
   const resetDimmedSteps = () => {
     setDimmedSteps(new Set());
     try {
-      localStorage.removeItem(`recepty_cooking_${recipe.id}_steps_dimmed`);
+      localStorage.removeItem(`recepty_cooking_${recipe.id}_${variationKey}_steps_dimmed`);
     } catch {
       // ignore
     }
@@ -135,8 +167,8 @@ export function RecipeDetailView({
 
   // Recalculated ingredients based on current servings
   const displayIngredients = useMemo(() => {
-    return scaleIngredients(recipe.ingredients, servings, baseServings);
-  }, [recipe.ingredients, servings, baseServings]);
+    return scaleIngredients(composedIngredients, servings, baseServings);
+  }, [composedIngredients, servings, baseServings]);
 
   // Optimistic favorite toggle
   const handleToggleFavorite = async () => {
@@ -216,6 +248,48 @@ export function RecipeDetailView({
     };
   }, [isCookingMode]);
 
+  // Keyboard controls for cooking mode (desktop): Esc = exit, Space/ArrowDown = next step, R = reset
+  useEffect(() => {
+    if (!isCookingMode) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setIsCookingMode(false);
+      } else if (e.key === " " || e.key === "Spacebar" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveStep((prev) => prev + 1);
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        setActiveStep(0);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isCookingMode]);
+
+  // Scroll the active (keyboard-selected) step into view while cooking
+  useEffect(() => {
+    if (!isCookingMode || activeStep <= 0) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-cooking-step="${Math.min(activeStep, instructionSteps.length - 1)}"]`
+    );
+    if (el) {
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [activeStep, isCookingMode, instructionSteps.length]);
+
   // ==========================================
   // COOKING MODE FULLSCREEN VIEW
   // ==========================================
@@ -238,7 +312,7 @@ export function RecipeDetailView({
                 )}
               </span>
               <h1 className="font-heading text-lg sm:text-xl font-bold text-white truncate">
-                {recipe.title}
+                {recipe.title}{selectedVariation ? ` · ${selectedVariation.name}` : ""}
               </h1>
             </div>
           </div>
@@ -293,7 +367,7 @@ export function RecipeDetailView({
         </header>
 
         {/* Cooking Content */}
-        <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 md:p-8 pb-16 pb-safe space-y-8">
+        <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 md:p-8 pb-16 pb-safe space-y-8">
           {/* Mobile Servings Bar */}
           <div className="sm:hidden flex items-center justify-between rounded-3xl bg-white border border-slate-200/80 p-4 shadow-xs">
             <span className="text-sm font-semibold text-[#0f3653]">Počet porcí:</span>
@@ -336,45 +410,58 @@ export function RecipeDetailView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Suroviny (Left Column) */}
-            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
+          <div className="grid grid-cols-1 gap-8 items-start">
+            {/* Suroviny (collapsible above steps) */}
+            <div className="space-y-4">
               <IngredientsList
+                key={`cooking-${variationKey}`}
                 recipeId={recipe.id}
+                storageKey={`recepty_cooking_${recipe.id}_${variationKey}_checked`}
                 ingredients={displayIngredients}
                 large={true}
               />
             </div>
 
-            {/* Postup (Right Column - Numbered steps with interactive dimming and 60ch typography) */}
-            <div className="lg:col-span-7 space-y-6">
+            {/* Postup (Numbered steps with interactive dimming and 60ch typography) */}
+            <div className="space-y-6">
               <section className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-5">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <h2 className="font-heading text-2xl font-bold text-[#0f3653] flex items-center gap-2">
-                    <span>Postup přípravy</span>
+                    <span>{selectedVariation?.instructions_override ? "Postup podle variace" : "Postup přípravy"}</span>
                   </h2>
-                  {dimmedSteps.size > 0 && (
-                    <button
-                      type="button"
-                      onClick={resetDimmedSteps}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0f3653] cursor-pointer min-h-[36px] px-2 rounded-lg hover:bg-slate-100 transition-colors"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Zrušit odškrtnutí</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-3">
+                    <span className="hidden md:inline text-xs font-medium text-slate-400">
+                      Mezerník = další krok · Esc = konec
+                    </span>
+                    {dimmedSteps.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetDimmedSteps}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0f3653] cursor-pointer min-h-[36px] px-2 rounded-lg hover:bg-slate-100 transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Zrušit odškrtnutí</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-4">
                   {instructionSteps.map((step, idx) => {
                     const isDimmed = dimmedSteps.has(idx);
+                    const isActive = idx === activeStep;
                     return (
                       <div
                         key={idx}
                         onClick={() => toggleStepDim(idx)}
+                        data-cooking-step={idx}
                         className={cn(
                           "flex items-start gap-4 p-4 rounded-2xl transition-all duration-200 cursor-pointer select-none active:scale-[0.98]",
-                          isDimmed ? "opacity-35 bg-slate-100/60" : "hover:bg-slate-50"
+                          isDimmed
+                            ? "opacity-35 bg-slate-100/60"
+                            : isActive
+                            ? "bg-[#f0fdf4] ring-2 ring-[#16a34a]/30"
+                            : "hover:bg-slate-50"
                         )}
                       >
                         <span
@@ -394,12 +481,19 @@ export function RecipeDetailView({
                     );
                   })}
                 </div>
+
+                {/* Keyboard-controlled step progress hint */}
+                {activeStep > 0 && activeStep < instructionSteps.length && (
+                  <div className="flex items-center justify-center gap-2 pt-1 text-xs font-semibold text-[#15803d]">
+                    <span>Krok {Math.min(activeStep + 1, instructionSteps.length)} z {instructionSteps.length}</span>
+                  </div>
+                )}
               </section>
 
               {/* Notes in cooking mode if any */}
               {notes.length > 0 && (
                 <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-                  <NoteList recipeId={recipe.id} initialNotes={notes} />
+                  <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
                 </div>
               )}
             </div>
@@ -414,9 +508,9 @@ export function RecipeDetailView({
   // ==========================================
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      <Navbar showAddButton={false} />
+      <Navbar showAddButton={false} user={user} />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 md:pb-12 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 md:pb-12 space-y-8">
         {/* Back Link & Desktop Actions */}
         <div className="flex items-center justify-between gap-4">
           <Link
@@ -483,8 +577,8 @@ export function RecipeDetailView({
         {/* Hero Section */}
         <div className="overflow-hidden rounded-3xl bg-white border border-slate-200/70 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
-            {/* Photo */}
-            <div className="relative aspect-4/3 md:aspect-auto min-h-[260px] sm:min-h-[340px] w-full bg-slate-100">
+            {/* Photo - max height on desktop so instructions don't start below the fold */}
+            <div className="relative aspect-4/3 md:aspect-auto md:max-h-[380px] min-h-[260px] sm:min-h-[340px] md:min-h-0 w-full bg-slate-100">
               <Image
                 src={photoUrl}
                 alt={recipe.title}
@@ -493,6 +587,11 @@ export function RecipeDetailView({
                 className="object-cover"
                 unoptimized
               />
+              {selectedVariation && (
+                <div className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-[#0f3653] shadow-xs border border-[#16a34a]/20">
+                  {selectedVariation.photo_key ? selectedVariation.name : `${selectedVariation.name} · základní fotka`}
+                </div>
+              )}
               {/* Floating Favorite Button for Mobile */}
               <button
                 type="button"
@@ -556,6 +655,18 @@ export function RecipeDetailView({
           </div>
         </div>
 
+        {(variations.length > 0 || canEdit) && (
+          <VariationPanel
+            recipeId={recipe.id}
+            baseIngredients={recipe.ingredients}
+            variations={variations}
+            selectedId={selectedVariationId}
+            canManage={canEdit}
+            onSelect={selectVariation}
+            onChange={setVariations}
+          />
+        )}
+
         {/* Recipe Body: Ingredients & Instructions + Notes */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Servings Stepper + Ingredients (lg:col-span-5) */}
@@ -615,7 +726,9 @@ export function RecipeDetailView({
 
             {/* Ingredients List with persistence */}
             <IngredientsList
+              key={`detail-${variationKey}`}
               recipeId={recipe.id}
+              storageKey={`recepty_cooking_${recipe.id}_${variationKey}_checked`}
               ingredients={displayIngredients}
             />
           </div>
@@ -626,7 +739,7 @@ export function RecipeDetailView({
             <section className="rounded-3xl border border-slate-200/70 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <h2 className="font-heading text-xl font-bold text-[#0f3653]">
-                  Postup přípravy
+                  {selectedVariation?.instructions_override ? "Postup podle variace" : "Postup přípravy"}
                 </h2>
                 <Button
                   type="button"
@@ -655,10 +768,10 @@ export function RecipeDetailView({
               </div>
             </section>
 
-            {/* Sticky Notes & Variations */}
-            {canManageNotes && (
+            {/* Sticky Notes & Variations — čitelné pro všechny, kdo recept vidí; spravuje jen autor/admin */}
+            {(canManageNotes || notes.length > 0) && (
               <div className="rounded-3xl border border-slate-200/70 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-                <NoteList recipeId={recipe.id} initialNotes={notes} />
+                <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
               </div>
             )}
           </div>

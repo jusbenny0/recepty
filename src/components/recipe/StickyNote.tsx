@@ -65,6 +65,8 @@ interface StickyNoteProps {
   onMoveDown: () => Promise<void>;
   onEdit: (text: string, color: PastelColor) => Promise<void>;
   onDelete: () => Promise<void>;
+  /** Jen pro čtení — skryje ovládání (přesun/úprava/mazání) uživatelům, kteří nejsou autorem receptu. */
+  readOnly?: boolean;
 }
 
 export function StickyNote({
@@ -75,6 +77,7 @@ export function StickyNote({
   onMoveDown,
   onEdit,
   onDelete,
+  readOnly = false,
 }: StickyNoteProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(note.text);
@@ -231,7 +234,8 @@ export function StickyNote({
             {note.text}
           </div>
 
-          {/* Bottom Bar: Action Buttons */}
+          {/* Bottom Bar: Action Buttons (skryté v režimu jen pro čtení) */}
+          {!readOnly && (
           <div className="flex items-center justify-between border-t border-black/10 pt-3 mt-1">
             {/* Reorder Buttons (Arrows) */}
             <div className="flex items-center gap-1.5">
@@ -291,6 +295,7 @@ export function StickyNote({
               </button>
             </div>
           </div>
+          )}
         </div>
       )}
     </div>

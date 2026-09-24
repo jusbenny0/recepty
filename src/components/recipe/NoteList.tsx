@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 interface NoteListProps {
   recipeId: number;
   initialNotes: StickyNoteType[];
+  /** false = uživatel není autor receptu → jen čtení (bez přidávání/úprav/mazání). */
+  canManage?: boolean;
 }
 
-export function NoteList({ recipeId, initialNotes }: NoteListProps) {
+export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListProps) {
   const [notes, setNotes] = useState<StickyNoteType[]>(initialNotes);
   const [isAdding, setIsAdding] = useState(false);
   const [newText, setNewText] = useState("");
@@ -118,7 +120,7 @@ export function NoteList({ recipeId, initialNotes }: NoteListProps) {
         <div className="flex items-center gap-2.5">
           <StickyNoteIcon className="h-5 w-5 text-amber-500 fill-amber-100" />
           <h2 className="font-heading text-xl font-bold text-[#0f3653]">
-            Poznámky a variace
+            Poznámky a tipy
           </h2>
           {notes.length > 0 && (
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
@@ -127,7 +129,7 @@ export function NoteList({ recipeId, initialNotes }: NoteListProps) {
           )}
         </div>
 
-        {!isAdding && (
+        {canManage && !isAdding && (
           <Button
             type="button"
             variant="outline"
@@ -237,27 +239,32 @@ export function NoteList({ recipeId, initialNotes }: NoteListProps) {
             <StickyNoteIcon className="h-6 w-6" />
           </span>
           <p className="text-sm font-medium text-slate-500 max-w-sm mx-auto">
-            Zatím k tomuto receptu nemáte žádné zapsané variace ani postřehy.
+            {canManage
+              ? "Zatím k tomuto receptu nemáte žádné zapsané variace ani postřehy."
+              : "Zatím k tomuto receptu nejsou žádné variace ani postřehy."}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsAdding(true)}
-            className="font-semibold text-xs"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Napsat první lísteček</span>
-          </Button>
+          {canManage && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsAdding(true)}
+              className="font-semibold text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Napsat první lísteček</span>
+            </Button>
+          )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           {notes.map((note, index) => (
             <StickyNote
               key={note.id}
               note={note}
               isFirst={index === 0}
               isLast={index === notes.length - 1}
+              readOnly={!canManage}
               onMoveUp={() => handleMove(note.id, "move_up")}
               onMoveDown={() => handleMove(note.id, "move_down")}
               onEdit={(text, color) => handleEdit(note.id, text, color)}

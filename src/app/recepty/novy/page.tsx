@@ -32,7 +32,7 @@ export default async function NewRecipePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      <Navbar showAddButton={false} />
+      <Navbar showAddButton={false} user={session.user} />
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <RecipeForm />
       </main>

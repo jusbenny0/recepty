@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { AdminUserManagement } from "@/components/admin/AdminUserManagement";
 import { getSessionAccess } from "@/lib/auth-access";
@@ -7,9 +7,8 @@ import { getUsers } from "@/app/actions/users";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { ShieldX, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -44,35 +43,17 @@ export default async function AdminPage() {
     redirect("/set-password");
   }
 
-  // Non-admin check -> 403 Forbidden
+  // Non-admin -> 404 (ne 403), aby existence stránky neunikala
   if (!currentUser.isAdmin) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-        <Navbar showAddButton={false} />
-        <main className="flex-1 max-w-lg w-full mx-auto px-4 py-16 flex flex-col items-center justify-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-red-100 text-red-600 mb-4">
-            <ShieldX className="h-8 w-8" />
-          </div>
-          <h1 className="font-heading text-2xl font-bold text-[#0f3653]">
-            Přístup odepřen (403)
-          </h1>
-          <p className="text-sm text-slate-500 mt-2 mb-6">
-            Tato stránka je přístupná pouze administrátorům.
-          </p>
-          <Link href="/recepty">
-            <Button variant="outline">Zpět na recepty</Button>
-          </Link>
-        </main>
-      </div>
-    );
+    notFound();
   }
 
   const users = await getUsers();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      <Navbar showAddButton={true} />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <Navbar showAddButton={true} user={session.user} />
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <div className="space-y-6">
           <Link
             href="/recepty"

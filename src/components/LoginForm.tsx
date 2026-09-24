@@ -55,7 +55,7 @@ export function LoginForm() {
           (res.data.user as { mustChangePassword?: boolean })?.mustChangePassword
         );
         const destination = mustChange ? "/set-password" : redirectUrl;
-        window.location.replace(destination);
+        window.location.assign(destination);
         return;
       }
     } catch (err: unknown) {

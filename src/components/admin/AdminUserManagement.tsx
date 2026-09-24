@@ -446,8 +446,113 @@ export function AdminUserManagement({
           />
         )}
 
-        {/* Users Table / Mobile cards */}
-        <div className="space-y-3">
+        {/* Users Table (lg+) / Mobile cards (<lg) */}
+        <div className="hidden lg:block rounded-2xl border border-slate-200/70 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200/70 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                <th className="px-4 py-3">Jméno</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Stav hesla</th>
+                <th className="px-4 py-3">Poslední přihlášení</th>
+                <th className="px-4 py-3 text-right">Akce</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => {
+                const isSelf = u.id === currentUserId;
+                const displayTitle = u.displayUsername || u.username || u.name;
+
+                return (
+                  <tr
+                    key={u.id}
+                    className="border-b border-slate-100 last:border-b-0 transition-colors hover:bg-slate-50/50 align-middle"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-heading text-base font-bold text-[#0f3653]">
+                          {displayTitle}
+                        </span>
+                        {isSelf && (
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                            Vy
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        Vytvořen: {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {u.isAdmin ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          <ShieldCheck className="h-3 w-3" />
+                          Admin
+                        </span>
+                      ) : (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                          Uživatel
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {u.mustChangePassword ? (
+                        <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-medium text-amber-700">
+                          Čeká na změnu hesla
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">V pořádku</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      {u.lastLoginAt
+                        ? new Date(u.lastLoginAt).toLocaleString("cs-CZ")
+                        : <span className="text-slate-400">Nikdy</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setResetUserId(u.id);
+                            setResetPasswordVal(generateRandomPassword());
+                            setResetError(null);
+                          }}
+                          className="gap-1.5 text-xs font-semibold min-h-[36px]"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>Reset hesla</span>
+                        </Button>
+
+                        {!isSelf && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingUserId === u.id}
+                            onClick={() => handleDeleteUser(u.id, displayTitle)}
+                            className="gap-1.5 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 min-h-[36px]"
+                          >
+                            {deletingUserId === u.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                            <span>Smazat</span>
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="space-y-3 lg:hidden">
           {users.map((u) => {
             const isSelf = u.id === currentUserId;
             const displayTitle = u.displayUsername || u.username || u.name;

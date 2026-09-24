@@ -3,35 +3,44 @@
 import Link from "next/link";
 import { Plus, BookOpen, LogIn, LogOut, Shield, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useSession, signOut } from "@/lib/auth-client";
+
+export interface NavbarUser {
+  username?: string | null;
+  displayUsername?: string | null;
+  name?: string | null;
+  isAdmin?: boolean | null;
+}
 
 interface NavbarProps {
   showAddButton?: boolean;
+  user?: NavbarUser;
 }
 
-export function Navbar({ showAddButton = true }: NavbarProps) {
-  const { data: session } = useSession();
-
+export function Navbar({ showAddButton = true, user }: NavbarProps) {
   const handleSignOut = async () => {
-    await signOut();
-    window.location.replace("/login");
-  };
-
-  const user = session?.user as
-    | {
-        id?: string;
-        username?: string;
-        displayUsername?: string;
-        name?: string;
-        isAdmin?: boolean;
+    try {
+      const response = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!response.ok) {
+        throw new Error(`Odhlášení selhalo (${response.status})`);
       }
-    | undefined;
+      // Hard navigation clears all client/RSC auth state after invalidating the session.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
+    } catch (error) {
+      console.error(error);
+    }
+  };
 
   const displayName = user?.displayUsername || user?.username || user?.name;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b-2 border-[#4ade80]/40 bg-white/95 backdrop-blur-md shadow-xs">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           href="/recepty"
           className="flex items-center gap-2.5 text-[#0f3653] font-bold text-xl tracking-tight transition-opacity hover:opacity-90 min-h-[44px]"

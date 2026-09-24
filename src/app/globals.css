@@ -86,3 +86,15 @@
     transform: none !important;
   }
 }
+
+/* F11 D6: card hover lift + photo zoom — desktop (lg+) with a fine pointer only */
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .desktop-card-hover:hover {
+    transform: translateY(-4px);
+  }
+
+  .desktop-card-hover:hover .desktop-card-photo-zoom,
+  .group:hover .desktop-card-photo-zoom {
+    transform: scale(1.02);
+  }
+}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
+import { recipes, stickyNotes, userFavorites, user as userTable, recipeVariations, Ingredient } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
@@ -391,12 +391,24 @@ export async function DELETE(
       );
     }
 
+    // Fotky variací (kaskáda v DB je smaže, ale soubory na disku musíme uklidit sami)
+    const variationPhotos = await db
+      .select({ photo_key: recipeVariations.photo_key })
+      .from(recipeVariations)
+      .where(eq(recipeVariations.recipe_id, id));
+
     // Cascade delete on recipes will automatically delete sticky notes in Postgres
     await db.delete(recipes).where(eq(recipes.id, id));
 
     // Delete photo file from disk
     if (recipe.photo_key) {
       await deletePhotoFile(recipe.photo_key);
+    }
+
+    for (const v of variationPhotos) {
+      if (v.photo_key) {
+        await deletePhotoFile(v.photo_key);
+      }
     }
 
     return NextResponse.json({

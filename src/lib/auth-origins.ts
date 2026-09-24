@@ -48,6 +48,7 @@ export function resolveTrustedOrigins(env: NodeJS.ProcessEnv = process.env): str
   const list: string[] = [
     "http://localhost:3000",
     "http://localhost:3010",
+    "http://localhost:3011",
   ];
 
   for (const raw of (env.TRUSTED_ORIGINS ?? "").split(",")) {

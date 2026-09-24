@@ -47,7 +47,9 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
 
     try {
       await setUserPassword(newPassword, confirmPassword);
-      window.location.replace("/recepty");
+      // Hard navigation avoids reusing stale authenticated RSC state after the password change.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/recepty");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Něco se nepovedlo. Zkuste to znovu.");
       setLoading(false);

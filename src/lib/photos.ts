@@ -58,10 +58,10 @@ export async function processAndSavePhoto(buffer: Buffer): Promise<string> {
     .webp({ quality: 80 })
     .toBuffer();
 
-  // Process thumbnail (600x450 cover)
+  // Process thumbnail (800x600 cover — sharp on Retina displays)
   const thumbBuffer = await sharp(buffer)
     .rotate()
-    .resize(600, 450, {
+    .resize(800, 600, {
       fit: "cover",
       position: "centre",
     })
@@ -117,7 +117,7 @@ export async function getPhotoBuffer(photoKey: string, isThumb = false): Promise
         const fullBuffer = await fs.readFile(fullPath);
         const thumbBuffer = await sharp(fullBuffer)
           .rotate()
-          .resize(600, 450, {
+          .resize(800, 600, {
             fit: "cover",
             position: "centre",
           })

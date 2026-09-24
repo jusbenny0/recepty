@@ -9,17 +9,20 @@ interface IngredientsListProps {
   recipeId?: number;
   ingredients: Ingredient[];
   large?: boolean;
+  storageKey?: string;
 }
 
 export function IngredientsList({
   recipeId,
   ingredients,
   large = false,
+  storageKey,
 }: IngredientsListProps) {
+  const persistenceKey = storageKey ?? (recipeId ? `recepty_cooking_${recipeId}_checked` : null);
   const [checkedIndices, setCheckedIndices] = useState<Set<number>>(() => {
-    if (typeof window === "undefined" || !recipeId) return new Set();
+    if (typeof window === "undefined" || !persistenceKey) return new Set();
     try {
-      const stored = localStorage.getItem(`recepty_cooking_${recipeId}_checked`);
+      const stored = localStorage.getItem(persistenceKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
@@ -41,10 +44,10 @@ export function IngredientsList({
         next.add(index);
       }
 
-      if (recipeId) {
+      if (persistenceKey) {
         try {
           localStorage.setItem(
-            `recepty_cooking_${recipeId}_checked`,
+            persistenceKey,
             JSON.stringify(Array.from(next))
           );
         } catch {
@@ -58,9 +61,9 @@ export function IngredientsList({
 
   const resetChecked = () => {
     setCheckedIndices(new Set());
-    if (recipeId) {
+    if (persistenceKey) {
       try {
-        localStorage.removeItem(`recepty_cooking_${recipeId}_checked`);
+        localStorage.removeItem(persistenceKey);
       } catch {
         // ignore
       }

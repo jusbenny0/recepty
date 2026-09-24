@@ -5,7 +5,7 @@ import { Navbar } from "@/components/Navbar";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { Button } from "@/components/ui/button";
 import { db } from "@/db";
-import { recipes, stickyNotes, userFavorites } from "@/db/schema";
+import { recipes, recipeVariations, stickyNotes, userFavorites } from "@/db/schema";
 import { eq, sql, desc, or, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 
@@ -42,6 +42,8 @@ export default async function RecipesPage() {
       user_id: recipes.user_id,
       visibility: recipes.visibility,
       notes_count: sql<number>`cast(count(${stickyNotes.id}) as int)`,
+      variations_count: sql<number>`(select count(*)::int from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id})`,
+      first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
     })
     .from(recipes)
     .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
@@ -52,8 +54,8 @@ export default async function RecipesPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc]">
-      <Navbar showAddButton={true} />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <Navbar showAddButton={true} user={session.user} />
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Hero Banner: gentle linear gradient #f0fdf4 -> #f8fafc with subtle rice/dot pattern */}
         <section className="relative overflow-hidden rounded-3xl border border-[#4ade80]/30 bg-gradient-to-b from-[#f0fdf4] to-[#f8fafc] p-6 sm:p-8 shadow-xs">
           <div

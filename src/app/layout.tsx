@@ -28,12 +28,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.BETTER_AUTH_URL || "http://localhost:3010"),
+  // Veřejná adresa pro absolutní metadata (og:image apod.) — MUSÍ být veřejná doména,
+  // ne LAN IP, jinak si sociální sítě / Discord obrázek nestáhnou.
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.BETTER_AUTH_URL ||
+      "http://localhost:3010"
+  ),
   title: {
     default: "Receptář – Rodinná kuchařka s variacemi",
     template: "%s | Receptář",
   },
-  description: "Osobní rodinný receptář s fotografiemi, variacemi na lístečcích a interaktivním režimem vaření.",
+  description: "Osobní rodinný receptář s fotografiemi, variacemi receptů, poznámkami a interaktivním režimem vaření.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -52,12 +58,12 @@ export const metadata: Metadata = {
     locale: "cs_CZ",
     siteName: "Receptář",
     title: "Receptář – Rodinná kuchařka s variacemi",
-    description: "Osobní rodinný receptář s fotografiemi, variacemi na lístečcích a interaktivním režimem vaření.",
+    description: "Osobní rodinný receptář s fotografiemi, variacemi receptů, poznámkami a interaktivním režimem vaření.",
   },
   twitter: {
     card: "summary_large_image",
     title: "Receptář – Rodinná kuchařka s variacemi",
-    description: "Osobní rodinný receptář s fotografiemi, variacemi na lístečcích a interaktivním režimem vaření.",
+    description: "Osobní rodinný receptář s fotografiemi, variacemi receptů, poznámkami a interaktivním režimem vaření.",
   },
 };
 
