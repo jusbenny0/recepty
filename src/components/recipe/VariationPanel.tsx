@@ -6,6 +6,7 @@ import type { Ingredient, IngredientChange, RecipeVariation, VariationChanges } 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 interface Props {
   recipeId: number;
@@ -15,12 +16,14 @@ interface Props {
   canManage: boolean;
   onSelect: (id: number | null) => void;
   onChange: (items: RecipeVariation[]) => void;
+  /** Krátké zvýraznění po příchodu z karty (deep-link #variace). */
+  highlight?: boolean;
 }
 
 const blank = (): VariationChanges => ({ version: 1, ingredients: [] });
 const ingredientLabel = (item: Ingredient) => [item.amount, item.unit, item.name].filter(Boolean).join(" ");
 
-export function VariationPanel({ recipeId, baseIngredients, variations, selectedId, canManage, onSelect, onChange }: Props) {
+export function VariationPanel({ recipeId, baseIngredients, variations, selectedId, canManage, onSelect, onChange, highlight = false }: Props) {
   const selected = variations.find((item) => item.id === selectedId) ?? null;
   const [editing, setEditing] = useState<RecipeVariation | "new" | null>(null);
   const [name, setName] = useState("");
@@ -57,34 +60,149 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
     onChange(variations.filter((item) => item.id !== variation.id)); onSelect(null); setEditing(null);
   };
 
-  return <section id="variace" className="scroll-mt-24 rounded-3xl border border-slate-200/70 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-5">
-    <div className="flex items-center justify-between gap-3"><div><h2 className="font-heading text-xl font-bold text-[#0f3653]">Variace</h2><p className="text-sm text-slate-500">Vyberte, jakou verzi receptu chcete připravit.</p></div>
-      {canManage && <Button type="button" variant="outline" size="sm" onClick={() => openEditor()} className="gap-1.5"><Plus className="h-4 w-4" />Přidat</Button>}
-    </div>
-    <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Variace receptu">
-      <button type="button" role="tab" aria-selected={selectedId === null} onClick={() => onSelect(null)} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${selectedId === null ? "bg-[#4ade80] text-[#0f3653] border-[#16a34a]" : "bg-white text-[#0f3653] border-slate-200"}`}>Základní recept</button>
-      {variations.map((variation) => <button key={variation.id} type="button" role="tab" aria-selected={selectedId === variation.id} onClick={() => onSelect(variation.id)} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${selectedId === variation.id ? "bg-[#4ade80] text-[#0f3653] border-[#16a34a]" : "bg-white text-[#0f3653] border-slate-200"}`}>{variation.name}</button>)}
-    </div>
-    {selected && <div className="rounded-2xl bg-[#f0fdf4] border border-[#16a34a]/20 p-4 space-y-3">
-      <div className="flex justify-between gap-3"><div><h3 className="font-bold text-[#0f3653]">Co se změní</h3><p className="text-sm text-[#0f3653] whitespace-pre-wrap">{selected.description}</p></div>{canManage && <div className="flex shrink-0"><button type="button" onClick={() => openEditor(selected)} className="h-11 w-11 flex items-center justify-center text-[#15803d]" aria-label="Upravit variaci"><Edit3 className="h-4 w-4" /></button><button type="button" onClick={() => remove(selected)} className="h-11 w-11 flex items-center justify-center text-rose-600" aria-label="Smazat variaci"><Trash2 className="h-4 w-4" /></button></div>}</div>
-      {selected.changes.ingredients.length > 0 && <ul className="space-y-2 text-sm">{selected.changes.ingredients.map((change, index) => <li key={index} className="flex gap-2 text-[#0f3653]">
-        {change.type === "add" ? <><span aria-hidden>＋</span><span><strong>Přidat:</strong> {ingredientLabel(change.ingredient)}</span></> : change.type === "remove" ? <><span aria-hidden>−</span><span className="line-through"><strong>Odebrat:</strong> {change.name}</span></> : <><span aria-hidden>→</span><span><strong>Nahradit:</strong> {change.name} → {ingredientLabel(change.ingredient)}</span></>}
-      </li>)}</ul>}
-    </div>}
-    {editing && <form onSubmit={save} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-4">
-      <div className="flex items-center justify-between"><h3 className="font-bold text-[#0f3653]">{editing === "new" ? "Nová variace" : "Upravit variaci"}</h3><button type="button" onClick={() => setEditing(null)} aria-label="Zavřít"><X className="h-5 w-5" /></button></div>
-      <label className="block text-sm font-semibold text-[#0f3653]">Název *<Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className="mt-1" /></label>
-      <label className="block text-sm font-semibold text-[#0f3653]">Co se změní *<Textarea value={description} onChange={(e) => setDescription(e.target.value)} required rows={3} className="mt-1" /></label>
-      <details><summary className="cursor-pointer text-sm font-semibold text-[#15803d]">Strukturované změny surovin</summary><div className="mt-3 space-y-3">
-        {changes.ingredients.map((change, index) => <div key={index} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"><div className="flex gap-2"><select className="h-10 rounded-lg border border-slate-200 px-2" value={change.type} onChange={(e) => { const type = e.target.value; const first = baseIngredients[0]?.name ?? ""; updateChange(index, type === "add" ? { type: "add", ingredient: { name: "", amount: "", unit: "" } } : type === "replace" ? { type: "replace", name: first, ingredient: { name: "", amount: "", unit: "" } } : { type: "remove", name: first }); }}><option value="add">Přidat</option><option value="remove">Odebrat</option><option value="replace">Nahradit</option></select><button type="button" onClick={() => setChanges((current) => ({ ...current, ingredients: current.ingredients.filter((_, i) => i !== index) }))} aria-label="Odebrat změnu"><Trash2 className="h-4 w-4 text-rose-600" /></button></div>
-          {change.type !== "add" && <select className="h-10 w-full rounded-lg border border-slate-200 px-2" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>{baseIngredients.map((ingredient) => <option key={ingredient.name} value={ingredient.name}>{ingredient.name}</option>)}</select>}
-          {change.type !== "remove" && <div className="grid grid-cols-3 gap-2"><Input placeholder="Množství" value={change.ingredient.amount} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, amount: e.target.value } })} /><Input placeholder="Jednotka" value={change.ingredient.unit} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, unit: e.target.value } })} /><Input placeholder="Surovina" required value={change.ingredient.name} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, name: e.target.value } })} /></div>}
-        </div>)}
-        <Button type="button" variant="outline" size="sm" onClick={addChange}><Plus className="h-4 w-4" />Přidat změnu</Button>
-      </div></details>
-      <label className="block text-sm font-semibold text-[#0f3653]">Postup podle variace (volitelné)<Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className="mt-1" /></label>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[#15803d]"><ImagePlus className="h-4 w-4" />{photo ? photo.name : "Přidat fotku variace"}<input type="file" accept="image/*" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
-      {error && <p className="text-sm text-rose-600">{error}</p>}<Button type="submit" disabled={busy}>{busy ? "Ukládám…" : "Uložit variaci"}</Button>
-    </form>}
-  </section>;
+  return (
+    <section
+      id="variace"
+      className={cn(
+        "scroll-mt-24 space-y-4 transition-colors duration-500",
+        highlight && "rounded-[20px] bg-wash p-4"
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Variace receptu">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selectedId === null}
+          onClick={() => onSelect(null)}
+          className={cn(
+            "min-h-[44px] cursor-pointer rounded-full px-4 text-sm font-semibold transition-colors",
+            selectedId === null
+              ? "bg-green text-white"
+              : "bg-wash text-ink-2 hover:bg-rule-strong"
+          )}
+        >
+          Základní
+        </button>
+        {variations.map((variation) => (
+          <button
+            key={variation.id}
+            type="button"
+            role="tab"
+            aria-selected={selectedId === variation.id}
+            onClick={() => onSelect(variation.id)}
+            className={cn(
+              "min-h-[44px] cursor-pointer rounded-full px-4 text-sm font-semibold transition-colors",
+              selectedId === variation.id
+                ? "bg-green text-white"
+                : "bg-wash text-ink-2 hover:bg-rule-strong"
+            )}
+          >
+            {variation.name}
+          </button>
+        ))}
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => openEditor()}
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-full px-4 text-sm font-semibold text-ink-3 hover:text-green"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Přidat variaci</span>
+          </button>
+        )}
+      </div>
+
+      {selected && (
+        <div className="flex items-start justify-between gap-3 px-1">
+          <p className="text-sm text-ink-2">{selected.description}</p>
+          {canManage && (
+            <div className="flex shrink-0">
+              <button type="button" onClick={() => openEditor(selected)} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-green" aria-label="Upravit variaci">
+                <Edit3 className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => remove(selected)} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-danger" aria-label="Smazat variaci">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {selected && selected.changes.ingredients.length > 0 && (
+        <ul className="space-y-1 px-1 text-sm text-ink-2">
+          {selected.changes.ingredients.map((change, index) => (
+            <li key={index} className="flex gap-2">
+              {change.type === "add" ? (
+                <><span aria-hidden>＋</span><span><strong className="font-semibold text-ink">Přidat:</strong> {ingredientLabel(change.ingredient)}</span></>
+              ) : change.type === "remove" ? (
+                <><span aria-hidden>－</span><span className="line-through"><strong className="font-semibold text-ink">Odebrat:</strong> {change.name}</span></>
+              ) : (
+                <><span aria-hidden>→</span><span><strong className="font-semibold text-ink">Nahradit:</strong> {change.name} → {ingredientLabel(change.ingredient)}</span></>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing && (
+        <form onSubmit={save} className="space-y-4 rounded-[20px] bg-wash p-4 sm:p-6">
+          <div className="flex items-center justify-between">
+            <h3 className="font-heading text-lg font-semibold text-ink">{editing === "new" ? "Nová variace" : "Upravit variaci"}</h3>
+            <button type="button" onClick={() => setEditing(null)} aria-label="Zavřít" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <label className="block text-sm font-semibold text-ink">Název *<Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className="mt-1" /></label>
+          <label className="block text-sm font-semibold text-ink">Co se změní *<Textarea value={description} onChange={(e) => setDescription(e.target.value)} required rows={3} className="mt-1" /></label>
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold text-green">Strukturované změny surovin</summary>
+            <div className="mt-3 space-y-3">
+              {changes.ingredients.map((change, index) => (
+                <div key={index} className="space-y-2 rounded-2xl bg-paper p-3">
+                  <div className="flex gap-2">
+                    <select
+                      className="h-10 rounded-full border border-rule-strong px-3"
+                      value={change.type}
+                      onChange={(e) => {
+                        const type = e.target.value;
+                        const first = baseIngredients[0]?.name ?? "";
+                        updateChange(index, type === "add" ? { type: "add", ingredient: { name: "", amount: "", unit: "" } } : type === "replace" ? { type: "replace", name: first, ingredient: { name: "", amount: "", unit: "" } } : { type: "remove", name: first });
+                      }}
+                    >
+                      <option value="add">Přidat</option>
+                      <option value="remove">Odebrat</option>
+                      <option value="replace">Nahradit</option>
+                    </select>
+                    <button type="button" onClick={() => setChanges((current) => ({ ...current, ingredients: current.ingredients.filter((_, i) => i !== index) }))} aria-label="Odebrat změnu" className="flex h-10 w-10 items-center justify-center rounded-full text-danger">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {change.type !== "add" && (
+                    <select className="h-10 w-full rounded-full border border-rule-strong px-3" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>
+                      {baseIngredients.map((ingredient) => <option key={ingredient.name} value={ingredient.name}>{ingredient.name}</option>)}
+                    </select>
+                  )}
+                  {change.type !== "remove" && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <Input placeholder="Množství" value={change.ingredient.amount} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, amount: e.target.value } })} />
+                      <Input placeholder="Jednotka" value={change.ingredient.unit} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, unit: e.target.value } })} />
+                      <Input placeholder="Surovina" required value={change.ingredient.name} onChange={(e) => updateChange(index, { ...change, ingredient: { ...change.ingredient, name: e.target.value } })} />
+                    </div>
+                  )}
+                </div>
+              ))}
+              <Button type="button" variant="outline" size="sm" onClick={addChange}><Plus className="h-4 w-4" />Přidat změnu</Button>
+            </div>
+          </details>
+          <label className="block text-sm font-semibold text-ink">Postup podle variace (volitelné)<Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className="mt-1" /></label>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-green">
+            <ImagePlus className="h-4 w-4" />{photo ? photo.name : "Přidat fotku variace"}
+            <input type="file" accept="image/*" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+          </label>
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <Button type="submit" disabled={busy}>{busy ? "Ukládám…" : "Uložit variaci"}</Button>
+        </form>
+      )}
+    </section>
+  );
 }

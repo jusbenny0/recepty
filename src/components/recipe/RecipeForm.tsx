@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Upload, ArrowLeft, Loader2, Image as ImageIcon, Heart, X, AlertTriangle, Lock, Globe } from "lucide-react";
+import { Upload, ArrowLeft, Loader2, Image as ImageIcon, Heart, X, Lock, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,8 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
 import { getPhotoUrl } from "@/lib/photo-utils";
-import { getTagColor } from "@/lib/tag-colors";
-import { cn } from "@/lib/utils";
+import { cn, normalizeText } from "@/lib/utils";
 
 interface RecipeFormProps {
   initialData?: {
@@ -28,9 +27,27 @@ interface RecipeFormProps {
     is_favorite?: boolean;
     visibility?: string;
   };
+  /** Existující štítky viditelné uživateli (vlastní + veřejné recepty), pro návrhy pod polem štítků. */
+  existingTags?: string[];
 }
 
-export function RecipeForm({ initialData }: RecipeFormProps) {
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="font-heading text-[18px] font-semibold text-ink">
+      {children}
+    </h2>
+  );
+}
+
+function Section({ children }: { children: React.ReactNode }) {
+  return (
+    <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+      {children}
+    </section>
+  );
+}
+
+export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) {
   const router = useRouter();
   const isEditing = Boolean(initialData?.id);
 
@@ -85,6 +102,11 @@ export function RecipeForm({ initialData }: RecipeFormProps) {
   const removeTag = (index: number) => {
     setTags((prev) => prev.filter((_, i) => i !== index));
   };
+
+  const tagSuggestions = existingTags
+    .filter((t) => !tags.includes(t))
+    .filter((t) => (tagInput.trim() ? normalizeText(t).includes(normalizeText(tagInput)) : true))
+    .slice(0, 8);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -166,7 +188,7 @@ export function RecipeForm({ initialData }: RecipeFormProps) {
     } catch (err) {
       console.error(err);
       setErrorMessage(
-        err instanceof Error ? err.message : "Při ukládání došlo k nečekané chybě"
+        err instanceof Error ? err.message : "Při ukládání došlo k nečekané chybě."
       );
     } finally {
       setIsSubmitting(false);
@@ -176,148 +198,143 @@ export function RecipeForm({ initialData }: RecipeFormProps) {
   const backUrl = isEditing ? `/recepty/${initialData!.id}` : "/recepty";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl mx-auto pb-16">
-      {/* Top Header */}
-      <div className="flex items-center justify-between gap-4">
+    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl space-y-8 pb-28 sm:pb-16">
+      {/* Header */}
+      <div className="space-y-3">
         <Link
           href={backUrl}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-[#0f3653] min-h-[44px] transition-colors"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 transition-colors hover:text-green"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{isEditing ? "Zpět na recept" : "Zpět na přehled"}</span>
         </Link>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[#0f3653]">
+        <h1 className="font-heading text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">
           {isEditing ? "Upravit recept" : "Nový recept"}
         </h1>
       </div>
 
       {errorMessage && (
-        <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-4 border border-red-200 text-sm font-medium text-red-700 shadow-xs">
-          <AlertTriangle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
-          <span>{errorMessage}</span>
-        </div>
+        <p className="text-sm text-danger" role="alert">
+          {errorMessage}
+        </p>
       )}
 
-      {/* Main Form Card */}
-      <div className="rounded-3xl border border-slate-200/70 bg-white p-4 sm:p-6 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-6">
-        {/* Photo Upload Section */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="photo-input" className="text-sm font-semibold">
-              Fotografie pokrmu {isEditing ? "(volitelná změna)" : "(povinná)"}
-            </Label>
-            <span className="text-xs text-slate-400">JPEG, PNG, WebP do 10 MB</span>
-          </div>
+      {/* Základ */}
+      <Section>
+        <SectionHeading>Základ</SectionHeading>
 
-          <div className="mt-1 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 p-5 sm:p-6 transition-colors hover:border-[#16a34a] bg-slate-50/50">
-            {previewUrl ? (
-              <div className="relative aspect-4/3 w-full max-w-md overflow-hidden rounded-2xl bg-slate-100 shadow-xs">
-                <Image
-                  src={previewUrl}
-                  alt="Náhled fotografie"
-                  fill
-                  className="object-cover"
-                  unoptimized
-                />
+        <div className="grid gap-6 lg:grid-cols-[1fr_280px] lg:gap-8">
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="title">
+                  Název receptu <span className="text-danger">*</span>
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isFavorite;
+                    setIsFavorite(next);
+                    if (next) {
+                      setIsPopping(true);
+                      setTimeout(() => setIsPopping(false), 240);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors",
+                    isFavorite
+                      ? "border-heart text-heart"
+                      : "border-rule-strong text-ink-2 hover:bg-rule-strong/40"
+                  )}
+                  title={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
+                >
+                  <Heart
+                    className={cn(
+                      "h-3.5 w-3.5 transition-colors",
+                      isFavorite ? "fill-heart text-heart" : "text-ink-3",
+                      isPopping && "animate-heart-pop"
+                    )}
+                  />
+                  <span>{isFavorite ? "Oblíbené" : "Do oblíbených"}</span>
+                </button>
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-6 text-center text-slate-500">
-                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20 mb-3">
-                  <ImageIcon className="h-7 w-7" />
-                </span>
-                <p className="text-sm font-semibold text-[#0f3653]">
-                  Vyberte fotku nebo vyfoťte mobilem
-                </p>
-                <p className="text-xs text-slate-400 mt-1">Obrázek se automaticky optimalizuje do WebP</p>
-              </div>
-            )}
-
-            <label
-              htmlFor="photo-input"
-              className="mt-4 inline-flex items-center gap-2 cursor-pointer rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f3653] hover:bg-slate-50 shadow-xs transition-colors min-h-[44px] active:scale-[0.98]"
-            >
-              <Upload className="h-4 w-4" />
-              <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
-              <input
-                id="photo-input"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                onChange={handleFileChange}
+              <Input
+                id="title"
+                placeholder="např. Domácí svíčková na smetaně"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
+                required
               />
-            </label>
-          </div>
-        </div>
+            </div>
 
-        {/* Title & Favorite */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="title" className="text-sm font-semibold">
-              Název receptu <span className="text-red-500">*</span>
-            </Label>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !isFavorite;
-                setIsFavorite(next);
-                if (next) {
-                  setIsPopping(true);
-                  setTimeout(() => setIsPopping(false), 240);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all border min-h-[44px] cursor-pointer active:scale-[0.98]",
-                isFavorite
-                  ? "bg-rose-50 border-rose-200 text-rose-600 shadow-xs"
-                  : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+            <div className="space-y-2">
+              <Label htmlFor="description">
+                Krátký popis / úvod <span className="font-normal text-ink-3">(volitelný)</span>
+              </Label>
+              <Textarea
+                id="description"
+                placeholder="např. Osvědčený rodinný recept podle babičky, omáčka z pečené kořenové zeleniny..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="photo-input">
+                Fotografie {isEditing ? "(volitelná změna)" : "(povinná)"}
+              </Label>
+            </div>
+            <p className="text-sm text-ink-3">JPEG, PNG, WebP do 10 MB</p>
+
+            <div className="flex flex-col items-center justify-center rounded-[20px] border-2 border-dashed border-rule-strong bg-wash p-5">
+              {previewUrl ? (
+                <div className="relative aspect-4/3 w-full overflow-hidden rounded-[14px] bg-rule-strong">
+                  <Image
+                    src={previewUrl}
+                    alt="Náhled fotografie"
+                    fill
+                    className="object-cover"
+                    unoptimized
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                  <ImageIcon className="mb-3 h-7 w-7 text-ink-3" />
+                  <p className="text-sm font-semibold text-ink">Vyberte fotku</p>
+                  <p className="mt-1 text-sm text-ink-3">nebo vyfoťte mobilem</p>
+                </div>
               )}
-              title={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-            >
-              <Heart
-                className={cn(
-                  "h-3.5 w-3.5 transition-colors",
-                  isFavorite ? "fill-[#f43f5e] text-[#f43f5e]" : "text-slate-400 hover:text-[#f43f5e]",
-                  isPopping && "animate-heart-pop"
-                )}
-              />
-              <span>{isFavorite ? "Oblíbené" : "Do oblíbených"}</span>
-            </button>
+
+              <label
+                htmlFor="photo-input"
+                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-rule-strong bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+              >
+                <Upload className="h-4 w-4" />
+                <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
+                <input
+                  id="photo-input"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={handleFileChange}
+                />
+              </label>
+            </div>
           </div>
-          <Input
-            id="title"
-            placeholder="např. Domácí svíčková na smetaně"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={200}
-            required
-          />
         </div>
 
-        {/* Description */}
         <div className="space-y-2">
-          <Label htmlFor="description" className="text-sm font-semibold">
-            Krátký popis / úvod <span className="text-slate-400 font-normal">(volitelný)</span>
-          </Label>
-          <Textarea
-            id="description"
-            placeholder="např. Osvědčený rodinný recept podle babičky, omáčka z pečené kořenové zeleniny..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={2}
-          />
-        </div>
-
-        {/* Servings Stepper */}
-        <div className="space-y-2">
-          <Label htmlFor="servings-input" className="text-sm font-semibold">
-            Výchozí počet porcí
-          </Label>
+          <Label htmlFor="servings-input">Výchozí počet porcí</Label>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:scale-95 font-bold text-lg select-none cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Snížit porce"
             >
               −
@@ -332,127 +349,91 @@ export function RecipeForm({ initialData }: RecipeFormProps) {
                 const v = parseInt(e.target.value, 10);
                 if (!isNaN(v) && v > 0) setServings(v);
               }}
-              className="w-20 text-center font-bold text-base"
+              className="nums w-20 text-center font-semibold bg-paper"
             />
             <button
               type="button"
               onClick={() => setServings((prev) => prev + 1)}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:scale-95 font-bold text-lg select-none cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Zvýšit porce"
             >
               +
             </button>
-            <span className="text-sm font-medium text-slate-500">
+            <span className="text-sm text-ink-2">
               {servings === 1 ? "porce" : servings < 5 ? "porce" : "porcí"}
             </span>
           </div>
         </div>
+      </Section>
 
-        {/* Visibility Selector */}
+      {/* Suroviny */}
+      <Section>
+        <SectionHeading>Suroviny</SectionHeading>
         <div className="space-y-2">
-          <Label className="text-sm font-semibold text-[#0f3653]">
-            Viditelnost receptu
+          <Label htmlFor="ingredients">
+            Ingredience <span className="text-danger">*</span>
           </Label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setVisibility("private")}
-              className={cn(
-                "flex items-start gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98]",
-                visibility === "private"
-                  ? "border-[#16a34a] bg-[#f0fdf4] ring-2 ring-[#16a34a]/20"
-                  : "border-slate-200 bg-white hover:bg-slate-50"
-              )}
-            >
-              <Lock
-                className={cn(
-                  "h-5 w-5 mt-0.5 shrink-0",
-                  visibility === "private" ? "text-[#16a34a]" : "text-slate-400"
-                )}
-              />
-              <div>
-                <div
-                  className={cn(
-                    "text-sm font-bold",
-                    visibility === "private" ? "text-[#0f3653]" : "text-slate-700"
-                  )}
-                >
-                  Soukromý recept
-                </div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Viditelný pouze pro vás
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setVisibility("public")}
-              className={cn(
-                "flex items-start gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98]",
-                visibility === "public"
-                  ? "border-[#16a34a] bg-[#f0fdf4] ring-2 ring-[#16a34a]/20"
-                  : "border-slate-200 bg-white hover:bg-slate-50"
-              )}
-            >
-              <Globe
-                className={cn(
-                  "h-5 w-5 mt-0.5 shrink-0",
-                  visibility === "public" ? "text-[#16a34a]" : "text-slate-400"
-                )}
-              />
-              <div>
-                <div
-                  className={cn(
-                    "text-sm font-bold",
-                    visibility === "public" ? "text-[#0f3653]" : "text-slate-700"
-                  )}
-                >
-                  Veřejný recept
-                </div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Viditelný pro všechny přihlášené uživatele
-                </div>
-              </div>
-            </button>
-          </div>
+          <p className="text-sm text-ink-3">jedna surovina na řádek, např. 500 g mouky</p>
+          <Textarea
+            id="ingredients"
+            placeholder={"500 g hladké mouky\n2 ks vajec\n250 ml mléka\nšpetka soli"}
+            value={ingredientsText}
+            onChange={(e) => setIngredientsText(e.target.value)}
+            rows={6}
+            className="nums leading-relaxed bg-paper"
+            required
+          />
         </div>
+      </Section>
 
-        {/* Tags (Chips) */}
+      {/* Postup */}
+      <Section>
+        <SectionHeading>Postup</SectionHeading>
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between">
-            <Label htmlFor="tag-input" className="text-sm font-semibold">
-              Kategorie a štítky
-            </Label>
-            <span className="text-xs text-slate-400">Enter nebo čárka pro vložení</span>
+          <Label htmlFor="instructions">
+            Postup přípravy <span className="text-danger">*</span>
+          </Label>
+          <p className="text-sm text-ink-3">každý krok na nový řádek</p>
+          <Textarea
+            id="instructions"
+            placeholder="Popište jednotlivé kroky přípravy..."
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            rows={8}
+            className="leading-relaxed bg-paper"
+            required
+          />
+        </div>
+      </Section>
+
+      {/* Štítky a sdílení */}
+      <Section>
+        <SectionHeading>Štítky a sdílení</SectionHeading>
+
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <Label htmlFor="tag-input">Štítky</Label>
+            <span className="text-sm text-ink-3">Enter nebo čárka pro vložení</span>
           </div>
 
           {tags.length > 0 && (
-            <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
-              {tags.map((tag, idx) => {
-                const tagStyle = getTagColor(tag);
-                return (
-                  <span
-                    key={idx}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-full text-xs font-semibold border shadow-xs",
-                      tagStyle.bg,
-                      tagStyle.text,
-                      tagStyle.border
-                    )}
+            <div className="flex flex-wrap gap-2">
+              {tags.map((tag, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 rounded-full border border-rule-strong bg-paper px-3 py-1 text-sm text-ink-2"
+                >
+                  #{tag}
+                  <button
+                    type="button"
+                    onClick={() => removeTag(idx)}
+                    className="-my-2 flex min-h-[44px] min-w-[44px] items-center justify-center text-ink-3 transition-colors hover:text-danger"
+                    aria-label={`Odebrat štítek ${tag}`}
                   >
-                    #{tag}
-                    <button
-                      type="button"
-                      onClick={() => removeTag(idx)}
-                      className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center rounded-full cursor-pointer text-slate-400 hover:text-red-500 transition-colors"
-                      aria-label={`Odebrat štítek ${tag}`}
-                    >
-                      <X className="h-3.5 w-3.5 stroke-[2.5]" />
-                    </button>
-                  </span>
-                );
-              })}
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))}
             </div>
           )}
 
@@ -464,89 +445,110 @@ export function RecipeForm({ initialData }: RecipeFormProps) {
               value={tagInput}
               onChange={handleTagInputChange}
               onKeyDown={handleTagInputKeyDown}
+              className="bg-paper"
             />
             <Button
               type="button"
               variant="outline"
               onClick={() => addTag(tagInput)}
-              className="shrink-0 font-semibold min-h-[44px]"
+              className="shrink-0"
               disabled={!tagInput.trim()}
             >
               Přidat
             </Button>
           </div>
+
+          {tagSuggestions.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <p className="text-sm text-ink-3">
+                {tagInput.trim() ? "Podobné štítky už existují" : "Použité štítky"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {tagSuggestions.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => addTag(tag)}
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-rule-strong bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Ingredients */}
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between">
-            <Label htmlFor="ingredients" className="text-sm font-semibold">
-              Ingredience <span className="text-red-500">*</span>
-            </Label>
-            <span className="text-xs text-slate-400">1 řádek = 1 surovina</span>
-          </div>
-          <p className="text-xs text-slate-500">
-            Zapisujte přirozeně, např. „500 g hladké mouky“, „2 ks vajec“, „špetka soli“.
-          </p>
-          <Textarea
-            id="ingredients"
-            placeholder={"500 g hladké mouky\n2 ks vajec\n250 ml mléka\nšpetka soli"}
-            value={ingredientsText}
-            onChange={(e) => setIngredientsText(e.target.value)}
-            rows={6}
-            className="font-mono text-sm leading-relaxed"
-            required
-          />
-        </div>
-
-        {/* Instructions */}
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between">
-            <Label htmlFor="instructions" className="text-sm font-semibold">
-              Postup přípravy <span className="text-red-500">*</span>
-            </Label>
-            <span className="text-xs text-slate-400">Jednotlivé kroky oddělte odstavci</span>
-          </div>
-          <Textarea
-            id="instructions"
-            placeholder="Popište jednotlivé kroky přípravy..."
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            rows={8}
-            className="leading-relaxed"
-            required
-          />
-        </div>
-
-        {/* Single primary CTA + Outline cancel */}
-        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <Link href={backUrl} className="w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="w-full sm:w-auto min-h-[44px]"
-              disabled={isSubmitting}
-            >
-              Zrušit
-            </Button>
-          </Link>
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full sm:w-auto font-bold px-8 shadow-xs min-h-[44px]"
-            disabled={isSubmitting}
+          <Label id="visibility-label">Viditelnost receptu</Label>
+          <div
+            role="group"
+            aria-labelledby="visibility-label"
+            className="flex gap-2 rounded-full bg-paper p-1"
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Ukládám recept...</span>
-              </>
-            ) : (
-              <span>{isEditing ? "Uložit změny" : "Vytvořit recept"}</span>
-            )}
-          </Button>
+            <button
+              type="button"
+              aria-pressed={visibility === "private"}
+              onClick={() => setVisibility("private")}
+              className={cn(
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors",
+                visibility === "private" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
+              )}
+            >
+              <Lock className="h-4 w-4" />
+              <span>Soukromý</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={visibility === "public"}
+              onClick={() => setVisibility("public")}
+              className={cn(
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors",
+                visibility === "public" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
+              )}
+            >
+              <Globe className="h-4 w-4" />
+              <span>Veřejný</span>
+            </button>
+          </div>
+          <p className="text-sm text-ink-3">
+            {visibility === "private"
+              ? "Recept uvidíte jen vy."
+              : "Recept uvidí všichni přihlášení uživatelé."}
+          </p>
         </div>
+      </Section>
+
+      {/* Submit: desktop/tablet inline, mobile sticky bottom bar */}
+      <div className="hidden items-center justify-end gap-3 pt-2 sm:flex">
+        <Link href={backUrl}>
+          <Button type="button" variant="ghost" disabled={isSubmitting}>
+            Zrušit
+          </Button>
+        </Link>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Ukládám recept...</span>
+            </>
+          ) : (
+            <span>{isEditing ? "Uložit změny" : "Vytvořit recept"}</span>
+          )}
+        </Button>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-paper px-5 pb-safe pt-3 sm:hidden">
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Ukládám recept...</span>
+            </>
+          ) : (
+            <span>{isEditing ? "Uložit změny" : "Vytvořit recept"}</span>
+          )}
+        </Button>
       </div>
     </form>
   );

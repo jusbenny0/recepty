@@ -47,9 +47,10 @@ export function DeleteRecipeButton({
     <>
       <Button
         type="button"
-        variant="destructiveOutline"
+        variant="ghost"
+        size={variant === "mobile" ? "icon" : "sm"}
         onClick={() => setIsOpen(true)}
-        className={variant === "mobile" ? "h-11 w-11 p-0 shrink-0 min-h-[44px]" : "min-h-[44px]"}
+        className="text-ink-3 hover:text-danger"
         title="Smazat recept"
         aria-label="Smazat recept"
       >
@@ -57,32 +58,31 @@ export function DeleteRecipeButton({
         {variant === "desktop" && <span>Smazat</span>}
       </Button>
 
+      {/* Overlay mimo prvky s backdrop-blur/transform — fixed se musí vztahovat k viewportu */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+          <div className="w-full max-w-md space-y-4 rounded-[20px] bg-paper p-6 sm:p-8">
             <div className="flex items-center gap-3.5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-wash text-danger">
                 <AlertTriangle className="h-6 w-6" />
               </span>
               <div>
-                <h3 className="font-heading text-lg font-bold text-[#0f3653]">
+                <h3 className="font-heading text-lg font-semibold text-ink">
                   Smazat recept?
                 </h3>
-                <p className="text-xs text-slate-500">Tato akce je nevratná.</p>
+                <p className="text-xs text-ink-3">Tato akce je nevratná.</p>
               </div>
             </div>
 
-            <p className="text-sm text-slate-600 leading-relaxed break-words [overflow-wrap:anywhere]">
+            <p className="text-sm leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
               Opravdu chcete smazat recept{" "}
-              <strong className="text-[#0f3653] font-semibold break-words [overflow-wrap:anywhere]">
+              <strong className="font-semibold text-ink break-words [overflow-wrap:anywhere]">
                 „{recipeTitle}“
               </strong>
               ? Spolu s receptem budou smazány i všechny variace, poznámky a fotografie.
             </p>
 
-            {error && (
-              <p className="text-xs text-red-600 font-medium">{error}</p>
-            )}
+            {error && <p className="text-xs font-medium text-danger">{error}</p>}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button
@@ -98,7 +98,6 @@ export function DeleteRecipeButton({
                 variant="destructive"
                 onClick={handleDelete}
                 disabled={isDeleting}
-                className="font-bold"
               >
                 {isDeleting ? (
                   <>

@@ -6,14 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { BookOpen, ShieldAlert, LogIn, Loader2 } from "lucide-react";
+import { ChefHat, Loader2 } from "lucide-react";
 
 export function LoginForm() {
   const redirectUrl = "/recepty";
@@ -67,92 +60,67 @@ export function LoginForm() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <Card className="border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl">
-          <CardHeader className="space-y-4 text-center pb-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20">
-              <BookOpen className="h-7 w-7" />
-            </div>
-            <div className="space-y-1">
-              <CardTitle className="font-heading text-2xl sm:text-3xl font-extrabold text-[#0f3653]">
-                Přihlášení
-              </CardTitle>
-              <CardDescription className="text-sm text-slate-500">
-                Přihlaste se svým uživatelským jménem a heslem
-              </CardDescription>
-            </div>
-          </CardHeader>
+    <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">
+      <div className="w-full max-w-sm rounded-[24px] bg-wash p-7 sm:p-9">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green">
+            <ChefHat className="h-6 w-6 text-white" strokeWidth={2.25} />
+          </span>
+          <h1 className="font-heading text-[26px] font-bold leading-tight text-ink">
+            Receptář
+          </h1>
+          <p className="max-w-[26ch] text-sm text-ink-2">
+            Rodinná kuchařka. Účty zakládá správce.
+          </p>
+        </div>
 
-          <CardContent className="space-y-6 pt-4">
-            {error ? (
-              <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-600">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            ) : null}
+        <form onSubmit={handleLogin} className="mt-7 space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="username">Uživatelské jméno</Label>
+            <Input
+              id="username"
+              type="text"
+              autoComplete="username"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="např. martin"
+              disabled={loading}
+              className="bg-paper"
+            />
+          </div>
 
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="username" className="text-sm font-semibold text-slate-700">
-                  Uživatelské jméno
-                </Label>
-                <Input
-                  id="username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="např. martin"
-                  disabled={loading}
-                  className="rounded-xl"
-                />
-              </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Heslo</Label>
+            <PasswordInput
+              id="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              disabled={loading}
+              className="bg-paper"
+            />
+          </div>
 
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="password" className="text-sm font-semibold text-slate-700">
-                  Heslo
-                </Label>
-                <PasswordInput
-                  id="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  disabled={loading}
-                  className="rounded-xl"
-                />
-              </div>
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Přihlašuji...</span>
+              </>
+            ) : (
+              <span>Přihlásit se</span>
+            )}
+          </Button>
 
-              <Button
-                type="submit"
-                size="lg"
-                disabled={loading}
-                className="w-full gap-2 font-bold mt-3 min-h-[44px] shadow-xs rounded-xl"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Přihlašuji...</span>
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="h-4 w-4" />
-                    <span>Přihlásit se</span>
-                  </>
-                )}
-              </Button>
-            </form>
-
-            <div className="text-center pt-2">
-              <span className="text-xs font-medium text-slate-400">
-                Rodinný receptář — Všechny recepty na jednom místě
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+          {error && (
+            <p className="text-sm text-danger" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
       </div>
     </div>
   );

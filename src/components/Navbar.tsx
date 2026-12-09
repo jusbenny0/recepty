@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, BookOpen, LogIn, LogOut, Shield, User as UserIcon } from "lucide-react";
+import { useState } from "react";
+import { ChefHat, Plus, LogOut, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
+import { cn } from "@/lib/utils";
 
 export interface NavbarUser {
   username?: string | null;
@@ -14,9 +17,13 @@ export interface NavbarUser {
 interface NavbarProps {
   showAddButton?: boolean;
   user?: NavbarUser;
+  /** Recepty pro sidebar „Obsah\" (otevíraný klikem na logo). */
+  sidebarRecipes?: SidebarRecipe[];
 }
 
-export function Navbar({ showAddButton = true, user }: NavbarProps) {
+export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const handleSignOut = async () => {
     try {
       const response = await fetch("/api/auth/sign-out", {
@@ -36,83 +43,93 @@ export function Navbar({ showAddButton = true, user }: NavbarProps) {
     }
   };
 
-  const displayName = user?.displayUsername || user?.username || user?.name;
+  const logoClassName =
+    "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-bold text-ink transition-opacity hover:opacity-80 sm:text-xl";
+
+  const logoMark = (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green">
+      <ChefHat className="h-5 w-5 text-white" strokeWidth={2.25} />
+    </span>
+  );
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b-2 border-[#4ade80]/40 bg-white/95 backdrop-blur-md shadow-xs">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link
-          href="/recepty"
-          className="flex items-center gap-2.5 text-[#0f3653] font-bold text-xl tracking-tight transition-opacity hover:opacity-90 min-h-[44px]"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20">
-            <BookOpen className="h-5 w-5" />
-          </span>
-          <span className="font-heading text-xl sm:text-2xl font-extrabold text-[#0f3653]">
-            Receptář
-          </span>
-        </Link>
-
-        <div className="flex items-center gap-2 sm:gap-3">
-          {user ? (
-            <>
-              {/* Logged in state */}
-              <div className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl">
-                <UserIcon className="h-3.5 w-3.5 text-slate-500" />
-                <span>{displayName}</span>
-              </div>
-
-              {user.isAdmin && (
-                <Link href="/admin">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-xs font-semibold text-[#15803d] border-[#15803d]/30 hover:bg-[#f0fdf4] min-h-[44px]"
-                  >
-                    <Shield className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Admin</span>
-                  </Button>
-                </Link>
-              )}
-
-              {showAddButton && (
-                <Link href="/recepty/novy">
-                  <Button size="default" className="shadow-xs gap-1.5">
-                    <Plus className="h-4 w-4 stroke-[2.5]" />
-                    <span className="hidden sm:inline">Přidat recept</span>
-                    <span className="sm:hidden">Nový</span>
-                  </Button>
-                </Link>
-              )}
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleSignOut}
-                className="gap-1.5 text-xs font-semibold text-slate-600 hover:text-red-600"
-                title="Odhlásit se"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Odhlásit</span>
-              </Button>
-            </>
+    <>
+      <header className="sticky top-0 z-40 w-full bg-paper">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 lg:px-10">
+          {sidebarRecipes && sidebarRecipes.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className={cn(logoClassName, "cursor-pointer")}
+              aria-label="Otevřít obsah kuchařky"
+              title="Obsah kuchařky"
+            >
+              {logoMark}
+              Receptář
+            </button>
           ) : (
-            <>
-              {/* Unauthenticated state */}
-              <Link href="/login">
+            <Link href="/recepty" className={logoClassName}>
+              {logoMark}
+              Receptář
+            </Link>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            {user ? (
+              <>
+                {user.isAdmin && (
+                  <Link href="/admin">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Administrace"
+                      title="Administrace"
+                    >
+                      <Shield className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                )}
+
+                {showAddButton && (
+                  <Link href="/recepty/novy">
+                    <Button size="default" className="gap-1.5">
+                      <Plus className="h-4 w-4 stroke-[2.5]" />
+                      <span className="hidden sm:inline">Přidat recept</span>
+                      <span className="sm:hidden">Přidat</span>
+                    </Button>
+                  </Link>
+                )}
+
                 <Button
-                  variant="outline"
-                  size="default"
-                  className="gap-2 font-bold text-sm text-[#0f3653] shadow-xs"
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleSignOut}
+                  aria-label="Odhlásit se"
+                  title="Odhlásit se"
                 >
-                  <LogIn className="h-4 w-4" />
-                  <span>Přihlásit</span>
+                  <LogOut className="h-4 w-4" />
+                </Button>
+              </>
+            ) : (
+              <Link href="/login">
+                <Button variant="outline" size="default">
+                  Přihlásit
                 </Button>
               </Link>
-            </>
-          )}
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Vysouvací Obsah — MIMO header (backdrop-blur na headeru vytváří containing block
+          pro position:fixed, což rozbilo layout draweru) */}
+      {sidebarRecipes && sidebarRecipes.length > 0 && (
+        <SidebarDrawer
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          recipes={sidebarRecipes}
+        />
+      )}
+    </>
   );
 }

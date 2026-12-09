@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, StickyNote as StickyNoteIcon, Loader2, Check } from "lucide-react";
-import { StickyNote, PASTEL_COLOR_CONFIG } from "@/components/recipe/StickyNote";
-import { PastelColor, PASTEL_COLORS, StickyNote as StickyNoteType } from "@/db/schema";
+import { Plus, StickyNote as StickyNoteIcon, Loader2 } from "lucide-react";
+import { StickyNote } from "@/components/recipe/StickyNote";
+import { PastelColor, StickyNote as StickyNoteType } from "@/db/schema";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 interface NoteListProps {
   recipeId: number;
@@ -18,7 +17,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
   const [notes, setNotes] = useState<StickyNoteType[]>(initialNotes);
   const [isAdding, setIsAdding] = useState(false);
   const [newText, setNewText] = useState("");
-  const [newColor, setNewColor] = useState<PastelColor>("yellow");
+  const newColor: PastelColor = "yellow";
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -116,16 +115,11 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <StickyNoteIcon className="h-5 w-5 text-amber-500 fill-amber-100" />
-          <h2 className="font-heading text-xl font-bold text-[#0f3653]">
-            Poznámky a tipy
-          </h2>
+          <h2 className="font-heading text-[20px] font-semibold text-ink">Poznámky a tipy</h2>
           {notes.length > 0 && (
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
-              {notes.length}
-            </span>
+            <span className="nums text-xs font-semibold text-ink-3">{notes.length}</span>
           )}
         </div>
 
@@ -135,7 +129,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             variant="outline"
             size="sm"
             onClick={() => setIsAdding(true)}
-            className="font-semibold text-xs min-h-[36px]"
+            className="text-xs font-semibold"
           >
             <Plus className="h-4 w-4" />
             <span>Přidat lísteček</span>
@@ -147,42 +141,10 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
       {isAdding && (
         <form
           onSubmit={handleAddNote}
-          className="rounded-3xl border-2 border-dashed border-[#16a34a]/30 bg-[#f0fdf4]/50 p-5 sm:p-6 space-y-4 shadow-xs"
+          className="space-y-4 rounded-[20px] bg-wash p-5 sm:p-6"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <span className="text-sm font-bold text-[#0f3653]">
-              Nový lísteček s variací
-            </span>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-semibold text-slate-600">Barva:</span>
-              <div className="flex flex-wrap items-center gap-1">
-                {PASTEL_COLORS.map((c) => {
-                  const config = PASTEL_COLOR_CONFIG[c];
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setNewColor(c)}
-                      title={config.name}
-                      aria-label={`Barva: ${config.name}`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full cursor-pointer transition-transform active:scale-[0.98]"
-                    >
-                      <span
-                        className={cn(
-                          "h-8 w-8 rounded-full border border-black/10 flex items-center justify-center transition-all",
-                          config.swatch,
-                          newColor === c ? "ring-2 ring-[#0f3653] scale-110 shadow-xs" : ""
-                        )}
-                      >
-                        {newColor === c && (
-                          <Check className="h-3.5 w-3.5 text-[#0f3653]" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-sm font-semibold text-ink">Nový lísteček</span>
           </div>
 
           <textarea
@@ -190,13 +152,13 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             rows={3}
-            className="w-full rounded-2xl border border-slate-200 bg-white p-3.5 font-handwriting text-xl text-[#0f3653] placeholder:font-sans placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16a34a] shadow-xs"
+            className="w-full rounded-2xl border border-rule-strong bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
             autoFocus
             required
           />
 
           {errorMessage && (
-            <p className="text-xs text-red-600 font-medium">{errorMessage}</p>
+            <p className="text-xs font-medium text-danger">{errorMessage}</p>
           )}
 
           <div className="flex items-center justify-end gap-2.5">
@@ -216,7 +178,6 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             <Button
               type="submit"
               size="sm"
-              className="font-bold shadow-xs"
               disabled={isSubmitting || !newText.trim()}
             >
               {isSubmitting ? (
@@ -234,11 +195,11 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
 
       {/* Notes List or Empty State */}
       {notes.length === 0 && !isAdding ? (
-        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-8 text-center space-y-3 shadow-xs">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20 mx-auto">
+        <div className="space-y-3 rounded-[20px] bg-wash p-8 text-center">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center text-green">
             <StickyNoteIcon className="h-6 w-6" />
           </span>
-          <p className="text-sm font-medium text-slate-500 max-w-sm mx-auto">
+          <p className="mx-auto max-w-sm text-sm text-ink-3">
             {canManage
               ? "Zatím k tomuto receptu nemáte žádné zapsané variace ani postřehy."
               : "Zatím k tomuto receptu nejsou žádné variace ani postřehy."}
@@ -249,7 +210,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
               variant="outline"
               size="sm"
               onClick={() => setIsAdding(true)}
-              className="font-semibold text-xs"
+              className="text-xs font-semibold"
             >
               <Plus className="h-4 w-4" />
               <span>Napsat první lísteček</span>
@@ -257,7 +218,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
           {notes.map((note, index) => (
             <StickyNote
               key={note.id}

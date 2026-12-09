@@ -2,11 +2,11 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { Search, Plus, UtensilsCrossed, Heart, X, Sparkles, LogIn } from "lucide-react";
+import { Search, X, Heart } from "lucide-react";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
 import { Button } from "@/components/ui/button";
-import { getTagColor } from "@/lib/tag-colors";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
 
 interface RecipeGridProps {
   initialRecipes: RecipeCardItem[];
@@ -42,12 +42,19 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
         if (t.trim()) set.add(t.trim().toLowerCase());
       });
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "cs"));
   }, [recipes]);
 
-  // Filter and sort recipes: favorites first, then by matching search & tags
+  // Oblíbené recepty (pro horizontální řadu nad mřížkou) — bez ohledu na aktivní filtry
+  const favoriteRecipes = useMemo(() => {
+    return recipes
+      .filter((r) => r.is_favorite)
+      .sort((a, b) => compareRecipeTitles(a.title, b.title));
+  }, [recipes]);
+
+  // Filter and sort recipes: favorites first, then Czech alphabetical order
   const filteredRecipes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeText(searchQuery);
 
     return recipes
       .filter((r) => {
@@ -64,12 +71,13 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
           return false;
         }
 
-        // Search query filter (title, description, tags)
+        // Search query filter (title, description, tags, suroviny) — bez ohledu na diakritiku
         if (q) {
-          const matchTitle = r.title.toLowerCase().includes(q);
-          const matchDesc = r.description?.toLowerCase().includes(q);
-          const matchTag = r.tags?.some((t) => t.toLowerCase().includes(q));
-          if (!matchTitle && !matchDesc && !matchTag) return false;
+          const matchTitle = normalizeText(r.title).includes(q);
+          const matchDesc = r.description ? normalizeText(r.description).includes(q) : false;
+          const matchTag = r.tags?.some((t) => normalizeText(t).includes(q));
+          const matchIngredient = r.ingredients?.some((ing) => normalizeText(ing.name).includes(q));
+          if (!matchTitle && !matchDesc && !matchTag && !matchIngredient) return false;
         }
 
         return true;
@@ -80,11 +88,13 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
         const bFav = Boolean(b.is_favorite);
         if (aFav && !bFav) return -1;
         if (!aFav && bFav) return 1;
-        return 0; // maintain existing order
+        // …pak abecedně (česky, bez diakritiky)
+        return compareRecipeTitles(a.title, b.title);
       });
   }, [recipes, searchQuery, selectedTag, onlyFavorites]);
 
   const hasActiveFilters = Boolean(searchQuery || selectedTag || onlyFavorites);
+  const showFavoriteShelf = favoriteRecipes.length > 0 && !hasActiveFilters;
 
   const resetFilters = () => {
     setSearchQuery("");
@@ -93,69 +103,40 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
   };
 
   if (recipes.length === 0) {
-    if (!currentUserId) {
-      return (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-8 sm:p-14 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20 mb-4">
-            <UtensilsCrossed className="h-8 w-8" />
-          </span>
-          <h2 className="font-heading text-2xl font-bold text-[#0f3653]">
-            Zatím žádné veřejné recepty
-          </h2>
-          <p className="mt-2 max-w-sm text-sm text-slate-500 leading-relaxed">
-            V kuchařce zatím nejsou žádné veřejné recepty. Přihlaste se ke svému účtu a prohlédněte si své rodinné recepty nebo začněte přidávat nové.
-          </p>
-          <Link href="/login" className="mt-6">
-            <Button size="lg" className="font-bold shadow-xs gap-2">
-              <LogIn className="h-5 w-5" />
-              <span>Přihlásit se do účtu</span>
-            </Button>
-          </Link>
-        </div>
-      );
-    }
-
     return (
-      <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-8 sm:p-14 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-        <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20 mb-4">
-          <UtensilsCrossed className="h-8 w-8" />
-        </span>
-        <h2 className="font-heading text-2xl font-bold text-[#0f3653]">
-          Zatím žádné recepty
-        </h2>
-        <p className="mt-2 max-w-sm text-sm text-slate-500 leading-relaxed">
-          Váš receptář je prázdný. Přidejte svůj první recept s fotografií a začněte tvořit svou rodinnou kuchařku.
+      <div className="flex flex-col items-center gap-4 py-16 text-center">
+        <p className="font-heading text-xl font-bold text-ink">
+          {!currentUserId
+            ? "V kuchařce zatím nejsou žádné veřejné recepty."
+            : "Váš receptář je zatím prázdný."}
         </p>
-        <Link href="/recepty/novy" className="mt-6">
-          <Button size="lg" className="font-bold shadow-xs">
-            <Plus className="h-5 w-5" />
-            <span>Přidat první recept</span>
-          </Button>
+        <Link href={currentUserId ? "/recepty/novy" : "/login"}>
+          <Button size="default">{currentUserId ? "Přidat recept" : "Přihlásit se"}</Button>
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Search Bar & Filter Controls */}
+    <div className="space-y-8">
+      {/* Hledání a ovládání */}
       <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3">
-          {/* Search input */}
+        <div className="flex gap-2.5">
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <input
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            <Input
               type="text"
-              placeholder="Hledat v receptech a štítcích..."
+              placeholder="Recept nebo surovina"
+              aria-label="Hledat recept, surovinu nebo štítek"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-11 rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-sm text-[#0f3653] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16a34a] focus:border-transparent shadow-xs transition-all"
+              className={cn("h-12 bg-wash pl-11 border-transparent", searchQuery ? "pr-11" : "pr-4")}
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 h-9 w-9 flex items-center justify-center rounded-lg cursor-pointer"
+                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-ink-3 hover:text-ink cursor-pointer"
                 aria-label="Vymazat hledání"
               >
                 <X className="h-4 w-4" />
@@ -163,55 +144,44 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
             )}
           </div>
 
-          {/* Quick Only Favorites Toggle */}
           <button
             type="button"
             onClick={() => setOnlyFavorites((prev) => !prev)}
+            aria-pressed={onlyFavorites}
             className={cn(
-              "h-11 px-4 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer select-none shrink-0 min-h-[44px] active:scale-[0.98]",
-              onlyFavorites
-                ? "bg-rose-50 border-rose-200 text-rose-600 shadow-xs"
-                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full px-4 sm:px-5 text-sm font-bold transition-colors cursor-pointer",
+              onlyFavorites ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
             )}
           >
-            <Heart
-              className={cn(
-                "h-4 w-4 transition-colors",
-                onlyFavorites ? "fill-[#f43f5e] text-[#f43f5e]" : "text-slate-400"
-              )}
-            />
-            <span>Jen oblíbené</span>
+            <Heart className={cn("h-4 w-4", onlyFavorites && "fill-white")} />
+            <span className="sm:hidden">Oblíbené</span>
+            <span className="hidden sm:inline">Jen oblíbené</span>
           </button>
         </div>
 
-        {/* Tag chips bar */}
+        {/* Filtr štítků — pilulky */}
         {allTags.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none pt-0.5">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
               className={cn(
-                "h-11 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer min-h-[44px] flex items-center justify-center active:scale-[0.98]",
-                selectedTag === null
-                  ? "bg-[#0f3653] text-white shadow-xs"
-                  : "bg-white border border-slate-200/90 text-slate-600 hover:bg-slate-50"
+                "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
+                selectedTag === null ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
-              Všechny štítky
+              Všechny
             </button>
             {allTags.map((tag) => {
               const isSelected = selectedTag === tag;
-              const tagStyle = getTagColor(tag);
               return (
                 <button
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(isSelected ? null : tag)}
                   className={cn(
-                    "h-11 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border min-h-[44px] flex items-center justify-center active:scale-[0.98]",
-                    isSelected
-                      ? "bg-[#15803d] border-[#15803d] text-white shadow-xs"
-                      : cn(tagStyle.bg, tagStyle.text, tagStyle.border, tagStyle.hover)
+                    "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
+                    isSelected ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
                   )}
                 >
                   #{tag}
@@ -222,19 +192,34 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
         )}
       </div>
 
-      {/* Grid or Empty Filter Result */}
-      {filteredRecipes.length === 0 ? (
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-8 sm:p-12 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mx-auto">
-            <Sparkles className="h-6 w-6" />
-          </span>
-          <div className="space-y-1">
-            <h3 className="font-heading text-lg font-bold text-[#0f3653]">
-              Žádný recept neodpovídá
-            </h3>
-            <p className="text-sm text-slate-500 max-w-sm mx-auto">
+      {/* Oblíbené — horizontální řada, jen pokud uživatel nějaké oblíbené má */}
+      {showFavoriteShelf && (
+        <div className="space-y-3">
+          <h2 className="font-heading text-xl font-bold text-ink">Oblíbené</h2>
+          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
+            {favoriteRecipes.map((recipe) => (
+              <div key={recipe.id} className="w-[220px] shrink-0 sm:w-[260px]">
+                <RecipeCard
+                  recipe={recipe}
+                  currentUserId={currentUserId}
+                  onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
+                  onFavoriteToggle={handleFavoriteToggle}
+                  size="large"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Mřížka nebo prázdný výsledek */}
+      <div className="space-y-3">
+        {showFavoriteShelf && <h2 className="font-heading text-xl font-bold text-ink">Všechny recepty</h2>}
+        {filteredRecipes.length === 0 ? (
+          <div className="flex flex-col items-center gap-4 py-16 text-center">
+            <p className="font-heading text-xl font-bold text-ink">
               {searchQuery
-                ? `Pro hledaný výraz „${searchQuery}“ nebyl nalezen žádný výsledek.`
+                ? `Pro „${searchQuery}“ nebyl nalezen žádný recept.`
                 : selectedTag
                 ? `Pod štítkem #${selectedTag} zatím není žádný recept.`
                 : onlyFavorites
@@ -243,32 +228,26 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
                   : "Zatím nemáte označené žádné oblíbené recepty."
                 : "Zadaným kritériím neodpovídá žádný recept."}
             </p>
+            {hasActiveFilters && (
+              <Button type="button" variant="outline" onClick={resetFilters}>
+                Zrušit filtry
+              </Button>
+            )}
           </div>
-          {hasActiveFilters && (
-            <Button
-              type="button"
-              variant="outline"
-              size="default"
-              onClick={resetFilters}
-              className="font-semibold"
-            >
-              Zrušit filtry
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-          {filteredRecipes.map((recipe) => (
-            <RecipeCard
-              key={recipe.id}
-              recipe={recipe}
-              currentUserId={currentUserId}
-              onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
-              onFavoriteToggle={handleFavoriteToggle}
-            />
-          ))}
-        </div>
-      )}
+        ) : (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4">
+            {filteredRecipes.map((recipe) => (
+              <RecipeCard
+                key={recipe.id}
+                recipe={recipe}
+                currentUserId={currentUserId}
+                onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
+                onFavoriteToggle={handleFavoriteToggle}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

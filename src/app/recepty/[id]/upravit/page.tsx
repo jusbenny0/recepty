@@ -4,8 +4,9 @@ import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { db } from "@/db";
 import { recipes, user as userTable } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { compareRecipeTitles } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -66,11 +67,29 @@ export default async function EditRecipePage({
     redirect(`/recepty/${id}`);
   }
 
+  const visibilityCondition = or(
+    eq(recipes.visibility, "public"),
+    eq(recipes.user_id, session.user.id)
+  );
+
+  const tagRows = await db
+    .select({ tags: recipes.tags })
+    .from(recipes)
+    .where(visibilityCondition);
+
+  const tagSet = new Set<string>();
+  for (const row of tagRows) {
+    for (const tag of row.tags ?? []) {
+      tagSet.add(tag);
+    }
+  }
+  const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+    <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} />
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <RecipeForm initialData={recipe} />
+      <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
+        <RecipeForm initialData={recipe} existingTags={existingTags} />
       </main>
     </div>
   );

@@ -33,6 +33,7 @@ export function resolveAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string
   const candidates = [
     env.BETTER_AUTH_URL,
     env.NEXT_PUBLIC_APP_URL,
+    
   ];
   for (const candidate of candidates) {
     const normalized = normalizeOrigin(candidate);
@@ -46,6 +47,8 @@ export function resolveAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string
  */
 export function resolveTrustedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   const list: string[] = [
+    
+    
     "http://localhost:3000",
     "http://localhost:3010",
     "http://localhost:3011",

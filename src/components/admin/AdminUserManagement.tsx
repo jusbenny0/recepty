@@ -12,7 +12,6 @@ import {
   KeyRound,
   Trash2,
   ShieldCheck,
-  ShieldAlert,
   Loader2,
   CheckCircle2,
   RefreshCw,
@@ -49,38 +48,32 @@ function PasswordSuccessBanner({ message, password, onDismiss }: PasswordSuccess
   };
 
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl bg-emerald-50 p-4 border border-emerald-200 text-sm font-medium text-emerald-900 shadow-xs animate-fade-in">
-      <div className="flex items-start gap-3 min-w-0">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
-        <div className="space-y-1 min-w-0">
-          <p className="font-semibold text-emerald-950">{message}</p>
+    <div className="flex flex-col gap-3 rounded-[20px] bg-wash p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <CheckCircle2 className="h-5 w-5 shrink-0 text-green" />
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-semibold text-ink">{message}</p>
           {password && (
-            <p className="text-xs text-emerald-800">
+            <p className="text-sm text-ink-2">
               Dočasné heslo:{" "}
-              <code className="rounded-md bg-emerald-100/80 px-2 py-0.5 font-mono text-sm font-bold text-emerald-950 select-all border border-emerald-300/60">
+              <code className="nums rounded-full border border-rule-strong bg-paper px-2.5 py-0.5 font-semibold text-ink select-all">
                 {password}
               </code>
             </p>
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+      <div className="flex items-center gap-2 self-end sm:self-center">
         {password && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleCopy}
-            className="h-11 px-3.5 gap-1.5 text-xs font-bold border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 hover:text-emerald-950 cursor-pointer shadow-xs active:scale-[0.98]"
-          >
+          <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
             {copied ? (
               <>
-                <Check className="h-4 w-4 text-emerald-600" />
-                <span>Zkopírováno!</span>
+                <Check className="h-4 w-4" />
+                <span>Zkopírováno</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4 text-emerald-700" />
+                <Copy className="h-4 w-4" />
                 <span>Zkopírovat heslo</span>
               </>
             )}
@@ -90,7 +83,7 @@ function PasswordSuccessBanner({ message, password, onDismiss }: PasswordSuccess
           type="button"
           onClick={onDismiss}
           aria-label="Zavřít oznámení"
-          className="h-11 w-11 flex items-center justify-center rounded-xl text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 cursor-pointer transition-colors"
+          className="flex h-11 w-11 items-center justify-center text-ink-2 transition-colors hover:text-ink"
         >
           <X className="h-5 w-5" />
         </button>
@@ -223,36 +216,28 @@ export function AdminUserManagement({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Alert banners */}
+    <div className="space-y-10">
       {deleteError && (
-        <div className="flex items-center gap-3 rounded-2xl bg-red-50 p-4 border border-red-200 text-sm font-medium text-red-600">
-          <ShieldAlert className="h-5 w-5 shrink-0" />
-          <span>{deleteError}</span>
-        </div>
+        <p className="text-sm text-danger" role="alert">
+          {deleteError}
+        </p>
       )}
 
       {/* Section 1: Create New User */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-5">
-        <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f0fdf4] text-[#16a34a] border border-[#16a34a]/20">
-            <UserPlus className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="font-heading text-lg sm:text-xl font-bold text-[#0f3653]">
-              Vytvořit nového uživatele
-            </h2>
-            <p className="text-xs text-slate-500">
-              Uživateli bude při prvním přihlášení vynucena změna dočasného hesla.
-            </p>
-          </div>
+      <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+        <div>
+          <h2 className="font-heading text-[18px] font-semibold text-ink">
+            Vytvořit nového uživatele
+          </h2>
+          <p className="mt-1 text-sm text-ink-3">
+            Uživateli bude při prvním přihlášení vynucena změna dočasného hesla.
+          </p>
         </div>
 
         {createError && (
-          <div className="flex items-center gap-3 rounded-xl bg-red-50 p-3.5 border border-red-200 text-sm font-medium text-red-600">
-            <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>{createError}</span>
-          </div>
+          <p className="text-sm text-danger" role="alert">
+            {createError}
+          </p>
         )}
 
         {createdInfo && (
@@ -263,12 +248,10 @@ export function AdminUserManagement({
           />
         )}
 
-        <form onSubmit={handleCreateUser} className="space-y-4 max-w-xl">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleCreateUser} className="max-w-xl space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="create-username" className="text-sm font-semibold text-slate-700">
-                Uživatelské jméno
-              </Label>
+              <Label htmlFor="create-username">Uživatelské jméno</Label>
               <Input
                 id="create-username"
                 type="text"
@@ -276,20 +259,18 @@ export function AdminUserManagement({
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
                 placeholder="např. kuchar"
-                className="rounded-xl"
                 disabled={isCreating}
+                className="bg-paper"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label htmlFor="create-password" className="text-sm font-semibold text-slate-700">
-                  Dočasné heslo
-                </Label>
+                <Label htmlFor="create-password">Dočasné heslo</Label>
                 <button
                   type="button"
                   onClick={() => setNewPassword(generateRandomPassword())}
-                  className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold cursor-pointer"
+                  className="min-h-[44px] text-sm font-semibold text-green hover:underline"
                 >
                   Vygenerovat
                 </button>
@@ -301,8 +282,8 @@ export function AdminUserManagement({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Min. 6 znaků"
-                className="rounded-xl"
                 disabled={isCreating}
+                className="bg-paper"
               />
             </div>
           </div>
@@ -313,19 +294,15 @@ export function AdminUserManagement({
               type="checkbox"
               checked={newIsAdmin}
               onChange={(e) => setNewIsAdmin(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              className="h-5 w-5 rounded-[6px] border-rule-strong text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
               disabled={isCreating}
             />
-            <Label htmlFor="create-is-admin" className="text-sm font-medium text-slate-700 cursor-pointer">
+            <Label htmlFor="create-is-admin" className="cursor-pointer font-normal text-ink-2">
               Udělit administrátorská práva (správa účtů a všech receptů)
             </Label>
           </div>
 
-          <Button
-            type="submit"
-            disabled={isCreating || !newUsername.trim() || !newPassword}
-            className="font-bold gap-2 min-h-[44px] rounded-xl shadow-xs"
-          >
+          <Button type="submit" disabled={isCreating || !newUsername.trim() || !newPassword}>
             {isCreating ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -341,16 +318,15 @@ export function AdminUserManagement({
         </form>
       </section>
 
-      {/* Reset Password Modal / Card (if active) */}
+      {/* Reset Password panel (if active) */}
       {resetUserId && (
-        <section className="rounded-3xl border-2 border-amber-300 bg-amber-50/50 p-6 sm:p-8 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-amber-200/80 pb-3">
-            <h3 className="font-heading text-lg font-bold text-slate-800 flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-amber-600" />
-              <span>Reset hesla pro uživatele</span>
+        <section className="space-y-4 rounded-[20px] bg-wash p-5 sm:p-7">
+          <div className="flex items-center justify-between">
+            <h3 className="font-heading text-[18px] font-semibold text-ink">
+              Reset hesla pro uživatele
             </h3>
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={() => {
                 setResetUserId(null);
@@ -363,22 +339,19 @@ export function AdminUserManagement({
           </div>
 
           {resetError && (
-            <div className="flex items-center gap-3 rounded-xl bg-red-50 p-3 border border-red-200 text-sm font-medium text-red-600">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>{resetError}</span>
-            </div>
+            <p className="text-sm text-danger" role="alert">
+              {resetError}
+            </p>
           )}
 
-          <form onSubmit={handleResetPassword} className="space-y-4 max-w-md">
+          <form onSubmit={handleResetPassword} className="max-w-md space-y-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label htmlFor="reset-password-input" className="text-sm font-semibold text-slate-700">
-                  Nové dočasné heslo
-                </Label>
+                <Label htmlFor="reset-password-input">Nové dočasné heslo</Label>
                 <button
                   type="button"
                   onClick={() => setResetPasswordVal(generateRandomPassword())}
-                  className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold cursor-pointer"
+                  className="min-h-[44px] text-sm font-semibold text-green hover:underline"
                 >
                   Vygenerovat
                 </button>
@@ -390,16 +363,12 @@ export function AdminUserManagement({
                 value={resetPasswordVal}
                 onChange={(e) => setResetPasswordVal(e.target.value)}
                 placeholder="Minimálně 6 znaků"
-                className="rounded-xl bg-white"
                 disabled={isResetting}
+                className="bg-paper"
               />
             </div>
 
-            <Button
-              type="submit"
-              disabled={isResetting || !resetPasswordVal}
-              className="font-bold gap-2 min-h-[44px] rounded-xl"
-            >
+            <Button type="submit" disabled={isResetting || !resetPasswordVal}>
               {isResetting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -417,22 +386,17 @@ export function AdminUserManagement({
       )}
 
       {/* Section 2: Users List */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="font-heading text-lg sm:text-xl font-bold text-[#0f3653]">
+            <h2 className="font-heading text-[18px] font-semibold text-ink">
               Seznam uživatelských účtů ({users.length})
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="mt-1 text-sm text-ink-3">
               Přehled všech registrovaných účtů v aplikaci.
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.refresh()}
-            className="gap-1.5 text-xs font-semibold min-h-[44px]"
-          >
+          <Button variant="outline" size="sm" onClick={() => router.refresh()}>
             <RefreshCw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Obnovit</span>
           </Button>
@@ -446,113 +410,8 @@ export function AdminUserManagement({
           />
         )}
 
-        {/* Users Table (lg+) / Mobile cards (<lg) */}
-        <div className="hidden lg:block rounded-2xl border border-slate-200/70 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/70 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="px-4 py-3">Jméno</th>
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Stav hesla</th>
-                <th className="px-4 py-3">Poslední přihlášení</th>
-                <th className="px-4 py-3 text-right">Akce</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isSelf = u.id === currentUserId;
-                const displayTitle = u.displayUsername || u.username || u.name;
-
-                return (
-                  <tr
-                    key={u.id}
-                    className="border-b border-slate-100 last:border-b-0 transition-colors hover:bg-slate-50/50 align-middle"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-heading text-base font-bold text-[#0f3653]">
-                          {displayTitle}
-                        </span>
-                        {isSelf && (
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                            Vy
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        Vytvořen: {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {u.isAdmin ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                          <ShieldCheck className="h-3 w-3" />
-                          Admin
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                          Uživatel
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {u.mustChangePassword ? (
-                        <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-medium text-amber-700">
-                          Čeká na změnu hesla
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-400">V pořádku</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                      {u.lastLoginAt
-                        ? new Date(u.lastLoginAt).toLocaleString("cs-CZ")
-                        : <span className="text-slate-400">Nikdy</span>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setResetUserId(u.id);
-                            setResetPasswordVal(generateRandomPassword());
-                            setResetError(null);
-                          }}
-                          className="gap-1.5 text-xs font-semibold min-h-[36px]"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          <span>Reset hesla</span>
-                        </Button>
-
-                        {!isSelf && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={deletingUserId === u.id}
-                            onClick={() => handleDeleteUser(u.id, displayTitle)}
-                            className="gap-1.5 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 min-h-[36px]"
-                          >
-                            {deletingUserId === u.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                            <span>Smazat</span>
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="space-y-3 lg:hidden">
+        {/* Users list: rule-separated rows (table on lg+, stacked on mobile) */}
+        <div className="divide-y divide-rule-strong">
           {users.map((u) => {
             const isSelf = u.id === currentUserId;
             const displayTitle = u.displayUsername || u.username || u.name;
@@ -560,40 +419,37 @@ export function AdminUserManagement({
             return (
               <div
                 key={u.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200/70 p-4 transition-all hover:bg-slate-50/50"
+                className="flex flex-col gap-4 rounded-[14px] py-4 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="space-y-1.5">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading text-base font-bold text-[#0f3653]">
+                    <span className="font-heading text-lg font-semibold text-ink">
                       {displayTitle}
                     </span>
-                    {isSelf && (
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                        Vy
-                      </span>
-                    )}
+                    {isSelf && <span className="text-sm text-ink-3">Vy</span>}
                     {u.isAdmin ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                        <ShieldCheck className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 text-sm text-green">
+                        <ShieldCheck className="h-3.5 w-3.5" />
                         Admin
                       </span>
                     ) : (
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                        Uživatel
-                      </span>
+                      <span className="text-sm text-ink-3">Uživatel</span>
                     )}
                     {u.mustChangePassword && (
-                      <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-medium text-amber-700">
-                        Čeká na změnu hesla
-                      </span>
+                      <span className="text-sm text-ink-3">Čeká na změnu hesla</span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400">
-                    Vytvořen: {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
+                  <div className="text-sm text-ink-3">
+                    Vytvořen {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
+                    {" · "}
+                    poslední přihlášení{" "}
+                    {u.lastLoginAt
+                      ? new Date(u.lastLoginAt).toLocaleString("cs-CZ")
+                      : "nikdy"}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-center">
+                <div className="flex items-center gap-2 self-start sm:self-center">
                   <Button
                     type="button"
                     variant="outline"
@@ -603,7 +459,6 @@ export function AdminUserManagement({
                       setResetPasswordVal(generateRandomPassword());
                       setResetError(null);
                     }}
-                    className="gap-1.5 text-xs font-semibold min-h-[44px]"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     <span>Reset hesla</span>
@@ -612,11 +467,10 @@ export function AdminUserManagement({
                   {!isSelf && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="destructiveOutline"
                       size="sm"
                       disabled={deletingUserId === u.id}
                       onClick={() => handleDeleteUser(u.id, displayTitle)}
-                      className="gap-1.5 text-xs font-semibold text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 min-h-[44px]"
                     >
                       {deletingUserId === u.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

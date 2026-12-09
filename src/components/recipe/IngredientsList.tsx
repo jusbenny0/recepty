@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import React, { useCallback, useState } from "react";
+import { Check } from "lucide-react";
 import { Ingredient } from "@/db/schema";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,23 @@ export function IngredientsList({
   storageKey,
 }: IngredientsListProps) {
   const persistenceKey = storageKey ?? (recipeId ? `recepty_cooking_${recipeId}_checked` : null);
+
+  const persist = useCallback(
+    (next: Set<number>) => {
+      if (!persistenceKey) return;
+      try {
+        if (next.size === 0) {
+          localStorage.removeItem(persistenceKey);
+        } else {
+          localStorage.setItem(persistenceKey, JSON.stringify(Array.from(next)));
+        }
+      } catch {
+        // ignore (privátní režim / plný storage)
+      }
+    },
+    [persistenceKey]
+  );
+
   const [checkedIndices, setCheckedIndices] = useState<Set<number>>(() => {
     if (typeof window === "undefined" || !persistenceKey) return new Set();
     try {
@@ -43,91 +60,112 @@ export function IngredientsList({
       } else {
         next.add(index);
       }
-
-      if (persistenceKey) {
-        try {
-          localStorage.setItem(
-            persistenceKey,
-            JSON.stringify(Array.from(next))
-          );
-        } catch {
-          // ignore
-        }
-      }
-
+      persist(next);
       return next;
     });
   };
 
   const resetChecked = () => {
     setCheckedIndices(new Set());
-    if (persistenceKey) {
-      try {
-        localStorage.removeItem(persistenceKey);
-      } catch {
-        // ignore
-      }
-    }
+    persist(new Set());
   };
+
+  const checkAll = () => {
+    const next = new Set(ingredients.map((_, idx) => idx));
+    setCheckedIndices(next);
+    persist(next);
+  };
+
+  const checkedCount = checkedIndices.size;
+  const total = ingredients.length;
+  const allChecked = total > 0 && checkedCount === total;
+  const hasChecked = checkedCount > 0;
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className={cn("font-heading font-bold text-[#0f3653]", large ? "text-xl sm:text-2xl" : "text-lg")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3
+          className={cn(
+            "font-heading font-semibold text-ink",
+            large ? "text-[20px] sm:text-[22px]" : "text-[18px] sm:text-[20px]"
+          )}
+        >
           Suroviny
+          {hasChecked && (
+            <span className="nums ml-2 align-middle text-xs font-semibold text-ink-3">
+              {checkedCount}/{total}
+            </span>
+          )}
         </h3>
-        {checkedIndices.size > 0 && (
-          <button
-            type="button"
-            onClick={resetChecked}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803d] hover:text-emerald-900 cursor-pointer min-h-[44px] px-3 py-1.5 rounded-xl bg-[#f0fdf4] border border-[#15803d]/20 hover:bg-emerald-100 transition-colors active:scale-[0.98]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Zrušit odškrtnutí</span>
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {!allChecked && total > 0 && (
+            <button
+              type="button"
+              onClick={checkAll}
+              className="min-h-[44px] cursor-pointer text-sm font-semibold text-green hover:underline underline-offset-4"
+            >
+              {large ? "Odškrtnout vše" : "Vše"}
+            </button>
+          )}
+          {hasChecked && (
+            <button
+              type="button"
+              onClick={resetChecked}
+              className="min-h-[44px] cursor-pointer text-sm font-semibold text-ink-3 hover:text-ink hover:underline underline-offset-4"
+            >
+              {large ? "Zrušit odškrtnutí" : "Zrušit"}
+            </button>
+          )}
+        </div>
       </div>
 
-      <ul className="divide-y divide-slate-100 rounded-3xl border border-slate-200/70 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+      <ul>
         {ingredients.map((ing, idx) => {
           const isChecked = checkedIndices.has(idx);
+          const quantity = [ing.amount, ing.unit].filter(Boolean).join(" ");
           return (
             <li
               key={idx}
               onClick={() => toggleCheck(idx)}
+              role="checkbox"
+              aria-checked={isChecked}
               className={cn(
-                "flex items-center gap-3.5 px-4 sm:px-5 cursor-pointer transition-colors hover:bg-slate-50 select-none active:scale-[0.98]",
-                large ? "py-4 min-h-[56px]" : "py-3.5 min-h-[48px]",
-                isChecked ? "bg-slate-50/70 text-slate-400" : "text-[#0f3653]"
+                "flex min-h-[44px] cursor-pointer select-none items-center gap-3.5 border-b border-rule py-3 last:border-0",
+                large && "min-h-[56px] py-4"
               )}
             >
-              <div
+              <span
                 className={cn(
-                  "shrink-0 items-center justify-center rounded-lg border flex transition-all",
-                  large ? "h-6 w-6" : "h-5 w-5",
-                  isChecked
-                    ? "border-[#16a34a] bg-[#4ade80] text-[#0f3653]"
-                    : "border-slate-300 bg-white"
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors",
+                  isChecked ? "border-green bg-green text-white" : "border-rule-strong bg-paper"
+                )}
+                aria-hidden="true"
+              >
+                {isChecked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+              </span>
+              <span
+                className={cn(
+                  "nums w-16 shrink-0 font-semibold",
+                  large ? "text-base" : "text-sm",
+                  isChecked ? "text-ink-3" : "text-ink"
                 )}
               >
-                {isChecked && (
-                  <Check className={cn("stroke-[3]", large ? "h-4 w-4" : "h-3.5 w-3.5")} />
+                {quantity}
+              </span>
+              <span
+                className={cn(
+                  "flex-1",
+                  large ? "text-base sm:text-lg" : "text-sm sm:text-base",
+                  isChecked ? "text-ink-3 line-through" : "text-ink"
                 )}
-              </div>
-              <div className={cn("flex-1", large ? "text-base sm:text-lg" : "text-sm sm:text-base")}>
-                <span className={cn(isChecked && "line-through opacity-70")}>
-                  {ing.amount && (
-                    <span className="font-bold mr-1.5 text-[#0f3653]">{ing.amount}</span>
-                  )}
-                  {ing.unit && <span className="mr-1.5 font-medium">{ing.unit}</span>}
-                  <span>{ing.name}</span>
-                </span>
-              </div>
+              >
+                {ing.name}
+              </span>
             </li>
           );
         })}
       </ul>
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-ink-3">
         Kliknutím na surovinu si ji při vaření odškrtnete. Stav zůstává uložený.
       </p>
     </div>

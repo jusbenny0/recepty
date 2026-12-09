@@ -51,29 +51,27 @@ export default async function AdminPage() {
   const users = await getUsers();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+    <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={true} user={session.user} />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <div className="space-y-6">
-          <Link
-            href="/recepty"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-[#0f3653] min-h-[44px] transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Zpět na přehled</span>
-          </Link>
+      <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-8 sm:px-10 md:py-12 space-y-8">
+        <Link
+          href="/recepty"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 transition-colors hover:text-green"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Zpět na přehled</span>
+        </Link>
 
-          <div>
-            <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[#0f3653] tracking-tight">
-              Správa uživatelů
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Administrace uživatelských účtů a oprávnění.
-            </p>
-          </div>
-
-          <AdminUserManagement users={users} currentUserId={currentUser.id} />
+        <div>
+          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">
+            Správa uživatelů
+          </h1>
+          <p className="mt-1 text-base text-ink-2">
+            Administrace uživatelských účtů a oprávnění.
+          </p>
         </div>
+
+        <AdminUserManagement users={users} currentUserId={currentUser.id} />
       </main>
     </div>
   );

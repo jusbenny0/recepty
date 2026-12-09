@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+// Karta: varianta B "Čerstvá bylinka" — mátová plocha, zaoblené rohy, bez stínu a bez linky.
 export const Card = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -8,10 +9,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     data-slot="card"
-    className={cn(
-      "rounded-3xl border border-slate-200/80 bg-white text-[#0f3653] shadow-[0_8px_30px_rgb(0,0,0,0.04)]",
-      className
-    )}
+    className={cn("rounded-[20px] bg-wash text-ink", className)}
     {...props}
   />
 ));
@@ -37,10 +35,7 @@ export const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     data-slot="card-title"
-    className={cn(
-      "text-xl sm:text-2xl font-bold leading-tight font-heading text-[#0f3653]",
-      className
-    )}
+    className={cn("text-[18px] font-semibold leading-snug text-ink", className)}
     {...props}
   />
 ));
@@ -53,7 +48,7 @@ export const CardDescription = React.forwardRef<
   <p
     ref={ref}
     data-slot="card-description"
-    className={cn("text-sm text-slate-500", className)}
+    className={cn("text-sm text-ink-2", className)}
     {...props}
   />
 ));

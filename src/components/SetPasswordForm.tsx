@@ -5,14 +5,7 @@ import { setUserPassword } from "@/app/actions/users";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { ShieldCheck, ShieldAlert, Check, X, Loader2 } from "lucide-react";
+import { ChefHat, Check, X, Loader2 } from "lucide-react";
 
 interface SetPasswordFormProps {
   username?: string;
@@ -23,6 +16,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [staleReload, setStaleReload] = useState(false);
 
   const isLengthValid = newPassword.length >= 6;
   const hasConfirmStarted = confirmPassword.length > 0;
@@ -44,6 +38,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
 
     setLoading(true);
     setError(null);
+    setStaleReload(false);
 
     try {
       await setUserPassword(newPassword, confirmPassword);
@@ -51,110 +46,124 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/recepty");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Něco se nepovedlo. Zkuste to znovu.");
+      const message = err instanceof Error ? err.message : "";
+      const lower = message.toLowerCase();
+
+      // Síťová chyba (server zrovna nebyl dostupný / vypadlo spojení) — browser hlásí
+      // "Failed to fetch" / "Load failed" / "NetworkError".
+      const isNetworkError =
+        err instanceof TypeError ||
+        lower.includes("failed to fetch") ||
+        lower.includes("load failed") ||
+        lower.includes("networkerror") ||
+        lower.includes("network request failed");
+
+      // Zastaralá stránka po novém nasazení — server už nezná ID akce.
+      const isStaleAction =
+        lower.includes("server action") || lower.includes("failed to find server action");
+
+      if (isNetworkError) {
+        setError(
+          "Nepodařilo se spojit se serverem. Zkontroluj připojení k internetu a zkus to znovu, heslo se nezměnilo."
+        );
+        setStaleReload(true);
+      } else if (isStaleAction) {
+        setError("Aplikace byla mezitím aktualizována. Obnov prosím stránku a zadej heslo znovu.");
+        setStaleReload(true);
+      } else {
+        setError(message || "Něco se nepovedlo. Zkuste to znovu.");
+      }
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <Card className="border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl">
-          <CardHeader className="space-y-4 text-center pb-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-600">
-              <ShieldCheck className="h-7 w-7" />
-            </div>
-            <div className="space-y-1">
-              <CardTitle className="font-heading text-2xl sm:text-3xl font-extrabold text-[#0f3653]">
-                Nastavení hesla
-              </CardTitle>
-              <CardDescription className="text-sm text-slate-500">
-                {username ? `Vítejte, ${username}! ` : "Vítejte! "}
-                Při prvním přihlášení si prosím zvolte své nové heslo.
-              </CardDescription>
-            </div>
-          </CardHeader>
+    <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">
+      <div className="w-full max-w-sm rounded-[24px] bg-wash p-7 sm:p-9">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green">
+            <ChefHat className="h-6 w-6 text-white" strokeWidth={2.25} />
+          </span>
+          <h1 className="font-heading text-[26px] font-bold leading-tight text-ink">
+            Nové heslo
+          </h1>
+          <p className="max-w-[28ch] text-sm text-ink-2">
+            {username ? `Vítejte, ${username}. ` : "Vítejte. "}
+            Při prvním přihlášení si prosím zvolte své nové heslo.
+          </p>
+        </div>
 
-          <CardContent className="space-y-6 pt-4">
-            {error ? (
-              <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-600">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            ) : null}
+        <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="newPassword">Nové heslo</Label>
+            <PasswordInput
+              id="newPassword"
+              name="newPassword"
+              autoComplete="new-password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimálně 6 znaků"
+              disabled={loading}
+              className="bg-paper"
+            />
+          </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="newPassword" className="text-sm font-semibold text-slate-700">
-                  Nové heslo
-                </Label>
-                <PasswordInput
-                  id="newPassword"
-                  name="newPassword"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimálně 6 znaků"
-                  disabled={loading}
-                  className="rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="confirmPassword" className="text-sm font-semibold text-slate-700">
-                  Potvrdit heslo
-                </Label>
-                <PasswordInput
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Zadejte heslo znovu"
-                  disabled={loading}
-                  className="rounded-xl"
-                />
-                {hasConfirmStarted && (
-                  <div
-                    className={`flex items-center gap-1.5 text-xs font-medium pt-1 ${
-                      passwordsMatch ? "text-emerald-600" : "text-red-500"
-                    }`}
-                  >
-                    {passwordsMatch ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <X className="h-3.5 w-3.5" />
-                    )}
-                    <span>{passwordsMatch ? "Hesla se shodují" : "Hesla se neshodují"}</span>
-                  </div>
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                disabled={!canSubmit}
-                className="w-full gap-2 font-bold mt-3 min-h-[44px] shadow-xs rounded-xl"
+          <div className="space-y-1.5">
+            <Label htmlFor="confirmPassword">Potvrdit heslo</Label>
+            <PasswordInput
+              id="confirmPassword"
+              name="confirmPassword"
+              autoComplete="new-password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Zadejte heslo znovu"
+              disabled={loading}
+              className="bg-paper"
+            />
+            {hasConfirmStarted && (
+              <div
+                className={`flex items-center gap-1.5 pt-1 text-sm ${
+                  passwordsMatch ? "text-green" : "text-danger"
+                }`}
               >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Ukládám heslo...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="h-4 w-4" />
-                    <span>Uložit nové heslo</span>
-                  </>
-                )}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+                {passwordsMatch ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                <span>{passwordsMatch ? "Hesla se shodují" : "Hesla se neshodují"}</span>
+              </div>
+            )}
+          </div>
+
+          <Button type="submit" className="w-full" disabled={!canSubmit}>
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Ukládám heslo...</span>
+              </>
+            ) : (
+              <span>Uložit nové heslo</span>
+            )}
+          </Button>
+
+          {error && (
+            <div className="space-y-2">
+              <p className="text-sm text-danger" role="alert">
+                {error}
+              </p>
+              {staleReload && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-[44px] text-sm font-semibold text-green underline underline-offset-4"
+                >
+                  Zkusit znovu
+                </button>
+              )}
+            </div>
+          )}
+        </form>
       </div>
     </div>
   );

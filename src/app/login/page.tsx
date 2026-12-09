@@ -38,7 +38,7 @@ export default async function LoginPage() {
   }
 
   return (
-    <Suspense fallback={<div className="min-h-screen" />}>
+    <Suspense fallback={<div className="min-h-screen bg-paper" />}>
       <LoginForm />
     </Suspense>
   );

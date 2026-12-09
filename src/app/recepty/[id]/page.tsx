@@ -135,6 +135,20 @@ export default async function RecipeDetailPage({
     ? requestedVariationId
     : null;
 
+  // Vlastník receptu (pro cizí veřejné recepty ukazujeme, od koho recept je)
+  let ownerName: string | null = null;
+  if (recipe.user_id) {
+    const [owner] = await db
+      .select({
+        username: userTable.username,
+        displayUsername: userTable.displayUsername,
+      })
+      .from(userTable)
+      .where(eq(userTable.id, recipe.user_id))
+      .limit(1);
+    ownerName = owner?.displayUsername || owner?.username || null;
+  }
+
   return (
     <RecipeDetailView
       recipe={{
@@ -144,6 +158,7 @@ export default async function RecipeDetailPage({
       notes={notes}
       initialVariations={variations}
       initialVariationId={initialVariationId}
+      ownerName={ownerName}
       user={session.user}
       canEdit={canEdit}
       canManageNotes={canManageNotes}

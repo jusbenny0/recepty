@@ -2,29 +2,23 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+// Tlačítka: varianta B "Čerstvá bylinka" — velkoryse kulaté pilulky, bez stínů, min. 44 px.
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a] focus-visible:ring-offset-2 min-h-[44px] cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-bold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf min-h-[44px] cursor-pointer active:translate-y-px",
   {
     variants: {
       variant: {
-        default:
-          "bg-[#16a34a] text-white font-bold shadow-xs hover:bg-[#15803d] active:scale-[0.98]",
-        destructive:
-          "bg-[#ef4444] text-white font-bold shadow-xs hover:bg-[#dc2626] active:scale-[0.98]",
-        destructiveOutline:
-          "border border-red-200 bg-white text-red-600 shadow-xs hover:bg-red-50 hover:border-red-300 active:scale-[0.98]",
-        outline:
-          "border border-slate-200 bg-white text-[#0f3653] shadow-xs hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98]",
-        secondary:
-          "bg-slate-100 text-[#0f3653] shadow-xs hover:bg-slate-200 active:scale-[0.98]",
-        ghost:
-          "text-[#0f3653] hover:bg-slate-100 active:scale-[0.98]",
-        link:
-          "text-[#0f3653] underline-offset-4 hover:underline",
+        default: "bg-green text-white hover:bg-green-hover",
+        destructive: "bg-danger text-white hover:bg-[#8f1c13]",
+        destructiveOutline: "border border-danger/40 bg-paper text-danger hover:bg-danger-wash",
+        outline: "border border-rule-strong bg-paper text-ink hover:border-green hover:bg-wash",
+        secondary: "bg-wash text-ink hover:bg-rule-strong",
+        ghost: "text-ink hover:bg-wash",
+        link: "text-green underline underline-offset-4 decoration-1 hover:decoration-2",
       },
       size: {
-        default: "h-11 px-5 py-2.5",
-        sm: "h-9 px-3 text-xs min-h-[44px]",
+        default: "h-11 px-5",
+        sm: "h-11 px-3 text-sm",
         lg: "h-12 px-6 text-base",
         icon: "h-11 w-11 p-0",
       },
