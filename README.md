@@ -64,4 +64,4 @@ Kontrola před commitem: `npm run lint` a `npm run build`. Fotky se ukládají d
 
 ## Stav
 
-Osobní projekt, v provozu pro rodinu. Návrh i kód vznikly v roce 2026 jako spolupráce člověka s AI agenty: zadání, produktová rozhodnutí a kontrola výsledku jsou moje, většinu kódu napsali agenti podle specifikací v repozitáři.
+Osobní projekt, v provozu pro rodinu, vzniklý v roce 2026.
