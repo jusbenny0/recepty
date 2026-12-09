@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, Heart } from "lucide-react";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
+import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
@@ -13,11 +14,50 @@ interface RecipeGridProps {
   currentUserId?: string | null;
 }
 
+// Filtry seznamu (hledání, štítek, jen oblíbené) přežijí návrat z detailu v rámci
+// jedné návštěvy — záměrně sessionStorage, ne localStorage (viz PLAN Z3).
+const FILTERS_STORAGE_KEY = "recepty_list_filters";
+
+interface StoredFilters {
+  searchQuery: string;
+  selectedTag: string | null;
+  onlyFavorites: boolean;
+}
+
 export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+
+  // Obnovit filtry ze sessionStorage po mountu. Toto je legitimní synchronizace
+  // s externím úložištěm (ne odvozený stav z props) — proto setState v efektu;
+  // nižší blik je přijatelný (viz PLAN Z3).
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(FILTERS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<StoredFilters>;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- obnova z externího úložiště při mountu, ne odvozený stav
+      if (typeof parsed.searchQuery === "string") setSearchQuery(parsed.searchQuery);
+      if (typeof parsed.selectedTag === "string" || parsed.selectedTag === null) {
+        setSelectedTag(parsed.selectedTag ?? null);
+      }
+      if (typeof parsed.onlyFavorites === "boolean") setOnlyFavorites(parsed.onlyFavorites);
+    } catch {
+      // sessionStorage nedostupné (soukromý režim apod.) — tiše ignorovat.
+    }
+  }, []);
+
+  // Uložit filtry při každé změně.
+  useEffect(() => {
+    try {
+      const data: StoredFilters = { searchQuery, selectedTag, onlyFavorites };
+      sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // ignorovat
+    }
+  }, [searchQuery, selectedTag, onlyFavorites]);
 
   // Compute recipes with local optimistic favorite overrides
   const recipes = useMemo(() => {
@@ -119,6 +159,10 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
 
   return (
     <div className="space-y-8">
+      {/* Běžící minutka z detailu: plovoucí pilulka zpět na recept */}
+      <div className="fixed bottom-4 right-4 z-30 pb-safe">
+        <TimerBar compact />
+      </div>
       {/* Hledání a ovládání */}
       <div className="space-y-3">
         <div className="flex gap-2.5">
@@ -236,13 +280,14 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4">
-            {filteredRecipes.map((recipe) => (
+            {filteredRecipes.map((recipe, index) => (
               <RecipeCard
                 key={recipe.id}
                 recipe={recipe}
                 currentUserId={currentUserId}
                 onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
                 onFavoriteToggle={handleFavoriteToggle}
+                priority={index < 4}
               />
             ))}
           </div>

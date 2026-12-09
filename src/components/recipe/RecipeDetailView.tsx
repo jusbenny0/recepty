@@ -13,18 +13,28 @@ import {
   Minus,
   Plus,
   Check,
+  Timer,
 } from "lucide-react";
 import { Navbar, type NavbarUser } from "@/components/Navbar";
 import { IngredientsList } from "@/components/recipe/IngredientsList";
 import { NoteList } from "@/components/recipe/NoteList";
 import { VariationPanel } from "@/components/recipe/VariationPanel";
 import { DeleteRecipeButton } from "@/components/recipe/DeleteRecipeButton";
+import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Ingredient, RecipeVariation, StickyNote } from "@/db/schema";
 import { getPhotoUrl } from "@/lib/photo-utils";
 import { scaleIngredients } from "@/lib/ingredients";
 import { composeIngredients } from "@/lib/variations";
 import { cn } from "@/lib/utils";
+import { findDurations } from "@/lib/timers";
+import {
+  startTimer,
+  useTimersForRecipe,
+  getRemainingMs,
+  formatRemaining,
+  type TimerRecord,
+} from "@/lib/timers-store";
 
 interface RecipeData {
   id: number;
@@ -104,6 +114,11 @@ export function RecipeDetailView({
   const [variations, setVariations] = useState(initialVariations);
   const [selectedVariationId, setSelectedVariationId] = useState<number | null>(initialVariationId);
   const [variationHighlight, setVariationHighlight] = useState(false);
+  const [showTimerPanel, setShowTimerPanel] = useState(false);
+
+  // Minutky tohoto receptu (modulový store, bez provideru). Používá se
+  // k zobrazení pruhu nad spodní lištou i k dynamickému odsazení obsahu.
+  const recipeTimers = useTimersForRecipe(recipe.id);
 
   // Signál pro IngredientsList, aby zahodil svá odškrtnutí (tlačítko „Začít znovu“)
   const [ingredientsResetSignal, setIngredientsResetSignal] = useState(0);
@@ -416,53 +431,139 @@ export function RecipeDetailView({
   if (isCookingMode) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-rule bg-paper px-4 py-3 sm:px-8">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-heading text-lg font-semibold text-ink sm:text-xl">
-              {recipe.title}
-              {selectedVariation ? ` · ${selectedVariation.name}` : ""}
-            </h1>
-            {wakeLockActive && (
-              <p className="text-xs text-ink-3">Obrazovka zůstane rozsvícená</p>
-            )}
-          </div>
+        <div className="sticky top-0 z-20 bg-paper">
+        <header className="border-b border-rule bg-paper px-4 py-3 sm:px-8">
+          <div className="flex items-center gap-3 sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-heading text-lg font-semibold text-ink sm:text-xl">
+                {recipe.title}
+                {selectedVariation ? ` · ${selectedVariation.name}` : ""}
+              </h1>
+              {wakeLockActive && (
+                <p className="truncate text-xs text-ink-3">Obrazovka zůstane rozsvícená</p>
+              )}
+            </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-              aria-label="Snížit porce"
-            >
-              <Minus className="h-4 w-4" />
-            </Button>
-            <span className="nums w-6 shrink-0 text-center text-base font-semibold text-ink">
-              {servings}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => setServings((prev) => prev + 1)}
-              aria-label="Zvýšit porce"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+            <div className="hidden shrink-0 items-center gap-2 sm:flex">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowTimerPanel((v) => !v)}
+                aria-pressed={showTimerPanel}
+                className="gap-1.5"
+              >
+                <Timer className="h-4 w-4" />
+                <span>Minutka</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+                aria-label="Snížit porce"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="nums w-6 shrink-0 text-center text-base font-semibold text-ink">
+                {servings}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setServings((prev) => prev + 1)}
+                aria-label="Zvýšit porce"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+
             <Button
               type="button"
               variant="ghost"
               size="icon"
               onClick={() => setIsCookingMode(false)}
               aria-label="Zavřít režim vaření"
-              className="ml-1"
+              className="shrink-0 sm:ml-1"
             >
               <X className="h-5 w-5" />
             </Button>
           </div>
+
+          <div className="mt-2 flex items-center justify-between gap-3 sm:hidden">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowTimerPanel((v) => !v)}
+              aria-pressed={showTimerPanel}
+              className="gap-1.5"
+            >
+              <Timer className="h-4 w-4" />
+              <span>+ Minutka</span>
+            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+                aria-label="Snížit porce"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="nums w-6 shrink-0 text-center text-base font-semibold text-ink">
+                {servings}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setServings((prev) => prev + 1)}
+                aria-label="Zvýšit porce"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </header>
 
-        <main className="mx-auto w-full max-w-3xl flex-1 space-y-10 px-4 py-6 pb-32 sm:px-8">
+        {showTimerPanel && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-rule bg-wash px-4 py-3 sm:px-8">
+            <span className="text-sm font-semibold text-ink">+ Minutka:</span>
+            {[5, 10, 15, 30].map((m) => (
+              <Button
+                key={m}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  startTimer(recipe.id, `Minutka ${m} min`, m * 60);
+                  setShowTimerPanel(false);
+                }}
+              >
+                {m} min
+              </Button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowTimerPanel(false)}
+              className="min-h-[44px] cursor-pointer px-2 text-sm font-semibold text-ink-3 hover:text-ink"
+            >
+              Zavřít
+            </button>
+          </div>
+        )}
+        </div>
+
+
+        <main
+          className={cn(
+            "mx-auto w-full max-w-3xl flex-1 space-y-10 px-4 py-6 sm:px-8",
+            recipeTimers.some((t) => t.doneAck) ? "pb-56" : "pb-40"
+          )}
+        >
           <div className="rounded-[20px] bg-wash p-5 sm:p-6">
             <IngredientsList
               key={`cooking-${variationKey}-${ingredientsResetSignal}`}
@@ -477,6 +578,7 @@ export function RecipeDetailView({
             {instructionSteps.map((step, idx) => {
               const isDimmed = dimmedSteps.has(idx);
               const isActive = idx === activeStep && !isDimmed;
+              const durations = findDurations(step);
               return (
                 <div
                   key={idx}
@@ -496,47 +598,78 @@ export function RecipeDetailView({
                   >
                     {isDimmed ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
                   </span>
-                  <p
-                    className={cn(
-                      "max-w-[65ch] flex-1 pt-1.5 text-[20px] leading-relaxed sm:text-[24px]",
-                      isDimmed ? "text-ink-3 line-through" : "text-ink"
+                  <div className="max-w-[65ch] flex-1 space-y-3 pt-1.5">
+                    <p
+                      className={cn(
+                        "text-[20px] leading-relaxed sm:text-[24px]",
+                        isDimmed ? "text-ink-3 line-through" : "text-ink"
+                      )}
+                    >
+                      {step}
+                    </p>
+                    {durations.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {durations.map((d, dIdx) => (
+                          <StepTimerButton
+                            key={dIdx}
+                            recipeId={recipe.id}
+                            sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
+                            label={`Krok ${idx + 1} · ${d.label}`}
+                            seconds={d.seconds}
+                            timer={recipeTimers.find(
+                              (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
+                            )}
+                          />
+                        ))}
+                      </div>
                     )}
-                  >
-                    {step}
-                  </p>
+                  </div>
                 </div>
               );
             })}
           </div>
+
+          {recipeTimers.length > 0 && (
+            <p className="text-xs text-ink-3">
+              Nechte appku otevřenou, jinak se ozve až po návratu.
+            </p>
+          )}
 
           {notes.length > 0 && (
             <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
           )}
         </main>
 
-        {/* Sticky lišta pro jednu ruku: Předchozí / Krok X z Y / Další krok */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-4 py-3 pb-safe sm:px-8">
-          <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={goToPrevStep}
-            disabled={activeStep <= 0}
-            className="flex-1"
-          >
-            Předchozí
-          </Button>
-          <span className="nums shrink-0 text-sm font-semibold text-ink-3">
-            Krok {Math.min(activeStep + 1, Math.max(instructionSteps.length, 1))} z {instructionSteps.length}
-          </span>
-          <Button type="button" onClick={goToNextStep} className="flex-1">
-            Další krok
-          </Button>
+
+        {/* Sticky lišta pro jednu ruku: minutky + Předchozí / Krok X z Y / Další krok */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8">
+          <div className="mx-auto w-full max-w-3xl">
+            {recipeTimers.length > 0 && (
+              <TimerBar recipeId={recipe.id} className="mb-2" />
+            )}
+            <div className="flex items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={goToPrevStep}
+                disabled={activeStep <= 0}
+                className="flex-1"
+              >
+                Předchozí
+              </Button>
+              <span className="nums shrink-0 text-sm font-semibold text-ink-3">
+                Krok {Math.min(activeStep + 1, Math.max(instructionSteps.length, 1))} z {instructionSteps.length}
+              </span>
+              <Button type="button" onClick={goToNextStep} className="flex-1">
+                Další krok
+              </Button>
+            </div>
           </div>
         </div>
       </div>
     );
   }
+
 
   // ==========================================
   // NORMAL RECIPE DETAIL VIEW
@@ -746,11 +879,19 @@ export function RecipeDetailView({
               <div className="space-y-2">
                 {instructionSteps.map((step, idx) => {
                   const isDone = detailStepsDone.has(idx);
+                  const durations = findDurations(step);
                   return (
-                    <button
-                      type="button"
+                    <div
                       key={idx}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => toggleDetailStep(idx)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleDetailStep(idx);
+                        }
+                      }}
                       aria-pressed={isDone}
                       className={cn(
                         "flex min-h-[44px] w-full cursor-pointer items-start gap-4 rounded-[20px] px-3 py-3 text-left select-none transition-colors",
@@ -765,15 +906,33 @@ export function RecipeDetailView({
                       >
                         {isDone ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
                       </span>
-                      <p
-                        className={cn(
-                          "max-w-[65ch] flex-1 pt-1.5 text-[16px] leading-relaxed lg:text-[17px]",
-                          isDone ? "text-ink-3 line-through" : "text-ink"
+                      <div className="max-w-[65ch] flex-1 space-y-3 pt-1.5">
+                        <p
+                          className={cn(
+                            "text-[16px] leading-relaxed lg:text-[17px]",
+                            isDone ? "text-ink-3 line-through" : "text-ink"
+                          )}
+                        >
+                          {step}
+                        </p>
+                        {durations.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {durations.map((d, dIdx) => (
+                              <StepTimerButton
+                                key={dIdx}
+                                recipeId={recipe.id}
+                                sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
+                                label={`Krok ${idx + 1} · ${d.label}`}
+                                seconds={d.seconds}
+                                timer={recipeTimers.find(
+                                  (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
+                                )}
+                              />
+                            ))}
+                          </div>
                         )}
-                      >
-                        {step}
-                      </p>
-                    </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -789,6 +948,13 @@ export function RecipeDetailView({
           </div>
         </div>
       </main>
+
+      {/* Pruh běžících minutek nad spodní lištou (mobil i desktop) */}
+      {recipeTimers.length > 0 && (
+        <div className="fixed inset-x-0 bottom-[64px] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
+          <TimerBar recipeId={recipe.id} className="mx-auto max-w-[1200px]" />
+        </div>
+      )}
 
       {/* Mobile Sticky Bottom Action Bar: jediné CTA vaření + srdce */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-rule bg-paper p-3 pb-safe lg:hidden">
@@ -819,4 +985,63 @@ export function RecipeDetailView({
       </div>
     </div>
   );
+}
+
+// Velké tlačítko pod krokem postupu: "Spustit minutku 20 min". Když pro
+// tento krok už minutka běží, ukazuje zbývající čas místo spouštění nové.
+// stopPropagation, ať klik na tlačítko nezaklikne i celý krok jako hotový.
+function StepTimerButton({
+  recipeId,
+  sourceKey,
+  label,
+  seconds,
+  timer,
+}: {
+  recipeId: number;
+  sourceKey: string;
+  label: string;
+  seconds: number;
+  timer?: TimerRecord;
+}) {
+  const minutesLabel = formatDurationLabel(seconds);
+
+  if (timer && !timer.doneAck) {
+    const remaining = getRemainingMs(timer);
+    return (
+      <button
+        type="button"
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-12 min-h-[48px] items-center gap-2 rounded-full bg-wash px-5 text-[15px] font-bold text-green"
+      >
+        <Timer className="h-5 w-5 shrink-0" />
+        <span className="nums">Minutka běží · {formatRemaining(remaining)}</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        startTimer(recipeId, label, seconds, sourceKey);
+      }}
+      className="flex h-12 min-h-[48px] items-center gap-2 rounded-full bg-wash px-5 text-[15px] font-bold text-green transition-colors hover:bg-rule-strong"
+    >
+      <Timer className="h-5 w-5 shrink-0" />
+      <span>Spustit minutku {minutesLabel}</span>
+    </button>
+  );
+}
+
+function formatDurationLabel(seconds: number): string {
+  if (seconds % 3600 === 0 && seconds >= 3600) {
+    const hours = seconds / 3600;
+    return `${hours} ${hours === 1 ? "hod" : "hod"}`;
+  }
+  if (seconds >= 60) {
+    const minutes = Math.round(seconds / 60);
+    return `${minutes} min`;
+  }
+  return `${seconds} s`;
 }

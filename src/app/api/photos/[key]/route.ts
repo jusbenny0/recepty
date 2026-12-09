@@ -68,7 +68,7 @@ export async function GET(
         "Content-Type": "image/webp",
         "Cache-Control": isPrivate
           ? "private, no-cache"
-          : "private, max-age=86400",
+          : "private, max-age=604800, immutable",
       },
     });
   } catch (err) {

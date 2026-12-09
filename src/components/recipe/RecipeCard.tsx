@@ -33,6 +33,8 @@ interface RecipeCardProps {
   onFavoriteToggle?: (id: number, isFavorite: boolean) => void;
   /** Větší karta pro horizontálně scrollovací řadu „Oblíbené". */
   size?: "default" | "large";
+  /** Přednostní načtení fotky (bez lazy loadingu) — první karty nad fold. */
+  priority?: boolean;
 }
 
 export function RecipeCard({
@@ -41,6 +43,7 @@ export function RecipeCard({
   onTagClick,
   onFavoriteToggle,
   size = "default",
+  priority = false,
 }: RecipeCardProps) {
   const router = useRouter();
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
@@ -98,6 +101,7 @@ export function RecipeCard({
           sizes={size === "large" ? "280px" : "(max-width: 1024px) 50vw, 25vw"}
           className="object-cover"
           unoptimized
+          priority={priority}
         />
         <button
           type="button"

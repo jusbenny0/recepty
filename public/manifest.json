@@ -1,12 +1,12 @@
 {
   "name": "Receptář",
   "short_name": "Receptář",
-  "description": "Osobní rodinný receptář s fotkami a variacemi",
+  "description": "Rodinná kuchařka s recepty, variacemi a režimem vaření",
   "start_url": "/recepty",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
-  "theme_color": "#4ade80",
+  "background_color": "#ffffff",
+  "theme_color": "#23784a",
   "icons": [
     {
       "src": "/icons/icon-192.png",
