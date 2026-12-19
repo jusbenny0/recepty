@@ -510,7 +510,7 @@ export function RecipeDetailView({
                 <span className="font-heading text-[26px] font-semibold text-ink">Krok {currentStep}</span>{" "}
                 <span className="text-lg">z {stepCount}</span>
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -678,14 +678,14 @@ export function RecipeDetailView({
                 variant="outline"
                 onClick={goToPrevStep}
                 disabled={activeStep <= 0}
-                className="flex-1 gap-1 px-3"
+                className="flex-1 gap-1 px-2 sm:px-3"
               >
-                <ChevronLeft />
+                <ChevronLeft className="hidden sm:block" />
                 <span>Předchozí krok</span>
               </Button>
-              <Button type="button" onClick={goToNextStep} className="flex-[2] gap-1">
+              <Button type="button" onClick={goToNextStep} className="flex-[1.4] gap-1 px-2 sm:flex-[2] sm:px-5">
                 <span>Další krok</span>
-                <ChevronRight />
+                <ChevronRight className="hidden sm:block" />
               </Button>
             </div>
           </div>
