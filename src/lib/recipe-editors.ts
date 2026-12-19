@@ -88,6 +88,19 @@ export async function getCopiedFrom(
 }
 
 /**
+ * Kopie receptu, kterou si divák už uložil (E3: místo „Uložit kopii“ odkaz „Vaše kopie“).
+ * Víc kopií → nejnovější. null = žádná.
+ */
+export async function getMyCopyId(recipeId: number, viewerId: string): Promise<number | null> {
+  const res = await pool.query(
+    `SELECT id FROM recipes WHERE copied_from = $1 AND user_id = $2
+     ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [recipeId, viewerId]
+  );
+  return res.rows[0]?.id ?? null;
+}
+
+/**
  * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
  * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
  * Soukromý recept smí zkopírovat jen vlastník nebo admin ("forbidden"): editor by kopii

@@ -123,10 +123,21 @@ check "A: sdílecí odkaz soukromého receptu B" "$(req -X POST "${A[@]}" "$BASE
 check "C: soukromý recept B" "$(req "${C[@]}" "$BASE_URL/api/recipes/$PRIV_B")" 404
 
 echo "== Kopie"
+check "C: detail originálu před kopií" "$(req "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "my_copy_id null (C kopii nemá)" 'has("my_copy_id") and .my_copy_id==null'
 check "C: kopie veřejného receptu A (bearer)" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA/copy")" 201
 COPY=$(jq -r .id "$TMP/out")
 jqok "id a url kopie" ".id>0 and .url==\"/recepty/$COPY\""
+check "C: detail originálu po kopii" "$(req "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "my_copy_id = kopie C" ".my_copy_id==$COPY"
+check "C: detail originálu po kopii (cookie)" "$(req "${CC[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "my_copy_id = kopie C (cookie)" ".my_copy_id==$COPY"
+check "A: detail originálu (vlastník bez kopie)" "$(req "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "A: my_copy_id null" '.my_copy_id==null'
+check "B: detail originálu" "$(req "${B[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "B: my_copy_id null" '.my_copy_id==null'
 check "C: detail kopie" "$(req "${C[@]}" "$BASE_URL/api/recipes/$COPY")" 200
+jqok "kopie sama nemá my_copy_id" '.my_copy_id==null'
 jqok "kopie patří C, je soukromá, má copied_from" ".user_id==\"$ID_C\" and .visibility==\"private\" and .copied_from.id==$SVICKOVA and (.copied_from.title|length>0) and .copied_from.owner==\"$(U a username)\" and .can_delete and .can_manage_editors"
 jqok "zkopírované suroviny, postup, štítky, porce, popis" '.servings==6 and .instructions=="Péct." and .description=="Upraveno editorem" and (.tags|index("obed")!=null)'
 COPY_KEY=$(jq -r .photo_key "$TMP/out")
@@ -140,11 +151,23 @@ check "A: kopii C nevidí (soukromá)" "$(req "${A[@]}" "$BASE_URL/api/recipes/$
 check "C: úprava kopie" "$(req -X PATCH "${C[@]}" "${J[@]}" -d '{"title":"Test: moje svíčková"}' "$BASE_URL/api/recipes/$COPY")" 200
 check "A: originál po úpravě kopie" "$(req "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
 jqok "originál beze změny" '.title=="Test: svíčková cookie"'
+check "C: druhá kopie svíčkové" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA/copy")" 201
+COPY_B=$(jq -r .id "$TMP/out")
+check "C: detail originálu po druhé kopii" "$(req "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "my_copy_id = nejnovější kopie" ".my_copy_id==$COPY_B"
+check "C: smaže druhou kopii" "$(req -X DELETE "${C[@]}" "$BASE_URL/api/recipes/$COPY_B")" 200
+check "C: detail originálu po smazání druhé kopie" "$(req "${C[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+jqok "my_copy_id zpět na první kopii" ".my_copy_id==$COPY"
 check "C: kopie veřejného receptu (cookie)" "$(req -X POST "${CC[@]}" "$BASE_URL/api/recipes/$GULAS/copy")" 201
 COPY2=$(jq -r .id "$TMP/out")
 check "C: kopie cizího soukromého receptu" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 404
 check "A: kopie soukromého receptu, kde je editor (zveřejnil by ho)" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 403
 check "B: kopie vlastního soukromého receptu" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 201
+COPY_PRIV=$(jq -r .id "$TMP/out")
+check "B: detail vlastního soukromého receptu" "$(req "${B[@]}" "$BASE_URL/api/recipes/$PRIV_B")" 200
+jqok "B: my_copy_id = kopie vlastního receptu" ".my_copy_id==$COPY_PRIV"
+check "A (editor): detail soukromého receptu B" "$(req "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B")" 200
+jqok "A: my_copy_id null (kopie B se nepočítá)" '.my_copy_id==null'
 check "kopie neexistujícího receptu" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/999999999/copy")" 404
 check "kopie bez přihlášení" "$(req -X POST "$BASE_URL/api/recipes/$SVICKOVA/copy")" 401
 

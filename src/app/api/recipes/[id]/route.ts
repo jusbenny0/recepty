@@ -9,7 +9,7 @@ import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
 import { parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
-import { getCopiedFrom, listEditors } from "@/lib/recipe-editors";
+import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 
 export async function GET(
   _request: Request,
@@ -75,12 +75,13 @@ export async function GET(
 
     // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
     const now = new Date();
-    const [cooking, prefs, share, editors, copiedFrom] = await Promise.all([
+    const [cooking, prefs, share, editors, copiedFrom, myCopyId] = await Promise.all([
       getCookingInfo([id], session.user.id, now),
       getPreferences([id], session.user.id),
       getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
       access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
       getCopiedFrom(recipe, viewer),
+      getMyCopyId(id, session.user.id),
     ]);
 
     return NextResponse.json({
@@ -95,6 +96,8 @@ export async function GET(
       can_manage_editors: access.canManageEditors,
       editors,
       copied_from: copiedFrom,
+      /** id mé kopie tohoto receptu (nejnovější), null = žádná */
+      my_copy_id: myCopyId,
     });
   } catch (err) {
     console.error("GET /api/recipes/[id] error:", err);

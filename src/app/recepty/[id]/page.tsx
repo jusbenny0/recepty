@@ -12,7 +12,7 @@ import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { pool } from "@/db";
 import { getRecipeAccess } from "@/lib/recipe-access";
-import { getCopiedFrom, listEditors } from "@/lib/recipe-editors";
+import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 
 export const dynamic = "force-dynamic";
 
@@ -154,7 +154,7 @@ export default async function RecipeDetailPage({
 
   // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
   const now = new Date();
-  const [cookingMap, todayRes, shareInfo, editors, copiedFrom] = await Promise.all([
+  const [cookingMap, todayRes, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
     getCookingInfo([id], session.user.id, now),
     pool.query(
       `SELECT id FROM recipe_decisions
@@ -166,6 +166,7 @@ export default async function RecipeDetailPage({
     getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
     access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
     getCopiedFrom(recipe, viewer),
+    getMyCopyId(id, session.user.id),
   ]);
   const share = shareInfo ? { ...shareInfo, qr_svg: await qrSvg(shareInfo.url) } : null;
   const siteHost = new URL(resolveAuthBaseUrl()).host;
@@ -186,6 +187,8 @@ export default async function RecipeDetailPage({
       canManageEditors={access.canManageEditors}
       editors={editors}
       copiedFrom={copiedFrom}
+      isOwner={isOwner}
+      myCopyId={myCopyId}
       canManageNotes={canManageNotes}
       isLoggedIn={Boolean(session?.user)}
       cooking={cookingMap.get(id) ?? null}

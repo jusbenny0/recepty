@@ -79,6 +79,10 @@ interface RecipeDetailViewProps {
   editors?: EditorInfo[];
   /** kopie receptu: „Podle receptu …“ (id null = originál zmizel nebo ho nevidíte) */
   copiedFrom?: { id: number | null; title: string; owner: string | null } | null;
+  /** divák je vlastník receptu: „Uložit kopii“ se neukazuje (E3) */
+  isOwner?: boolean;
+  /** moje už uložená kopie tohoto receptu: místo „Uložit kopii“ odkaz „Vaše kopie“ (E3) */
+  myCopyId?: number | null;
   canManageNotes?: boolean;
   isLoggedIn?: boolean;
   /** Údaje o vaření (plán 5.5) */
@@ -116,6 +120,8 @@ export function RecipeDetailView({
   canManageEditors = false,
   editors = [],
   copiedFrom = null,
+  isOwner = false,
+  myCopyId = null,
   canManageNotes = true,
   isLoggedIn = false,
   cooking = null,
@@ -793,7 +799,9 @@ export function RecipeDetailView({
                 <span>Tisk</span>
               </Button>
               <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />
-              {isLoggedIn && (recipe.visibility !== "private" || canDelete) && <CopyRecipeButton recipeId={recipe.id} />}
+              {isLoggedIn && !isOwner && (myCopyId || recipe.visibility !== "private" || canDelete) && (
+                <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />
+              )}
             </div>
 
             {canEdit && (
