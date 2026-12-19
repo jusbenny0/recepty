@@ -71,6 +71,36 @@ export const INGREDIENT_GROUPS: readonly IngredientGroup[] = [
   { key: "citron", label: "citron", forms: ["citron", "citronu", "citronem", "citronova", "citronovy", "citronove"] },
 ];
 
+/**
+ * Koření paprika („sladká / pálivá / uzená / mletá paprika“) má jiný klíč než zelenina paprika (F9).
+ * Klíč začíná podtržítkem: slova ze zadání ho nikdy nemají, takže se přes předponu (keyInRecipe)
+ * nespojí se zeleninou „paprika“ ani s „kořením“.
+ * Není v INGREDIENT_GROUPS: nemá vlastní tvary a nenabízí se v „Často používané“ (je to zásoba).
+ */
+export const SPICE_PAPRIKA: IngredientGroup = { key: "_paprika_koreni", label: "paprika (koření)", forms: [] };
+
+/** Slova, která z „papriky“ dělají koření (spolu s ní se slovo i paprika nahradí klíčem SPICE_PAPRIKA). */
+export const SPICE_QUALIFIERS: readonly string[] = [
+  "sladka", "sladkou", "sladke", "paliva", "palivou", "palive", "pikantni",
+  "uzena", "uzenou", "uzene", "mleta", "mletou", "mlete", "koreni",
+];
+
+/**
+ * Vnitřnosti a kosti: „hovězí játra / kosti / dršťky“, „vepřová plíce“ nejsou hovězí ani vepřové maso (F9).
+ * Když je surovina obsahuje, klíč masa (MEAT_KEYS) se z ní vynechá. „bez kosti“ se nepočítá.
+ */
+export const OFFAL_WORDS: readonly string[] = [
+  "jatra", "jater", "jatry", "jatrama", "jatrech", "jatyrka", "jaterni",
+  "drstky", "drstek", "drstkami", "drstkach",
+  "kost", "kosti", "kostmi", "kostech",
+  "plice", "plic", "plicka", "plicky", "plicek",
+  "srdce", "srdicko", "srdicka",
+  "mozek", "mozku", "mozecek", "mozecku",
+  "ledviny", "ledvin", "ledvinky", "ledvinek",
+  "jazyk", "jazyka", "jazykem",
+];
+export const MEAT_KEYS: readonly string[] = ["hovezi", "veprove", "teleci", "kure"];
+
 /** Slova, která sama surovinu neurčují; když má surovina i jiné slovo, ignorují se. */
 export const GENERIC_WORDS: readonly string[] = [
   "maso", "masa", "masem", "masicko",

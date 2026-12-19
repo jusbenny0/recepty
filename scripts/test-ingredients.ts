@@ -143,6 +143,47 @@ check("ZNÁMÁ NEPŘESNOST: „list“ (bobkový) se spojí s „listový“ př
 check("„ryba“ najde recept se štítkem ryba / filé", ids(matchRecipes(parseHave("ryba"), syn).matching).includes(1004));
 check("název receptu se nepočítá", matchRecipes(parseHave("ptáček"), indexRecipes([{ id: 1, title: "Španělský ptáček", tags: ["obed"], ingredients: [{ name: "hovězí" }] }])).matching.length === 0);
 
+// ── 4b. F9: koření paprika a vnitřnosti (syntetické recepty) ──
+for (const input of ["sladká paprika", "uzená paprika", "pálivá paprika", "mletá paprika", "2 lžíce sladké papriky"]) {
+  const t = parseTerm(input);
+  check(`klíč „${input}“ = koření`, t?.key === "_paprika_koreni" && t?.label === "paprika (koření)", `je ${t?.key} / ${t?.label}`);
+}
+check("„paprika“ (zelenina) se přes předponu nespojí s kořením", !keyInRecipe("paprika", new Set(["_paprika_koreni"])));
+check("koření paprika se přes předponu nespojí s „koření“", !keyInRecipe("_paprika_koreni", new Set([canon("koreni")])) && !keyInRecipe(canon("koreni"), new Set(["_paprika_koreni"])));
+check("recept se sladkou paprikou nemá klíč paprika ani sladk", (() => { const k = recipeKeys({ ingredients: [{ name: "2 lžíce sladká paprika" }] }); return !k.has("paprika") && !k.has("sladk") && k.has("_paprika_koreni"); })());
+check("uzená paprika nedá klíč uzené maso", !recipeKeys({ ingredients: [{ name: "1 lžička uzená paprika" }] }).has("uzene"));
+check("mletá paprika nedá klíč mletý", !recipeKeys({ ingredients: [{ name: "1 lžička mletá paprika" }] }).has("mlety"));
+check("hovězí játra nedají klíč hovězí", (() => { const k = recipeKeys({ ingredients: [{ name: "300 g hovězí játra" }] }); return !k.has("hovezi") && k.has("jatra"); })());
+check("„bez kosti“ maso nechá (kotleta, kuřecí prsa)", recipeKeys({ ingredients: [{ name: "4 ks vepřová kotleta bez kosti" }] }).has("veprove") && recipeKeys({ ingredients: [{ name: "500 g kuřecí prsa nebo stehna bez kosti" }] }).has("kure"));
+const f9 = indexRecipes([
+  { id: 2001, tags: ["obed"], ingredients: [{ name: "800 g hovězí plec" }, { name: "2 lžíce sladká paprika" }] },
+  { id: 2002, tags: ["obed"], ingredients: [{ name: "4 ks zelená paprika" }, { name: "vejce" }] },
+  { id: 2003, tags: ["polevka"], ingredients: [{ name: "500 g hovězí dršťky (předvařené)" }, { name: "1 lžíce pálivá paprika" }] },
+  { id: 2004, tags: ["obed"], ingredients: [{ name: "400 g hovězí játra" }, { name: "cibule" }] },
+  { id: 2005, tags: ["polevka"], ingredients: [{ name: "1 kg hovězí kosti" }, { name: "mrkev" }] },
+  { id: 2006, tags: ["obed"], ingredients: [{ name: "500 g vepřové plíce" }, { name: "200 g vepřové srdce" }] },
+  { id: 2007, tags: ["obed"], ingredients: [{ name: "4 ks vepřová kotleta bez kosti" }] },
+  { id: 2008, tags: ["obed"], ingredients: [{ name: "500 g kuřecí prsa nebo stehna bez kosti" }, { name: "200 g kuřecí játra" }] },
+  { id: 2009, tags: ["obed"], ingredients: [{ name: "1 kg brambory" }, { name: "1 lžička uzená paprika" }] },
+  { id: 2010, tags: ["obed"], ingredients: [{ name: "300 g vepřový mozeček" }, { name: "4 ks vejce" }] },
+  { id: 2011, tags: ["obed"], ingredients: [{ name: "5 kuliček nové koření" }, { name: "1 ks bobkový list" }] },
+]);
+const f9ids = (have: string) => ids(matchRecipes(parseHave(have), f9).matching).join(",");
+check("„paprika“ najde jen zeleninu, ne koření", f9ids("paprika") === "2002", f9ids("paprika"));
+check("„sladká paprika“ najde recepty s kořením", f9ids("sladká paprika") === "2001,2003,2009", f9ids("sladká paprika"));
+check("„hovězí“ nenajde dršťky, játra ani kosti", f9ids("hovězí") === "2001", f9ids("hovězí"));
+check("„vepřové“ nenajde plíce, srdce ani mozeček; kotletu bez kosti ano", f9ids("vepřové") === "2007", f9ids("vepřové"));
+check("„kuře“ najde prsa bez kosti", f9ids("kuře") === "2008", f9ids("kuře"));
+check("„dršťky“ najde dršťky", f9ids("dršťky") === "2003", f9ids("dršťky"));
+check("„játra“ najde hovězí i kuřecí játra", f9ids("játra") === "2004,2008", f9ids("játra"));
+check("„hovězí játra“ najde játra", f9ids("hovězí játra") === "2004,2008", f9ids("hovězí játra"));
+check("„uzené maso“ nenajde uzenou papriku", f9ids("uzené maso") === "", f9ids("uzené maso"));
+check("„mozeček“ najde mozeček", f9ids("mozeček") === "2010", f9ids("mozeček"));
+const seedHov = matchRecipes(parseHave("hovězí"), IDX).matching.map((m) => m.recipe.title);
+check("seed: „hovězí“ nenajde Dršťkovou", !seedHov.some((t) => /Dršťk/i.test(t)), seedHov.join(" | "));
+const seedPap = matchRecipes(parseHave("paprika"), IDX).matching.map((m) => m.recipe.title);
+check("seed: „paprika“ nenajde guláš jen se sladkou paprikou", seedPap.length > 0 && !seedPap.some((t) => /guláš/i.test(t)), seedPap.join(" | "));
+
 // ── 5. často používané a dokončování ──
 const obedy = IDX.filter((r) => r.tags.has("obed"));
 const common = commonIngredients(obedy);

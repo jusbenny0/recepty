@@ -13,6 +13,10 @@ import {
   FILLER_WORDS,
   GENERIC_WORDS,
   INGREDIENT_GROUPS,
+  MEAT_KEYS,
+  OFFAL_WORDS,
+  SPICE_PAPRIKA,
+  SPICE_QUALIFIERS,
   STAPLES,
   TAG_FALLBACK,
   type IngredientGroup,
@@ -27,6 +31,9 @@ const GROUP_BY_KEY = new Map<string, IngredientGroup>(INGREDIENT_GROUPS.map((g) 
 const UNIT_WORDS = new Set(UNITS.map((u) => normalizeText(u)));
 const FILLERS = new Set(FILLER_WORDS);
 const GENERIC = new Set(GENERIC_WORDS);
+const SPICE_Q = new Set(SPICE_QUALIFIERS);
+const OFFAL = new Set(OFFAL_WORDS);
+const MEAT = new Set(MEAT_KEYS);
 
 const ENDINGS = [
   "ovych", "ovymi", "ovemu", "oveho", "ovou", "ovym", "ovem", "ove", "ovy", "ova",
@@ -49,6 +56,23 @@ export function stemCs(w: string): string {
 /** Kanonický klíč slova: klíč skupiny ze slovníku, jinak stemCs. */
 export function canon(word: string): string {
   return FORM_TO_GROUP.get(word)?.key ?? stemCs(word);
+}
+
+/**
+ * Klíče slov jedné suroviny se slovními spojeními (F9), stejně pro zadání i pro recept:
+ * „sladká / uzená / mletá paprika“ → jen klíč koření (SPICE_PAPRIKA), ne zelenina paprika;
+ * „hovězí játra / kosti / dršťky“, „vepřová plíce“ → bez klíče masa („bez kosti“ maso nechá).
+ */
+export function phraseKeys(ws: string[]): string[] {
+  const keys = ws.map(canon);
+  const spice = keys.includes("paprika") && ws.some((w) => SPICE_Q.has(w));
+  const offal = ws.some((w, i) => OFFAL.has(w) && ws[i - 1] !== "bez");
+  const out: string[] = [];
+  ws.forEach((w, i) => {
+    if (spice && (keys[i] === "paprika" || SPICE_Q.has(w))) out.push(SPICE_PAPRIKA.key);
+    else if (!(offal && MEAT.has(keys[i]))) out.push(keys[i]);
+  });
+  return [...new Set(out)];
 }
 
 /** Rozdělí volný text na jednotlivé suroviny (čárka, středník, nový řádek, „a“, „i“, „nebo“, „plus“). */
@@ -93,9 +117,9 @@ export function parseTerm(input: string): Term | null {
   if (ws.length === 0) return null;
   const specific = ws.filter((w) => !GENERIC.has(w));
   const used = specific.length > 0 ? specific : ws;
-  const keys = [...new Set(used.map(canon))];
+  const keys = phraseKeys(used);
   const tag = specific.length === 0 && ws.length === 1 ? (TAG_FALLBACK[ws[0]] ?? null) : null;
-  const group = keys.length === 1 ? GROUP_BY_KEY.get(keys[0]) : undefined;
+  const group = keys.length === 1 ? (GROUP_BY_KEY.get(keys[0]) ?? (keys[0] === SPICE_PAPRIKA.key ? SPICE_PAPRIKA : undefined)) : undefined;
   return {
     input: input.trim(),
     keys,
@@ -142,7 +166,7 @@ export interface IndexedRecipe<R extends MatchableRecipe = MatchableRecipe> {
 export function recipeKeys(recipe: { ingredients: { name: string }[] }): Set<string> {
   const keys = new Set<string>();
   for (const ing of recipe.ingredients ?? []) {
-    for (const w of words(ing?.name ?? "")) keys.add(canon(w));
+    for (const k of phraseKeys(words(ing?.name ?? ""))) keys.add(k);
   }
   return keys;
 }
