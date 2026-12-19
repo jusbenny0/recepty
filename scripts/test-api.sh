@@ -127,7 +127,7 @@ check "random have=hovězí,xyzabc" "$(getA /api/recipes/random -G --data-urlenc
 jqok "druhá surovina known: false" '.have.terms[1].input=="xyzabc" and .have.terms[1].known==false and .have.terms[0].known==true'
 err "random have=pastinák" 404 no_match "${A[@]}" -G --data-urlencode 'have=pastinák' "$BASE_URL/api/recipes/random"
 jqok "no_match má have.terms" '.have.terms[0].known==false and .error=="S tím, co máte doma, žádný recept nemáme."'
-check "random have=hovězí,brambory (nic nemá obojí)" "$(getA /api/recipes/random -G --data-urlencode 'have=hovězí,brambory' --data-urlencode 'skip_today=1')" 200
+check "random have=hovězí,brambory, tag=tfix (nic nemá obojí)" "$(getA /api/recipes/random -G --data-urlencode 'have=hovězí,brambory' --data-urlencode 'skip_today=1' --data-urlencode 'tag=tfix')" 200
 jqok "relaxed partial s missing" '.have.relaxed.kind=="partial" and (.have.relaxed.missing|length)==1 and .have.matching==0'
 
 echo "== GET /api/recipes/match"
@@ -138,7 +138,7 @@ jqok "match: recepty s hovězím, pole podle 6.6" "(.recipes|length>=2) and ([.r
 jqok "match: cizí soukromý chybí" "[.recipes[].id] | index($PRIV_B) == null"
 jqok "match: counts a terms" '.counts.matching==(.recipes|length) and .terms[0].key=="hovezi" and .terms[0].known==true'
 jqok "match: completions brambory" '[.completions[].key] | index("brambory") != null'
-check "match have=hovězí,brambory" "$(getA /api/recipes/match -G --data-urlencode 'have=hovězí,brambory')" 200
+check "match have=hovězí,brambory, tag=tfix" "$(getA /api/recipes/match -G --data-urlencode 'have=hovězí,brambory' --data-urlencode 'tag=tfix')" 200
 jqok "match: nearest s missing" '.recipes==[] and .nearest.matched==1 and (.nearest.recipes|length>=1) and ([.nearest.recipes[] | (.missing|length)==1] | all)'
 err "match have 11 položek" 400 bad_request "${A[@]}" "$BASE_URL/api/recipes/match?have=a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11"
 err "match q nad 40 znaků" 400 bad_request "${A[@]}" "$BASE_URL/api/recipes/match?q=$(printf 'x%.0s' $(seq 1 41))"
@@ -146,7 +146,15 @@ err "match q nad 40 znaků" 400 bad_request "${A[@]}" "$BASE_URL/api/recipes/mat
 echo "== GET /api/swipe"
 check "swipe" "$(getA '/api/swipe?limit=50&scope=all')" 200
 jqok "swipe: items, remaining, total" "(.items|type==\"array\") and (.items|length>=5) and (.remaining|type==\"number\") and (.total|type==\"number\") and ([.items[] | $RECIPE_SHAPE] | all)"
-jqok "swipe all: i polévka" "[.items[].id] | index($CESNECKA) != null"
+# všechny karty po stránkách (exclude), polévka musí být mezi nimi
+SEEN=""
+for _ in $(seq 1 20); do
+  curl -s -o "$TMP/page" "${A[@]}" "$BASE_URL/api/swipe?scope=all&limit=50&exclude=${SEEN#,}"
+  NEW=$(jq -r '[.items[].id] | map(tostring) | join(",")' "$TMP/page")
+  [[ -z "$NEW" ]] && break
+  SEEN="$SEEN,$NEW"
+done
+if [[ ",$SEEN," == *",$CESNECKA,"* ]]; then ok "swipe all: i polévka (stránkování přes exclude)"; else bad "swipe all: polévka chybí"; fi
 check "swipe scope=nope" "$(getA '/api/swipe?scope=nope')" 200
 jqok "swipe nope: jen recept s nope" "[.items[].id] == [$KURE] and .items[0].my_preference==\"nope\""
 check "swipe scope=new" "$(getA '/api/swipe?scope=new&limit=50')" 200

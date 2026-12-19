@@ -80,6 +80,21 @@ async function main() {
   }
   console.log(`\nKandidáti do slovníku (${pairs.length}):`);
   for (const p of pairs) console.log(p);
+
+  // dvojice, které pravidlo předpony spojí (aspoň 4 znaky, jeden je předponou druhého):
+  // zkontrolovat, že jde opravdu o stejnou surovinu (např. kopr × kopřivy by byla chyba)
+  const merged: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = keys[i];
+      const b = keys[j];
+      if (a !== b && keyInRecipe(a, new Set([b]))) {
+        merged.push(`  ${a} [${[...keyWords.get(a)!].join(", ")}]  ≈  ${b} [${[...keyWords.get(b)!].join(", ")}]`);
+      }
+    }
+  }
+  console.log(`\nSpojené přes předponu (${merged.length}):`);
+  for (const m of merged) console.log(m);
 }
 
 main().catch((err) => {

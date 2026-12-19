@@ -117,7 +117,8 @@ async function setup(set: string) {
         ingredients: parseIngredientsText(r.ingredients),
         instructions: "Uvařit.\nPodávat.",
         photo_key,
-        tags: r.tags,
+        // „tfix“: testy, které potřebují jen fixture recepty (i když DB obsahuje seed), volají tag=tfix
+        tags: [...r.tags, "tfix"],
         servings: 4,
         user_id: r.owner === "a" ? a.id : b.id,
         visibility: r.visibility,

@@ -52,13 +52,17 @@ export const INGREDIENT_GROUPS: readonly IngredientGroup[] = [
   // zelenina
   { key: "cesnek", label: "česnek", forms: ["cesnek", "cesneku", "cesnekem", "cesnecek", "cesnekovy", "cesnekova"] },
   { key: "mrkev", label: "mrkev", forms: ["mrkev", "mrkve", "mrkvi", "mrkvicka", "mrkvicku"] },
-  // cibule a rajčata řeší stemmer + předpona (cibule/cibuli → cibul, rajce → rajc ⊂ rajcat), viz plán 5.7
+  // klíč „cibul“ = výsledek stemmeru (plán 5.7: cibule/cibuli → cibul); skupina kvůli popisku v „Často používané“
+  { key: "cibul", label: "cibule", forms: ["cibule", "cibuli", "cibulka", "cibulky", "cibulku", "cibulove", "cibulovy"] },
+  // rajčata řeší stemmer + předpona (rajce → rajc ⊂ rajcat), viz plán 5.7
   { key: "paprika", label: "paprika", forms: ["paprika", "papriky", "papriku", "paprikou", "papricka", "papricky"] },
   { key: "zeli", label: "zelí", forms: ["zeli", "zelim", "zelny", "zelna", "zelne", "kapusta", "kapusty", "kapustu"] },
   { key: "houby", label: "houby", forms: ["houby", "hub", "houbami", "houbach", "houbu", "houba", "houbovy", "houbova", "zampiony", "zampionu", "zampion", "hriby", "hribky", "hrib", "liscky", "lisek"] },
   { key: "spenat", label: "špenát", forms: ["spenat", "spenatu", "spenatem", "spenatovy"] },
   { key: "okurka", label: "okurky", forms: ["okurka", "okurky", "okurek", "okurku", "okurkou", "okurkami", "okurkovy", "okurkova"] },
   { key: "petrzel", label: "petržel", forms: ["petrzel", "petrzele", "petrzeli", "petrzelka", "petrzelku", "petrzelky", "petrzelova", "petrzelovy", "petrzelove"] },
+  // kopřivy: klíč nesmí začínat na „kopr“, jinak by se přes předponu spojily s koprem
+  { key: "kopřivy", label: "kopřivy", forms: ["kopriva", "koprivy", "kopriv", "koprivou", "koprivova", "koprivovy", "koprivove"] },
   { key: "kopr", label: "kopr", forms: ["kopr", "kopru", "koprem", "koprovy", "koprova", "koprovou"] },
   { key: "kvetak", label: "květák", forms: ["kvetak", "kvetaku", "kvetakem", "kvetakovy"] },
   // ovoce

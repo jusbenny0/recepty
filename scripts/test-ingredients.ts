@@ -137,6 +137,9 @@ const syn = indexRecipes([
 check("ZNÁMÁ NEPŘESNOST: „hovězí“ najde i recept jen s hovězím vývarem", ids(matchRecipes(parseHave("mám hovězí"), syn).matching).includes(1001));
 check("ZNÁMÁ NEPŘESNOST: „kuře“ najde i recept jen s kuřecím vývarem", ids(matchRecipes(parseHave("kuře"), syn).matching).includes(1002));
 check("„mleté maso“ nenajde „mletý kmín“", matchRecipes(parseHave("mleté maso"), syn).terms[0].known === false);
+check("„kopr“ nenajde kopřivy", !matchRecipes(parseHave("kopr"), IDX).matching.some((m) => m.recipe.title.startsWith("Kopřiv")));
+check("„kopřivy“ najde kopřivovou polévku", matchRecipes(parseHave("kopřivy"), IDX).matching.some((m) => m.recipe.title.startsWith("Kopřiv")));
+check("ZNÁMÁ NEPŘESNOST: „list“ (bobkový) se spojí s „listový“ přes předponu", keyInRecipe(canon("list"), new Set([canon("listovy")])));
 check("„ryba“ najde recept se štítkem ryba / filé", ids(matchRecipes(parseHave("ryba"), syn).matching).includes(1004));
 check("název receptu se nepočítá", matchRecipes(parseHave("ptáček"), indexRecipes([{ id: 1, title: "Španělský ptáček", tags: ["obed"], ingredients: [{ name: "hovězí" }] }])).matching.length === 0);
 
@@ -149,7 +152,8 @@ check("common: bez vybraných", !commonIngredients(obedy, ["brambory"]).some((c)
 const comp = completions("bra", IDX);
 check("completions „bra“ → brambory první", comp[0]?.key === "brambory", JSON.stringify(comp));
 check("completions „sme“ → smetana", completions("sme", IDX).some((c) => c.key === "smetana"));
-check("completions „ci“ → cibule (stemmer, popisek původní tvar)", completions("ci", IDX).some((c) => c.key === "cibul" && c.label === "cibule"), JSON.stringify(completions("ci", IDX)));
+check("completions „ci“ → cibule (klíč cibul)", completions("ci", IDX).some((c) => c.key === "cibul" && c.label === "cibule"), JSON.stringify(completions("ci", IDX)));
+check("completions „kmi“ → kmín (stemmer, popisek původní tvar)", completions("kmi", IDX).some((c) => c.key === "kmin" && c.label === "kmín"), JSON.stringify(completions("kmi", IDX)));
 check("completions z 1 znaku → nic", completions("b", IDX).length === 0);
 console.log(`  common: ${common.map((c) => `${c.label} ${c.count}`).join(", ")}`);
 
