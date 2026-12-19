@@ -108,7 +108,7 @@ export function StickyNote({
   };
 
   return (
-    <div className="relative rounded-2xl border border-rule-strong bg-paper p-5 sm:p-6">
+    <div className="relative rounded-sm border border-rule-strong bg-paper p-5 sm:p-6">
 
       {isEditing ? (
         <div className="space-y-4">
@@ -116,7 +116,7 @@ export function StickyNote({
           <textarea
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="w-full rounded-2xl border border-rule-strong bg-paper p-3.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-leaf"
+            className="w-full rounded-sm border border-rule-strong bg-paper p-3.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-leaf"
             rows={3}
             autoFocus
           />
@@ -130,7 +130,7 @@ export function StickyNote({
                 setEditText(note.text);
                 setEditColor(currentColor);
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold text-ink-2 hover:bg-paper/60"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm px-4 text-xs font-semibold text-ink-2 hover:bg-paper/60"
             >
               <X className="h-4 w-4" />
               <span>Zrušit</span>
@@ -139,7 +139,7 @@ export function StickyNote({
               type="button"
               onClick={handleSave}
               disabled={loadingAction === "save"}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-green px-5 text-xs font-bold text-white hover:bg-green-hover"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-green px-5 text-xs font-semibold text-white hover:bg-green-hover"
             >
               {loadingAction === "save" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -170,7 +170,7 @@ export function StickyNote({
                   onClick={handleMoveUp}
                   disabled={isFirst || loadingAction !== null}
                   className={cn(
-                    "flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink hover:bg-ink/5",
+                    "flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm text-ink hover:bg-ink/5",
                     isFirst && "pointer-events-none opacity-25"
                   )}
                   title="Posunout nahoru"
@@ -183,7 +183,7 @@ export function StickyNote({
                   onClick={handleMoveDown}
                   disabled={isLast || loadingAction !== null}
                   className={cn(
-                    "flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink hover:bg-ink/5",
+                    "flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm text-ink hover:bg-ink/5",
                     isLast && "pointer-events-none opacity-25"
                   )}
                   title="Posunout dolů"
@@ -199,7 +199,7 @@ export function StickyNote({
                   type="button"
                   onClick={() => setIsEditing(true)}
                   disabled={loadingAction !== null}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink hover:bg-ink/5"
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm text-ink hover:bg-ink/5"
                   title="Upravit lísteček"
                   aria-label="Upravit lísteček"
                 >
@@ -209,7 +209,7 @@ export function StickyNote({
                   type="button"
                   onClick={handleDelete}
                   disabled={loadingAction !== null}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-danger hover:bg-danger-wash"
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm text-danger hover:bg-danger-wash"
                   title="Smazat lísteček"
                   aria-label="Smazat lísteček"
                 >

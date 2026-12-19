@@ -159,7 +159,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       />
       {/* Drawer: jediný tichý stín tónovaný do zelené */}
       <aside
-        className="fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper shadow-[12px_0_32px_rgba(35,120,74,0.14)]"
+        className="fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper shadow-[8px_0_24px_rgba(42,26,18,0.12)]"
         style={{ animation: "sidebar-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
         role="dialog"
         aria-modal="true"
@@ -167,7 +167,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       >
         {/* Hlavička */}
         <div className="flex h-16 shrink-0 items-center justify-between px-4">
-          <span className="font-heading text-lg font-bold text-ink">
+          <span className="font-heading text-lg font-semibold text-ink">
             Obsah
             <span className="ml-2 text-sm font-normal text-ink-3">{filtered.length}</span>
           </span>
@@ -175,7 +175,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:bg-wash hover:text-ink cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-sm text-ink-3 hover:bg-wash hover:text-ink cursor-pointer"
             aria-label="Zavřít obsah"
           >
             <X className="h-5 w-5" />
@@ -198,7 +198,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:text-ink cursor-pointer"
+                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-sm text-ink-3 hover:text-ink cursor-pointer"
                 aria-label="Vymazat hledání"
               >
                 <X className="h-3.5 w-3.5" />
@@ -212,7 +212,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyFav((v) => !v)}
               aria-pressed={onlyFav}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 onlyFav ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
@@ -224,7 +224,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyPublic((v) => !v)}
               aria-pressed={onlyPublic}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 onlyPublic ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
@@ -254,7 +254,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                     onClick={() => setSelectedTag(active ? null : tag)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                      "inline-flex items-center gap-1 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                       active ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
                     )}
                   >
@@ -289,7 +289,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                   <Link
                     href={`/recepty/${r.id}`}
                     onClick={onClose}
-                    className="group flex min-h-[44px] items-center gap-3 rounded-full py-2 px-2 -mx-2 hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+                    className="group flex min-h-[44px] items-center gap-3 rounded-sm py-2 px-2 -mx-2 hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
                   >
                     <span className="w-6 shrink-0 text-right text-[13px] tabular-nums text-ink-3">
                       {idx + 1}

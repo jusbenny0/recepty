@@ -41,7 +41,7 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 function Section({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+    <section className="space-y-5 rounded-sm bg-wash p-5 sm:p-7">
       {children}
     </section>
   );
@@ -208,7 +208,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
           <ArrowLeft className="h-4 w-4" />
           <span>{isEditing ? "Zpět na recept" : "Zpět na přehled"}</span>
         </Link>
-        <h1 className="font-heading text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">
+        <h1 className="font-heading text-[26px] font-semibold leading-tight tracking-tight text-ink md:text-[32px]">
           {isEditing ? "Upravit recept" : "Nový recept"}
         </h1>
       </div>
@@ -241,7 +241,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
                     }
                   }}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors",
+                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border px-3.5 text-xs font-semibold transition-colors",
                     isFavorite
                       ? "border-heart text-heart"
                       : "border-rule-strong text-ink-2 hover:bg-rule-strong/40"
@@ -290,9 +290,9 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
             </div>
             <p className="text-sm text-ink-3">JPEG, PNG, WebP do 10 MB</p>
 
-            <div className="flex flex-col items-center justify-center rounded-[20px] border-2 border-dashed border-rule-strong bg-wash p-5">
+            <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-rule-strong bg-wash p-5">
               {previewUrl ? (
-                <div className="relative aspect-4/3 w-full overflow-hidden rounded-[14px] bg-rule-strong">
+                <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong">
                   <Image
                     src={previewUrl}
                     alt="Náhled fotografie"
@@ -311,7 +311,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
 
               <label
                 htmlFor="photo-input"
-                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-rule-strong bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border border-rule-strong bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               >
                 <Upload className="h-4 w-4" />
                 <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
@@ -334,7 +334,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
             <button
               type="button"
               onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+              className="flex h-11 w-11 items-center justify-center rounded-sm border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Snížit porce"
             >
               −
@@ -354,7 +354,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
             <button
               type="button"
               onClick={() => setServings((prev) => prev + 1)}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+              className="flex h-11 w-11 items-center justify-center rounded-sm border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Zvýšit porce"
             >
               +
@@ -421,7 +421,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
               {tags.map((tag, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1 rounded-full border border-rule-strong bg-paper px-3 py-1 text-sm text-ink-2"
+                  className="inline-flex items-center gap-1 rounded-sm border border-rule-strong bg-paper px-3 py-1 text-sm text-ink-2"
                 >
                   #{tag}
                   <button
@@ -469,7 +469,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
                     key={tag}
                     type="button"
                     onClick={() => addTag(tag)}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-rule-strong bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
+                    className="inline-flex min-h-[44px] items-center rounded-sm border border-rule-strong bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
                   >
                     #{tag}
                   </button>
@@ -484,14 +484,14 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
           <div
             role="group"
             aria-labelledby="visibility-label"
-            className="flex gap-2 rounded-full bg-paper p-1"
+            className="flex gap-2 rounded-sm bg-paper p-1"
           >
             <button
               type="button"
               aria-pressed={visibility === "private"}
               onClick={() => setVisibility("private")}
               className={cn(
-                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors",
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors",
                 visibility === "private" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
               )}
             >
@@ -503,7 +503,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
               aria-pressed={visibility === "public"}
               onClick={() => setVisibility("public")}
               className={cn(
-                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors",
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors",
                 visibility === "public" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
               )}
             >

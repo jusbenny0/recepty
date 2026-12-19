@@ -136,7 +136,7 @@ export function IngredientsList({
             >
               <span
                 className={cn(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors",
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors",
                   isChecked ? "border-green bg-green text-white" : "border-rule-strong bg-paper"
                 )}
                 aria-hidden="true"

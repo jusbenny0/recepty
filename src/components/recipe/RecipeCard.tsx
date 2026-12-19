@@ -87,13 +87,13 @@ export function RecipeCard({
   };
 
   return (
-    <div className="group relative flex h-full flex-col rounded-[20px] bg-wash p-2">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-sm border border-rule bg-wash">
       <Link
         href={`/recepty/${recipe.id}`}
-        className="absolute inset-0 z-10 rounded-[20px] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+        className="absolute inset-0 z-10 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
         aria-label={`Otevřít recept ${recipe.title}`}
       />
-      <div className="relative aspect-4/3 w-full overflow-hidden rounded-[14px] bg-rule-strong">
+      <div className="relative aspect-4/3 w-full overflow-hidden bg-rule-strong">
         <Image
           src={getPhotoUrl(recipe.photo_key, { thumb: true })}
           alt={recipe.title}
@@ -107,7 +107,7 @@ export function RecipeCard({
           type="button"
           onClick={handleFavoriteClick}
           aria-label={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-          className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-paper text-ink-3 shadow-[0_1px_4px_rgba(0,0,0,0.12)] hover:text-heart cursor-pointer"
+          className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-sm bg-paper text-ink-3 border border-rule hover:text-heart cursor-pointer"
         >
           <Heart
             className={cn(
@@ -118,10 +118,10 @@ export function RecipeCard({
           />
         </button>
       </div>
-      <div className="flex flex-1 flex-col px-1.5 pb-1 pt-2.5">
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
         <h2
           className={cn(
-            "font-heading font-bold leading-snug text-ink line-clamp-2 break-words [overflow-wrap:anywhere] group-hover:underline underline-offset-2",
+            "font-heading font-semibold leading-snug text-ink line-clamp-2 break-words [overflow-wrap:anywhere] group-hover:underline underline-offset-2",
             size === "large" ? "text-lg" : "text-[16px] lg:text-[18px]"
           )}
         >

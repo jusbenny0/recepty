@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 // Tlačítka: varianta B "Čerstvá bylinka" — velkoryse kulaté pilulky, bez stínů, min. 44 px.
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-bold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf min-h-[44px] cursor-pointer active:translate-y-px",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-[15px] font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf min-h-[44px] cursor-pointer active:translate-y-px",
   {
     variants: {
       variant: {

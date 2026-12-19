@@ -9,7 +9,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     data-slot="card"
-    className={cn("rounded-[20px] bg-wash text-ink", className)}
+    className={cn("rounded-sm bg-wash text-ink", className)}
     {...props}
   />
 ));

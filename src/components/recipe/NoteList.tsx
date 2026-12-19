@@ -141,7 +141,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
       {isAdding && (
         <form
           onSubmit={handleAddNote}
-          className="space-y-4 rounded-[20px] bg-wash p-5 sm:p-6"
+          className="space-y-4 rounded-sm bg-wash p-5 sm:p-6"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm font-semibold text-ink">Nový lísteček</span>
@@ -152,7 +152,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             rows={3}
-            className="w-full rounded-2xl border border-rule-strong bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
+            className="w-full rounded-sm border border-rule-strong bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
             autoFocus
             required
           />
@@ -195,7 +195,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
 
       {/* Notes List or Empty State */}
       {notes.length === 0 && !isAdding ? (
-        <div className="space-y-3 rounded-[20px] bg-wash p-8 text-center">
+        <div className="space-y-3 rounded-sm bg-wash p-8 text-center">
           <span className="mx-auto flex h-11 w-11 items-center justify-center text-green">
             <StickyNoteIcon className="h-6 w-6" />
           </span>
