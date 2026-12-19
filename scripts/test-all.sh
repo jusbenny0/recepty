@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S7: všechny serverové testy po sobě proti lokální testovací DB a `next dev` na 3011.
+# S7: všechny serverové testy po sobě proti lokální testovací DB a `next dev` na $TEST_PORT (výchozí 3011).
 #   scripts/test-all.sh            # spustí server, testy, server zase zastaví
 # Čistou DB (plán S7) založit předem: smazat a znovu vytvořit kontejner recepty-test-db,
 # pak drizzle-kit push, migrate.ts, seed-admin.ts (postup v docs plánu, kap. 8 S0).
@@ -20,6 +20,7 @@ if ! bash scripts/test-server.sh status | grep -q '^běží'; then bash scripts/
 run "test-bearer" bash scripts/test-bearer.sh
 run "test-api" bash scripts/test-api.sh
 run "test-share" bash scripts/test-share.sh
+run "test-editors" bash scripts/test-editors.sh
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi

@@ -15,7 +15,7 @@ if ! [[ "$DATABASE_URL" =~ ^postgres(ql)?://[^@]*@(localhost|127\.0\.0\.1)(:[0-9
   echo "ODMÍTNUTO: DATABASE_URL nemíří na localhost s DB končící _test." >&2
   exit 2
 fi
-BASE_URL="${TEST_BASE_URL:-http://localhost:3011}"
+BASE_URL="${TEST_BASE_URL:-http://localhost:${TEST_PORT:-3011}}"
 if ! [[ "$BASE_URL" =~ ^http://(localhost|127\.0\.0\.1):[0-9]+$ ]]; then
   echo "ODMÍTNUTO: TEST_BASE_URL musí být lokální (${BASE_URL})." >&2
   exit 2

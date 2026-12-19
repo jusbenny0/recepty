@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-PORT=3011
+PORT="${TEST_PORT:-3011}"
 BASE_URL="http://localhost:${PORT}"
 COOKIE_JAR_ADMIN="/tmp/cookies_admin.txt"
 COOKIE_JAR_USER="/tmp/cookies_user.txt"

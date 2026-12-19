@@ -7,7 +7,7 @@
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts sql "<SELECT …>" → JSON řádky
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts img <soubor.jpg>   → testovací fotka
  *
- * Sada `<sada>` založí účty t_<sada>_a, t_<sada>_b (běžné) a t_<sada>_zmena
+ * Sada `<sada>` založí účty t_<sada>_a, t_<sada>_b, t_<sada>_c (běžné) a t_<sada>_zmena
  * (mustChangePassword) a pár receptů (oběd s hovězím, polévka, soukromý recept účtu B).
  * Úklid smaže právě tyhle účty, jejich recepty (včetně souborů fotek) a vše, co na ně visí.
  */
@@ -105,6 +105,7 @@ async function setup(set: string) {
   await cleanup(set);
   const a = await createUser(`t_${set}_a`, { mustChangePassword: false });
   const b = await createUser(`t_${set}_b`, { mustChangePassword: false });
+  const c = await createUser(`t_${set}_c`, { mustChangePassword: false });
   const zmena = await createUser(`t_${set}_zmena`, { mustChangePassword: true });
   const recipes: Record<string, { id: number; photo_key: string }> = {};
   let i = 0;
@@ -127,7 +128,7 @@ async function setup(set: string) {
       .returning({ id: schema.recipes.id });
     recipes[r.key] = { id: row.id, photo_key };
   }
-  return { users: { a, b, zmena }, recipes };
+  return { users: { a, b, c, zmena }, recipes };
 }
 
 async function main() {
