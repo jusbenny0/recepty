@@ -5,6 +5,7 @@
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts setup <sada>   → JSON na stdout
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts cleanup <sada>
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts sql "<SELECT …>" → JSON řádky
+ *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts img <soubor.jpg>   → testovací fotka
  *
  * Sada `<sada>` založí účty t_<sada>_a, t_<sada>_b (běžné) a t_<sada>_zmena
  * (mustChangePassword) a pár receptů (oběd s hovězím, polévka, soukromý recept účtu B).
@@ -31,17 +32,17 @@ interface FixtureRecipe {
 }
 
 const RECIPES: FixtureRecipe[] = [
-  { key: "svickova", title: "Svíčková", tags: ["obed", "maso", "nedele"], owner: "a", visibility: "public",
+  { key: "svickova", title: "Test: svíčková", tags: ["obed", "maso", "nedele"], owner: "a", visibility: "public",
     ingredients: "1 kg hovězí zadní\n250 ml smetana ke šlehání\n2 ks mrkev\n1 ks cibule" },
-  { key: "gulas", title: "Hovězí guláš", tags: ["obed", "maso"], owner: "a", visibility: "public",
+  { key: "gulas", title: "Test: hovězí guláš", tags: ["obed", "maso"], owner: "a", visibility: "public",
     ingredients: "800 g hovězí plec\n3 ks cibule\n2 lžíce sladká paprika" },
-  { key: "bramborak", title: "Bramboráky", tags: ["obed", "bezmasa"], owner: "a", visibility: "public",
+  { key: "bramborak", title: "Test: bramboráky", tags: ["obed", "bezmasa"], owner: "a", visibility: "public",
     ingredients: "1 kg brambory\n2 ks vejce\n3 stroužky česnek\n3 lžíce hladká mouka" },
-  { key: "kure", title: "Kuře na paprice", tags: ["obed", "maso"], owner: "a", visibility: "public",
+  { key: "kure", title: "Test: kuře na paprice", tags: ["obed", "maso"], owner: "a", visibility: "public",
     ingredients: "1 ks kuře\n200 ml smetana\n1 lžíce sladká paprika\n1 ks cibule" },
-  { key: "cesnecka", title: "Česnečka", tags: ["polevka"], owner: "a", visibility: "public",
+  { key: "cesnecka", title: "Test: česnečka", tags: ["polevka"], owner: "a", visibility: "public",
     ingredients: "6 stroužky česnek\n4 ks brambory\n1 l voda" },
-  { key: "soukromy_b", title: "Soukromý oběd B", tags: ["obed"], owner: "b", visibility: "private",
+  { key: "soukromy_b", title: "Test: soukromý oběd B", tags: ["obed"], owner: "b", visibility: "private",
     ingredients: "500 g hovězí zadní\n1 ks cibule" },
 ];
 
@@ -137,6 +138,10 @@ async function main() {
     } else if (cmd === "cleanup" && arg) {
       const n = await cleanup(arg);
       console.error(`Uklizeno účtů: ${n}`);
+    } else if (cmd === "img" && arg) {
+      // malá testovací fotka JPEG do souboru (pro nahrávání v test-api.sh)
+      const buf = await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 40, g: 120, b: 80 } } }).jpeg().toBuffer();
+      (await import("fs")).writeFileSync(arg, buf);
     } else if (cmd === "sql" && arg) {
       const res = await pool.query(arg);
       console.log(JSON.stringify(res.rows));

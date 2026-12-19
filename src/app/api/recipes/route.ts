@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, recipeVariations, stickyNotes, userFavorites, Ingredient } from "@/db/schema";
+import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
+import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
+import { placeholderPhoto, placeholderLabel, placeholderIndex } from "@/lib/placeholder-photo";
+import { normalizeTags, parsePrepMinutes, PHOTO_ERRORS } from "@/lib/recipe-input";
 
 export async function GET(request?: Request) {
   try {
@@ -78,6 +81,11 @@ export async function GET(request?: Request) {
         notes_count: sql<number>`cast(count(${stickyNotes.id}) as int)`,
         variations_count: sql<number>`(select count(*)::int from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id})`,
         first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
+        // mobilní appka (plán 6.9): suroviny pro hledání, autor, doba, zástupná fotka
+        ingredients: recipes.ingredients,
+        owner_name: sql<string | null>`(select coalesce(${userTable.displayUsername}, ${userTable.username}, ${userTable.name}) from ${userTable} where ${userTable.id} = ${recipes.user_id})`,
+        prep_minutes: recipes.prep_minutes,
+        photo_placeholder: recipes.photo_placeholder,
       })
       .from(recipes)
       .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
@@ -86,7 +94,10 @@ export async function GET(request?: Request) {
       .groupBy(recipes.id, userFavorites.id)
       .orderBy(desc(isFavOrderExpr), desc(recipes.created_at));
 
-    return NextResponse.json(list);
+    const cooking = await getCookingInfo(list.map((r) => r.id), session.user.id, new Date());
+    return NextResponse.json(
+      list.map((r) => ({ ...r, cooking: cooking.get(r.id) ?? { ...EMPTY_COOKING } }))
+    );
   } catch (err) {
     console.error("GET /api/recipes error:", err);
     return NextResponse.json(
@@ -134,12 +145,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!photoFile || typeof photoFile.arrayBuffer !== "function" || photoFile.size === 0) {
-      return NextResponse.json(
-        { error: "Fotka receptu je povinná" },
-        { status: 400 }
-      );
-    }
+    // Fotka je nepovinná (plán 6.11, RA4): bez ní se uloží zástupná a photo_placeholder = true.
+    const hasPhoto = Boolean(photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0);
 
     let ingredients: Ingredient[] = [];
     if (typeof rawIngredients === "string") {
@@ -175,6 +182,9 @@ export async function POST(request: Request) {
         tags = rawTags.split(",").map((t) => t.trim()).filter(Boolean);
       }
     }
+    // malá písmena, bez diakritiky, bez duplicit (aby „Oběd“ z appky bylo „obed“)
+    tags = normalizeTags(tags);
+    const prep_minutes = parsePrepMinutes(formData.get("prep_minutes"));
 
     let servings = 4;
     if (rawServings !== null && rawServings !== undefined) {
@@ -186,10 +196,22 @@ export async function POST(request: Request) {
 
     const is_favorite = rawFavorite === "true" || rawFavorite === "1";
 
-    const arrayBuffer = await photoFile.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    photoKey = await processAndSavePhoto(buffer);
+    if (hasPhoto) {
+      const buffer = Buffer.from(await photoFile!.arrayBuffer());
+      try {
+        photoKey = await processAndSavePhoto(buffer);
+      } catch (photoErr) {
+        const msg = photoErr instanceof Error ? photoErr.message : "";
+        if (PHOTO_ERRORS.some((prefix) => msg.startsWith(prefix))) {
+          return NextResponse.json({ error: msg }, { status: 400 });
+        }
+        throw photoErr;
+      }
+    } else {
+      photoKey = await processAndSavePhoto(
+        await placeholderPhoto(title, placeholderIndex(title), placeholderLabel(tags))
+      );
+    }
 
     const [inserted] = await db
       .insert(recipes)
@@ -204,6 +226,8 @@ export async function POST(request: Request) {
         is_favorite: false, // deprecated column, favorites live in user_favorites
         user_id: user.id,
         visibility,
+        prep_minutes,
+        photo_placeholder: !hasPhoto,
       })
       .returning();
 

@@ -16,7 +16,7 @@
 import { OBEDY } from "./data/obedy";
 import { STARE_CESKE } from "./data/stare-ceske";
 import { parseIngredientsText } from "../src/lib/ingredients";
-import { placeholderPhoto } from "../src/lib/placeholder-photo";
+import { placeholderPhoto, placeholderLabel } from "../src/lib/placeholder-photo";
 
 const VSE = [...OBEDY, ...STARE_CESKE];
 
@@ -41,12 +41,20 @@ function kontrola() {
       console.error(`! málo surovin nebo kroků: ${r.title}`);
       chyby++;
     }
+    // doba přípravy (plán 5.6): povinná, 1–1440 minut, „rychle“ nejvýš 40 minut
+    if (r.minutes === undefined || !Number.isInteger(r.minutes) || r.minutes < 1 || r.minutes > 1440) {
+      console.error(`! chybí nebo je neplatná doba přípravy (minutes): ${r.title}`);
+      chyby++;
+    } else if (r.tags.includes("rychle") && r.minutes > 40) {
+      console.error(`! štítek „rychle“, ale ${r.minutes} minut: ${r.title}`);
+      chyby++;
+    }
     if (r.title.length > 200) {
       console.error(`! dlouhý název: ${r.title}`);
       chyby++;
     }
     const sMnozstvim = ing.filter((i) => i.amount).length;
-    console.log(`${r.tags.includes("polevka") ? "polévka" : "oběd   "}  ${r.title}  (${ing.length} surovin, ${sMnozstvim} s množstvím, ${kroky.length} kroků, ${r.servings} porce)`);
+    console.log(`${r.tags.includes("polevka") ? "polévka" : "oběd   "}  ${r.title}  (${ing.length} surovin, ${sMnozstvim} s množstvím, ${kroky.length} kroků, ${r.servings} porce, ${r.minutes ?? "?"} min)`);
   }
   const obedu = VSE.filter((r) => r.tags.includes("obed")).length;
   console.log(`\nCelkem ${VSE.length} receptů: ${obedu} obědů, ${VSE.length - obedu} polévek. Chyb: ${chyby}.`);
@@ -82,7 +90,7 @@ async function zapis() {
       console.log(`- přeskočeno (existuje #${existing.id}): ${r.title}`);
       continue;
     }
-    const photoKey = await processAndSavePhoto(await placeholderPhoto(r.title, i));
+    const photoKey = await processAndSavePhoto(await placeholderPhoto(r.title, i, placeholderLabel(r.tags)));
     const [row] = await db
       .insert(recipes)
       .values({
@@ -93,7 +101,8 @@ async function zapis() {
         photo_key: photoKey,
         tags: r.tags,
         servings: r.servings,
-        // minutes: až přibude sloupec (viz docs/PLAN.md)
+        prep_minutes: r.minutes ?? null,
+        photo_placeholder: true,
         is_favorite: false,
         user_id: owner.id,
         visibility: "public",

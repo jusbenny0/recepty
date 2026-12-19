@@ -179,6 +179,44 @@ jqok "history before: starší záznam" "(.items|length)>=1 and (.items[0].cooke
 err "history before=nesmysl" 400 bad_request "${A[@]}" "$BASE_URL/api/history?before=nesmysl"
 err "history limit=101" 400 bad_request "${A[@]}" "$BASE_URL/api/history?limit=101"
 
+echo "== S5: GET /api/recipes a /api/recipes/[id] (nová pole)"
+check "GET /api/recipes" "$(getA '/api/recipes?tag=tfix')" 200
+jqok "seznam: ingredients, owner_name, prep_minutes, photo_placeholder, cooking" "(length>=5) and ([.[] | (.ingredients|type==\"array\") and (.owner_name|type==\"string\") and has(\"prep_minutes\") and (.photo_placeholder|type==\"boolean\") and (.cooking | $COOKING_SHAPE) and has(\"notes_count\") and has(\"variations_count\")] | all)"
+jqok "seznam: vaření gulášu je vidět" "[.[] | select(.id==$GULAS) | .cooking.cook_count] == [1]"
+check "GET /api/recipes/$GULAS" "$(getA "/api/recipes/$GULAS")" 200
+jqok "detail: cooking, my_preference, prep_minutes, photo_placeholder, share, sticky_notes" "(.cooking | $COOKING_SHAPE) and .cooking.cook_count==1 and has(\"my_preference\") and has(\"prep_minutes\") and (.photo_placeholder|type==\"boolean\") and .share==null and (.sticky_notes|type==\"array\")"
+check "GET /api/recipes/$KURE" "$(getA "/api/recipes/$KURE")" 200
+jqok "detail: my_preference nope" '.my_preference=="nope"'
+
+echo "== S5: POST /api/recipes (fotka nepovinná, prep_minutes, štítky)"
+FIX img "$TMP/foto.jpg"
+printf 'tohle neni obrazek' > "$TMP/zly.jpg"
+post_recipe() { curl -s -o "$TMP/out" -w '%{http_code}' "${A[@]}" -F "title=$1" -F 'instructions=Uvařit.
+Podávat.' -F 'ingredients=500 g hovězí
+1 ks cibule' "${@:2}" "$BASE_URL/api/recipes"; }
+check "bez fotky" "$(post_recipe 'Test bez fotky' -F 'tags=Oběd, Klasika ,oběd' -F prep_minutes=45)" 201
+jqok "bez fotky: photo_placeholder true, štítky normalizované, prep_minutes" '.photo_placeholder==true and .tags==["obed","klasika"] and .prep_minutes==45 and (.photo_key|test("\\.webp$"))'
+NOPH=$(jq -r .id "$TMP/out"); NOPH_KEY=$(jq -r .photo_key "$TMP/out")
+check "zástupná fotka jde stáhnout (thumb)" "$(curl -s -o /dev/null -w '%{http_code}:%{content_type}' "${A[@]}" "$BASE_URL/api/photos/$NOPH_KEY?thumb")" "200:image/webp"
+check "zástupná fotka jde stáhnout (plná)" "$(curl -s -o /dev/null -w '%{http_code}:%{content_type}' "${A[@]}" "$BASE_URL/api/photos/$NOPH_KEY")" "200:image/webp"
+check "s fotkou" "$(post_recipe 'Test s fotkou' -F "photo=@$TMP/foto.jpg;type=image/jpeg" -F 'tags=Polévka' -F prep_minutes=abc)" 201
+jqok "s fotkou: photo_placeholder false, neplatné prep_minutes ignorováno" '.photo_placeholder==false and .tags==["polevka"] and .prep_minutes==null'
+WITHPH=$(jq -r .id "$TMP/out")
+check "neplatný obrázek → 400" "$(post_recipe 'Test zlá fotka' -F "photo=@$TMP/zly.jpg;type=image/jpeg")" 400
+jqok "neplatný obrázek: věta z processAndSavePhoto" '.error=="Nahraný soubor není platný obrázek"'
+check "prep_minutes 2000 → ignorováno" "$(post_recipe 'Test dlouhý' -F prep_minutes=2000)" 201
+jqok "prep_minutes mimo rozsah je null" '.prep_minutes==null and .photo_placeholder==true and .tags==[]'
+check "recept bez fotky v detailu" "$(getA "/api/recipes/$NOPH")" 200
+jqok "detail: photo_placeholder true, prep_minutes 45" '.photo_placeholder==true and .prep_minutes==45'
+
+echo "== S5: PATCH /api/recipes/[id]"
+check "PATCH s novou fotkou" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -F "photo=@$TMP/foto.jpg;type=image/jpeg" "$BASE_URL/api/recipes/$NOPH")" 200
+jqok "PATCH fotka: photo_placeholder false" ".photo_placeholder==false and .photo_key != \"$NOPH_KEY\""
+check "PATCH JSON prep_minutes" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -H 'Content-Type: application/json' -d '{"prep_minutes":30}' "$BASE_URL/api/recipes/$WITHPH")" 200
+jqok "PATCH: prep_minutes 30" '.prep_minutes==30'
+check "PATCH multipart prep_minutes prázdné → null" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -F 'prep_minutes=' "$BASE_URL/api/recipes/$WITHPH")" 200
+jqok "PATCH: prep_minutes null" '.prep_minutes==null'
+
 echo
 echo "Výsledek: $PASS ok, $FAIL chyb"
 [[ $FAIL -eq 0 ]]

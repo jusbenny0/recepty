@@ -5,6 +5,9 @@ import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
+import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
+import { parsePrepMinutes } from "@/lib/recipe-input";
+import { getShareInfo } from "@/lib/shares";
 
 export async function GET(
   _request: Request,
@@ -75,10 +78,21 @@ export async function GET(
       isFavorite = Boolean(fav);
     }
 
+    // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
+    const now = new Date();
+    const [cooking, prefs, share] = await Promise.all([
+      getCookingInfo([id], session.user.id, now),
+      getPreferences([id], session.user.id),
+      getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+    ]);
+
     return NextResponse.json({
       ...recipe,
       is_favorite: isFavorite,
       sticky_notes: notes,
+      cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
+      my_preference: prefs.get(id) ?? null,
+      share,
     });
   } catch (err) {
     console.error("GET /api/recipes/[id] error:", err);
@@ -194,6 +208,16 @@ export async function PATCH(
         const buffer = Buffer.from(arrayBuffer);
         newPhotoKey = await processAndSavePhoto(buffer);
         updateData.photo_key = newPhotoKey;
+        updateData.photo_placeholder = false;
+      }
+
+      const rawPrep = formData.get("prep_minutes");
+      if (rawPrep !== null) {
+        if (String(rawPrep).trim() === "") updateData.prep_minutes = null;
+        else {
+          const prep = parsePrepMinutes(rawPrep);
+          if (prep !== null) updateData.prep_minutes = prep;
+        }
       }
 
       const rawTags = formData.get("tags");
@@ -301,6 +325,14 @@ export async function PATCH(
 
       if (body.visibility !== undefined) {
         updateData.visibility = String(body.visibility).trim() === "public" ? "public" : "private";
+      }
+
+      if (body.prep_minutes !== undefined) {
+        if (body.prep_minutes === null || String(body.prep_minutes).trim() === "") updateData.prep_minutes = null;
+        else {
+          const prep = parsePrepMinutes(body.prep_minutes);
+          if (prep !== null) updateData.prep_minutes = prep;
+        }
       }
     }
 

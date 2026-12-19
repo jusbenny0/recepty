@@ -28,6 +28,7 @@ import { scaleIngredients } from "@/lib/ingredients";
 import { composeIngredients } from "@/lib/variations";
 import { cn } from "@/lib/utils";
 import { findDurations } from "@/lib/timers";
+import { parseInstructionSteps } from "@/lib/steps";
 import {
   startTimer,
   useTimersForRecipe,
@@ -62,22 +63,6 @@ interface RecipeDetailViewProps {
   canEdit?: boolean;
   canManageNotes?: boolean;
   isLoggedIn?: boolean;
-}
-
-function parseInstructionSteps(instructions: string): string[] {
-  if (!instructions || !instructions.trim()) return [];
-  const text = instructions.replace(/\r\n/g, "\n").trim();
-  const rawBlocks = text.includes("\n\n")
-    ? text.split(/\n\s*\n+/)
-    : text.split(/\n+/);
-
-  const steps = rawBlocks
-    .map((block) => {
-      return block.replace(/^(?:krok\s*\d+[:.]?|\d+[\.\)]\s*|-\s*)/i, "").trim();
-    })
-    .filter((block) => block.length > 0);
-
-  return steps.length > 0 ? steps : [text];
 }
 
 // Česká čísla: "1 porce", "2-4 porce", "5+ porcí" / "1 krok", "2-4 kroky", "5+ kroků"
