@@ -1,0 +1,101 @@
+/**
+ * Slovník surovin pro hledání „Co máte doma“ (plán 5.7).
+ * Tvary jsou bez diakritiky a malými písmeny (po normalizeText).
+ * Slovník řeší nepravidelné tvary a synonyma; ostatní slova zkrátí stemmer
+ * (stemCs v ingredient-match.ts). Doplňuje se podle scripts/suroviny-report.ts
+ * a podle logu serveru „[doma] bez shody: …“.
+ */
+
+export interface IngredientGroup {
+  key: string;
+  label: string;
+  forms: readonly string[];
+}
+
+export const INGREDIENT_GROUPS: readonly IngredientGroup[] = [
+  // maso
+  { key: "hovezi", label: "hovězí maso", forms: ["hovezi", "hoveziho", "hovezim", "hovezina", "hovezinu", "hovezinou", "klizka", "klizku", "klizky", "rostena", "rostenou", "rostene", "rostenky"] },
+  { key: "veprove", label: "vepřové maso", forms: ["veprove", "veproveho", "veprovym", "veprovy", "veprova", "veprovou", "veprovych", "veprovina", "veprovinu", "krkovice", "krkovici", "krkovicka", "krkovicku", "bucek", "bucku", "buckem", "kotleta", "kotlety", "kotletu", "koleno", "kolena"] },
+  { key: "kure", label: "kuře", forms: ["kure", "kurete", "kuretem", "kureci", "kureciho", "kurecim", "kurecich", "kurata", "kuratko", "slepice", "slepici", "slepicka"] },
+  { key: "mlete", label: "mleté maso", forms: ["mlete", "mleteho", "mletym", "mletou"] },
+  // „mletý kmín / mletá paprika“: samostatně, jinak by se přes předponu spojilo s „mleté maso“ (mlet ⊂ mlete)
+  { key: "mlety", label: "mletý", forms: ["mlety", "mleta"] },
+  { key: "teleci", label: "telecí maso", forms: ["teleci", "teleciho", "telecim", "telecina"] },
+  { key: "kachna", label: "kachna", forms: ["kachna", "kachny", "kachnu", "kachnou", "kachni", "kachniho"] },
+  { key: "husa", label: "husa", forms: ["husa", "husy", "husu", "husou", "husi", "husiho"] },
+  { key: "kralik", label: "králík", forms: ["kralik", "kralika", "kralikem", "kraliciho", "kralici"] },
+  { key: "jatra", label: "játra", forms: ["jatra", "jater", "jatry", "jatrama", "jatrech", "jatyrka", "jaterni"] },
+  { key: "slanina", label: "slanina", forms: ["slanina", "slaniny", "slaninu", "slaninou", "slaninka", "slaninky", "spek", "speku", "spekem"] },
+  { key: "uzene", label: "uzené maso", forms: ["uzene", "uzeneho", "uzenym", "uzeny", "uzena", "uzenou", "uzenina", "uzeniny", "uzenin"] },
+  { key: "parek", label: "párky", forms: ["parek", "parky", "parku", "parkem", "parecky", "parecek"] },
+  { key: "klobasa", label: "klobása", forms: ["klobasa", "klobasy", "klobasu", "klobasou", "klobasek", "klobasky"] },
+  { key: "sunka", label: "šunka", forms: ["sunka", "sunky", "sunku", "sunkou"] },
+  { key: "ryba", label: "ryba", forms: ["ryba", "ryby", "rybu", "rybou", "rybi", "kapr", "kapra", "kaprem", "kapri", "pstruh", "pstruha", "pstruhy", "losos", "lososa", "file", "treska", "tresku"] },
+  // vejce a mléčné
+  { key: "vejce", label: "vejce", forms: ["vejce", "vajec", "vejci", "vejcem", "vajicko", "vajicka", "vajicek", "vajickem", "zloutek", "zloutky", "zloutku", "bilek", "bilky", "bilku"] },
+  { key: "smetana", label: "smetana", forms: ["smetana", "smetany", "smetanu", "smetanou", "smetane", "slehacka", "slehacky", "slehacku", "slehackou"] },
+  { key: "mleko", label: "mléko", forms: ["mleko", "mleka", "mlekem", "mlece", "mlicko"] },
+  { key: "maslo", label: "máslo", forms: ["maslo", "masla", "maslem", "masle", "maslicko"] },
+  { key: "syr", label: "sýr", forms: ["syr", "syra", "syrem", "syry", "syru", "eidam", "eidamu", "eidamem", "parmazan", "parmazanu", "hermelin", "hermelinu", "niva", "nivy", "nivu"] },
+  { key: "tvaroh", label: "tvaroh", forms: ["tvaroh", "tvarohu", "tvarohem", "tvarohovy", "tvarohova", "tvarohove"] },
+  // přílohy a obiloviny
+  { key: "brambory", label: "brambory", forms: ["brambory", "brambor", "brambora", "bramboru", "bramborami", "bramborach", "bramborovy", "bramborova", "bramborove", "bramborovou", "bramborovych", "erteple", "hranolky", "hranolek"] },
+  { key: "knedlik", label: "knedlík", forms: ["knedlik", "knedliky", "knedliku", "knedlikem", "knedlicky"] },
+  { key: "ryze", label: "rýže", forms: ["ryze", "ryzi", "ryzovy", "ryzova", "ryzove"] },
+  { key: "testoviny", label: "těstoviny", forms: ["testoviny", "testovin", "testovinami", "nudle", "nudli", "nudlemi", "kolinka", "kolinek", "fleky", "fleku", "spagety", "spaget", "penne", "vretena", "vreten"] },
+  { key: "chleb", label: "chléb", forms: ["chleb", "chleba", "chlebem", "chlebu", "chlebovy", "chlebova", "chlebove"] },
+  { key: "rohlik", label: "rohlík", forms: ["rohlik", "rohliky", "rohliku", "rohlikem"] },
+  // luštěniny
+  { key: "cocka", label: "čočka", forms: ["cocka", "cocky", "cocku", "cockou", "cockova", "cockovy"] },
+  { key: "hrach", label: "hrách", forms: ["hrach", "hrachu", "hrachem", "hrachovy", "hrachova", "hrasek", "hrasku", "hraskem"] },
+  { key: "fazole", label: "fazole", forms: ["fazole", "fazoli", "fazolemi", "fazolova", "fazolovy", "fazolove", "fazolky"] },
+  // zelenina
+  { key: "cesnek", label: "česnek", forms: ["cesnek", "cesneku", "cesnekem", "cesnecek", "cesnekovy", "cesnekova"] },
+  { key: "mrkev", label: "mrkev", forms: ["mrkev", "mrkve", "mrkvi", "mrkvicka", "mrkvicku"] },
+  // cibule a rajčata řeší stemmer + předpona (cibule/cibuli → cibul, rajce → rajc ⊂ rajcat), viz plán 5.7
+  { key: "paprika", label: "paprika", forms: ["paprika", "papriky", "papriku", "paprikou", "papricka", "papricky"] },
+  { key: "zeli", label: "zelí", forms: ["zeli", "zelim", "zelny", "zelna", "zelne", "kapusta", "kapusty", "kapustu"] },
+  { key: "houby", label: "houby", forms: ["houby", "hub", "houbami", "houbach", "houbu", "houba", "houbovy", "houbova", "zampiony", "zampionu", "zampion", "hriby", "hribky", "hrib", "liscky", "lisek"] },
+  { key: "spenat", label: "špenát", forms: ["spenat", "spenatu", "spenatem", "spenatovy"] },
+  { key: "okurka", label: "okurky", forms: ["okurka", "okurky", "okurek", "okurku", "okurkou", "okurkami", "okurkovy", "okurkova"] },
+  { key: "petrzel", label: "petržel", forms: ["petrzel", "petrzele", "petrzeli", "petrzelka", "petrzelku", "petrzelky", "petrzelova", "petrzelovy", "petrzelove"] },
+  { key: "kopr", label: "kopr", forms: ["kopr", "kopru", "koprem", "koprovy", "koprova", "koprovou"] },
+  { key: "kvetak", label: "květák", forms: ["kvetak", "kvetaku", "kvetakem", "kvetakovy"] },
+  // ovoce
+  { key: "jablka", label: "jablka", forms: ["jablko", "jablka", "jablek", "jablkem", "jablecny", "jablecna", "jablecne"] },
+  { key: "svestky", label: "švestky", forms: ["svestky", "svestek", "svestka", "svestku", "svestkova", "svestkovy", "svestkove", "slivky"] },
+  { key: "citron", label: "citron", forms: ["citron", "citronu", "citronem", "citronova", "citronovy", "citronove"] },
+];
+
+/** Slova, která sama surovinu neurčují; když má surovina i jiné slovo, ignorují se. */
+export const GENERIC_WORDS: readonly string[] = [
+  "maso", "masa", "masem", "masicko",
+  "cerstvy", "cerstva", "cerstve", "cerstveho",
+  "cely", "cela", "cele",
+  "velky", "velka", "velke", "maly", "mala", "male",
+  "domaci",
+];
+
+/** Běžné zásoby: nenabízejí se v „Často používané“ (hledat podle nich jde). */
+export const STAPLES: readonly string[] = ["sul", "pepr", "voda", "olej", "cukr", "mouka", "ocet", "sadlo", "maslo", "koreni"];
+
+/** Když surovina obsahuje jen obecné slovo, porovnává se se štítkem receptu. */
+export const TAG_FALLBACK: Readonly<Record<string, string>> = {
+  maso: "maso",
+  masa: "maso",
+  masem: "maso",
+  ryba: "ryba",
+  ryby: "ryba",
+  rybu: "ryba",
+};
+
+/**
+ * Výplňová slova, předložky a spojky, která se z textu surovin vyhazují
+ * (plán 5.7 bod 1.4 + spojky, které dělí suroviny).
+ */
+export const FILLER_WORDS: readonly string[] = [
+  "mam", "mame", "doma", "jeste", "trochu", "par", "zbytek", "zbyla", "zbylo", "zbyl", "zbyly",
+  "nejake", "nejaky", "nejaka", "neco",
+  "s", "se", "z", "ze", "na", "do", "k", "ke", "od", "v", "ve", "pro", "po", "asi",
+  "a", "i", "nebo", "plus",
+];

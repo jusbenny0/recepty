@@ -1,6 +1,6 @@
 import { Ingredient } from "@/db/schema";
 
-const UNITS = [
+export const UNITS = [
   // Weight & Volume
   "kg", "g", "dkg", "dag", "mg",
   "l", "dl", "cl", "ml",
