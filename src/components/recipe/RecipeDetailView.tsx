@@ -43,6 +43,7 @@ import { CookTodayButton } from "@/components/recipe/CookTodayButton";
 import { ShareRecipeButton, type ShareState } from "@/components/recipe/ShareRecipeButton";
 import { RecipeEditorsButton, type EditorInfo } from "@/components/recipe/RecipeEditorsButton";
 import { CopyRecipeButton } from "@/components/recipe/CopyRecipeButton";
+import { surovinyKroku } from "@/lib/suroviny-kroku";
 import {
   startTimer,
   useTimersForRecipe,
@@ -304,6 +305,15 @@ export function RecipeDetailView({
   const displayIngredients = useMemo(() => {
     return scaleIngredients(composedIngredients, servings, baseServings);
   }, [composedIngredients, servings, baseServings]);
+
+  // Suroviny u kroku („Na tento krok“, jako v appce): indexy nad nepřepočtenými surovinami
+  // (přepočet skloňuje názvy), zobrazují se přepočtené displayIngredients[i].
+  const stepIngredientIdx = useMemo(
+    () => instructionSteps.map((step) => surovinyKroku(step, composedIngredients)),
+    [instructionSteps, composedIngredients]
+  );
+  const stepIngredients = (idx: number): Ingredient[] =>
+    (stepIngredientIdx[idx] ?? []).map((i) => displayIngredients[i]).filter(Boolean);
 
   // Optimistic favorite toggle
   const handleToggleFavorite = async () => {
@@ -622,7 +632,7 @@ export function RecipeDetailView({
                   >
                     {isDimmed ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
                   </span>
-                  <div className="max-w-[65ch] flex-1 space-y-3 pt-1.5">
+                  <div className="min-w-0 max-w-[65ch] flex-1 space-y-3 pt-1.5">
                     <p
                       className={cn(
                         "text-[22px] leading-relaxed sm:text-[24px]",
@@ -631,6 +641,7 @@ export function RecipeDetailView({
                     >
                       {step}
                     </p>
+                    <StepIngredients items={stepIngredients(idx)} large muted={isDimmed} />
                     {durations.length > 0 && (
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {durations.map((d, dIdx) => (
@@ -956,6 +967,7 @@ export function RecipeDetailView({
                           >
                             {step}
                           </p>
+                          <StepIngredients items={stepIngredients(idx)} muted={isDone} />
                           {durations.length > 0 && (
                             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                               {durations.map((d, dIdx) => (
@@ -1065,6 +1077,36 @@ export function RecipeDetailView({
       siteHost={siteHost}
     />
     </>
+  );
+}
+
+// „Na tento krok“ (jako v appce; vzor Kitchen Stories): suroviny receptu, které krok zmiňuje,
+// přepočtené na zvolené porce. Tichý seznam bez ovládání (klik patří celému kroku);
+// když krok nic nezmiňuje, nic se neukazuje.
+function StepIngredients({ items, large = false, muted = false }: { items: Ingredient[]; large?: boolean; muted?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <div className={cn("space-y-1.5", muted && "opacity-60")}>
+      <p className={cn("font-semibold text-ink-3", large ? "text-base" : "text-sm")}>Na tento krok</p>
+      {/* mřížka se sloupcem množství podle nejdelšího údaje (subgrid), ať název nezalamuje zbytečně */}
+      <ul className={cn("grid max-w-md grid-cols-[auto_1fr] rounded-sm border border-rule px-3.5", large ? "bg-paper" : "bg-wash")}>
+        {items.map((ing, i) => {
+          const quantity = [ing.amount, ing.unit].filter(Boolean).join(" ");
+          return (
+            <li
+              key={i}
+              className={cn(
+                "col-span-2 grid grid-cols-subgrid items-baseline gap-x-4 border-b border-rule last:border-0",
+                large ? "py-2.5 text-lg" : "py-2 text-base"
+              )}
+            >
+              <span className="nums font-semibold text-ink">{quantity}</span>
+              <span className="min-w-0 text-ink break-words [overflow-wrap:anywhere]">{ing.name}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
