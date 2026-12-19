@@ -240,4 +240,37 @@
     width: 100%;
     height: 100%;
   }
+  /* Nákupní seznam (ShoppingListButton): tiskne se jen on, list receptu se schová.
+     Bez přepínače html[data-print="nakup"] se naopak netiskne. */
+  .print-sheet--nakup,
+  html[data-print="nakup"] .print-sheet {
+    display: none;
+  }
+  html[data-print="nakup"] .print-sheet--nakup {
+    display: block;
+  }
+  .print-sheet--nakup .print-sheet__title {
+    font-size: 20pt;
+    margin-bottom: 5mm;
+  }
+  .print-sheet__nakup {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .print-sheet__nakup li {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+    padding: 1.6mm 0;
+    border-bottom: 0.3mm solid #999;
+    break-inside: avoid;
+  }
+  .print-sheet__nakup li::before {
+    content: "";
+    flex: none;
+    width: 4mm;
+    height: 4mm;
+    border: 0.4mm solid #000;
+  }
 }

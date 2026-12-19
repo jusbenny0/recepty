@@ -43,6 +43,7 @@ import { CookTodayButton } from "@/components/recipe/CookTodayButton";
 import { ShareRecipeButton, type ShareState } from "@/components/recipe/ShareRecipeButton";
 import { RecipeEditorsButton, type EditorInfo } from "@/components/recipe/RecipeEditorsButton";
 import { CopyRecipeButton } from "@/components/recipe/CopyRecipeButton";
+import { ShoppingListButton } from "@/components/recipe/ShoppingListButton";
 import { surovinyKroku } from "@/lib/suroviny-kroku";
 import {
   startTimer,
@@ -999,6 +1000,13 @@ export function RecipeDetailView({
             <section className="max-w-[560px] space-y-3" aria-label="Další akce s receptem">
               {/* Oblíbené jen jako srdce ve spodní liště (mobil) a nahoře (desktop), Adam 19. 12. */}
               <ActionList label="Recept">
+                <ShoppingListButton
+                  recipeId={recipe.id}
+                  title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
+                  ingredients={composedIngredients}
+                  baseServings={baseServings}
+                  servings={servings}
+                />
                 {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
                 <ActionRow onClick={() => window.print()}>
                   <Printer />
