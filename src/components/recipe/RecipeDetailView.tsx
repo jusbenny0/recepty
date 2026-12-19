@@ -521,7 +521,7 @@ export function RecipeDetailView({
                   <Timer />
                   <span>Minutka</span>
                 </Button>
-                <span id="vareni-porce" className="ml-1 text-base text-ink-2">Porce</span>
+                <span id="vareni-porce" className="ml-1 text-base text-ink-2 max-[359px]:sr-only">Porce</span>
                 <div className="flex items-center gap-1" role="group" aria-labelledby="vareni-porce">
                   <Button
                     type="button"
