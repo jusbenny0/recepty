@@ -280,6 +280,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
+                autoGrow
               />
             </div>
           </div>
@@ -378,10 +379,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <p className="text-sm text-ink-3">jedna surovina na řádek, např. 500 g mouky</p>
           <Textarea
             id="ingredients"
-            placeholder={"500 g hladké mouky\n2 ks vajec\n250 ml mléka\nšpetka soli"}
+            placeholder={"500 g hladké mouky\n2 vejce\n250 ml mléka\nšpetka soli"}
             value={ingredientsText}
             onChange={(e) => setIngredientsText(e.target.value)}
             rows={6}
+            autoGrow
             className="nums leading-relaxed bg-paper"
             required
           />
@@ -402,6 +404,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             rows={8}
+            autoGrow
             className="leading-relaxed bg-paper"
             required
           />
