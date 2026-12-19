@@ -132,4 +132,7 @@ export const FILLER_WORDS: readonly string[] = [
   "nejake", "nejaky", "nejaka", "neco",
   "s", "se", "z", "ze", "na", "do", "k", "ke", "od", "v", "ve", "pro", "po", "asi",
   "a", "i", "nebo", "plus",
+  // účel a počítání v řádcích seedu („k podávání“, „na opečení“, „5 kuliček“), ne suroviny
+  "podavani", "posypani", "opeceni", "smazeni", "namaceni", "obaleni", "piti", "snih", "natvrdo",
+  "kulicka", "kulicky", "kulicek", "kuse", "rozpustene",
 ];
