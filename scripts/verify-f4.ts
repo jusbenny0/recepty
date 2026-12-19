@@ -6,14 +6,16 @@ import sharp from "sharp";
 
 async function runTests() {
   console.log("=== 1. TEST PŘEPOČTU PORCÍ (scaleAmount) ===");
+  // F1 (19. 12. 2026): nahoru, desetinná čárka, půlky jako ½, rozsah s pomlčkou „–“.
+  // Pozn.: skript importuje neexistující src/lib/auth-pin a celý nejde spustit; přepočet testuje test-ingredients.ts.
   const testCases = [
     { input: "1/2", factor: 2, expected: "1" },
-    { input: "1/2", factor: 3, expected: "1.5" },
+    { input: "1/2", factor: 3, expected: "1½" },
     { input: "1,5", factor: 2, expected: "3" },
-    { input: "3/4", factor: 1.5, expected: "1.1" },
+    { input: "3/4", factor: 1.5, expected: "1½" },
     { input: "500", factor: 2, expected: "1000" },
     { input: "8", factor: 1.5, expected: "12" },
-    { input: "1-2", factor: 2, expected: "2-4" },
+    { input: "1-2", factor: 2, expected: "2–4" },
     { input: "dle chuti", factor: 2, expected: "dle chuti" },
   ];
 

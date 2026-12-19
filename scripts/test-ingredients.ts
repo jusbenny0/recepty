@@ -5,7 +5,7 @@
  */
 import { OBEDY } from "./data/obedy";
 import { STARE_CESKE } from "./data/stare-ceske";
-import { parseIngredientsText } from "../src/lib/ingredients";
+import { parseIngredientsText, scaleAmount, scaleIngredient, scaleIngredients } from "../src/lib/ingredients";
 import {
   canon,
   commonIngredients,
@@ -197,6 +197,105 @@ check("completions „ci“ → cibule (klíč cibul)", completions("ci", IDX).s
 check("completions „kmi“ → kmín (stemmer, popisek původní tvar)", completions("kmi", IDX).some((c) => c.key === "kmin" && c.label === "kmín"), JSON.stringify(completions("kmi", IDX)));
 check("completions z 1 znaku → nic", completions("b", IDX).length === 0);
 console.log(`  common: ${common.map((c) => `${c.label} ${c.count}`).join(", ")}`);
+
+// ── 6. přepočet porcí (F1): nikdy méně, hezká čísla, čárka, skloňování ──
+const sc = (line: string, from: number, to: number) => {
+  const ing = parseIngredientsText(line)[0];
+  const out = scaleIngredients([ing], to, from)[0];
+  return [out.amount, out.unit, out.name].filter(Boolean).join(" ");
+};
+const F1: [string, number, number, string][] = [
+  // g / ml / kg / l: nahoru na 1 / 5 / 10 / 50, kg pod 1 → g, od 1000 zpět na kg
+  ["300 g mouka", 6, 4, "200 g mouka"], // 300·4/6 = 200,00000000000003 → ne 210
+  ["100 g slanina", 6, 4, "70 g slanina"],
+  ["250 ml smetana", 6, 4, "170 ml smetana"],
+  ["1 kg hovězí", 6, 4, "700 g hovězí"],
+  ["1 kg hovězí", 6, 9, "1,5 kg hovězí"],
+  ["1 l mléko", 4, 7, "1,75 l mléko"],
+  ["1,2 l voda", 6, 3, "600 ml voda"],
+  ["30 g droždí", 4, 3, "25 g droždí"],
+  ["7 g sůl", 4, 3, "6 g sůl"],
+  ["800 g cibule", 4, 7, "1,4 kg cibule"],
+  ["800 g cibule", 4, 3, "600 g cibule"],
+  // lžíce, lžičky: na půlky, tvar jednotky podle čísla
+  ["2 lžíce hladká mouka", 6, 4, "1½ lžíce hladká mouka"],
+  ["1 lžička kmín", 6, 2, "½ lžičky kmín"],
+  ["1 lžička kmín", 6, 4, "1 lžička kmín"],
+  ["3 lžíce sádlo", 4, 7, "5½ lžíce sádlo"],
+  ["4 lžíce olej", 4, 6, "6 lžic olej"],
+  ["3 PL sladká paprika", 4, 3, "2½ PL sladká paprika"],
+  // kusy: nahoru na celé, velký skok jako rozsah, skloňování
+  ["8 vajec", 6, 4, "5–6 vajec"],
+  ["4 vejce", 4, 7, "7 vajec"],
+  ["4 vejce", 4, 3, "3 vejce"],
+  ["2 vejce", 4, 1, "1 vejce"],
+  ["2 vejce", 4, 2, "1 vejce"],
+  ["3 vejce", 4, 2, "2 vejce"], // 1,5 → 2 (půl kusu a víc nahoru bez rozsahu)
+  ["3 vejce", 4, 3, "2–3 vejce"], // 2,25
+  ["500 g mouka", 4, 8, "1 kg mouka"],
+  ["5 kuliček nového koření", 6, 4, "3–4 kuličky nového koření"],
+  ["10 kuliček celého pepře", 6, 4, "7 kuliček celého pepře"],
+  ["2 bobkové listy", 6, 2, "1 bobkový list"],
+  ["1 bobkový list", 4, 7, "2 bobkové listy"],
+  ["4 stroužky česnek", 6, 3, "2 stroužky česnek"],
+  ["2 stroužky česneku", 4, 3, "2 stroužky česneku"],
+  ["8 stroužků česnek", 4, 2, "4 stroužky česnek"],
+  ["1 stroužek česnek", 4, 8, "2 stroužky česnek"],
+  ["4 rohlíky", 4, 7, "7 rohlíků"],
+  // dělitelné kusy: půlky, pod 1 čtvrtky
+  ["2 cibule", 6, 4, "1½ cibule"],
+  ["2 cibule", 6, 2, "1 cibule"], // ¾ cibule ne: čtvrtky jen u velké zeleniny
+  ["1/2 bílého zelí", 4, 2, "¼ bílého zelí"],
+  ["1 citron", 6, 2, "½ citronu"],
+  ["1/2 citronu", 4, 8, "1 citron"],
+  ["1/4 celeru", 6, 4, "¼ celeru"],
+  ["1/4 celeru", 6, 9, "½ celeru"],
+  ["2 mrkve", 6, 4, "1½ mrkve"],
+  ["4 ks cibule", 4, 3, "3 ks cibule"],
+  ["2 ks mrkev", 4, 3, "1½ ks mrkev"],
+  ["2 ks vejce", 4, 3, "2 ks vejce"],
+  ["2 ks vejce", 6, 4, "1–2 ks vejce"],
+  // beze změny
+  ["sůl", 4, 8, "sůl"],
+  ["1 špetka muškátový oříšek", 4, 8, "1 špetka muškátový oříšek"],
+  ["podle chuti cukr", 4, 8, "podle chuti cukr"],
+  // rozsah na vstupu
+  ["1-2 lžíce cukr", 4, 8, "2–4 lžíce cukr"],
+];
+for (const [line, from, to, want] of F1) {
+  const got = sc(line, from, to);
+  check(`F1 ${line} (${from}→${to})`, got === want, `čekáno „${want}“, je „${got}“`);
+}
+check("F1 stejné porce → beze změny", scaleIngredients(parseIngredientsText("1,5 kg maso"), 4, 4)[0].amount === "1,5");
+check("F1 scaleAmount bez jednotky: čárka, půlky", scaleAmount("3/4", 1.5) === "1½" && scaleAmount("1,5", 1 / 3) === "½" && scaleAmount("dle chuti", 2) === "dle chuti");
+check("F1 nečíselné množství beze změny", scaleIngredient({ amount: "trochu", unit: "", name: "petrželka" }, 2).amount === "trochu");
+// nikdy méně: každé číselné množství seedu po přepočtu ≥ přesná hodnota (horní mez rozsahu)
+const num = (a: string) => {
+  const t = a.replace("½", ".5").replace("¼", ".25").replace("¾", ".75").replace(",", ".");
+  const m = t.match(/^(\d*\.?\d+)(?:–(\d*\.?\d+))?$/);
+  return m ? Number(m[2] ?? m[1]) : NaN;
+};
+const toBase = (amount: number, unit: string) => ({ kg: 1000, l: 1000, dl: 100 } as Record<string, number>)[unit] ? amount * ({ kg: 1000, l: 1000, dl: 100 } as Record<string, number>)[unit] : amount;
+let less = 0;
+let checked = 0;
+for (const r of [...OBEDY, ...STARE_CESKE]) {
+  const ings = parseIngredientsText(r.ingredients);
+  for (const to of [1, 2, 3, 4, 5, 7, 8, 10]) {
+    if (to === r.servings) continue;
+    const out = scaleIngredients(ings, to, r.servings);
+    ings.forEach((ing, k) => {
+      const src = Number(ing.amount.replace(",", ".").replace(/^(\d+)\/(\d+)$/, (_, a, b) => String(Number(a) / Number(b))));
+      if (!ing.amount || Number.isNaN(src) || /špet/i.test(ing.unit)) return;
+      const got = num(out[k].amount);
+      if (Number.isNaN(got)) { less++; console.log(`  nečíselný výsledek: ${ing.amount} ${ing.unit} → ${out[k].amount}`); return; }
+      checked++;
+      const exact = toBase(src, ing.unit) * to / r.servings;
+      if (toBase(got, out[k].unit) + 1e-9 < exact) { less++; console.log(`  méně: ${r.title}: ${ing.amount} ${ing.unit} ${ing.name} → ${out[k].amount} ${out[k].unit} (${to} porcí)`); }
+      if (out[k].amount.includes(".")) { less++; console.log(`  tečka: ${out[k].amount}`); }
+    });
+  }
+}
+check(`F1 seed: horní mez nikdy pod přesnou hodnotou, bez tečky (${checked} přepočtů)`, less === 0, `${less} chyb`);
 
 console.log(`\nDvojic „zadání → klíč“: ${keyCases}`);
 console.log(`Výsledek: ${pass} ok, ${fail} chyb`);

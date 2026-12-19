@@ -130,54 +130,283 @@ function parseSingleNumber(str: string): number | null {
   return null;
 }
 
-function formatScaledNumber(val: number, useComma = false): string {
-  if (val >= 10) {
-    return Math.round(val).toString();
+// ───────────────────────── přepočet porcí (F1) ─────────────────────────
+//
+// Pravidla (Adam, 19. 12. 2026: „nikdy méně, než recept potřebuje“):
+// - g, ml (a kg, l, dl…): nahoru na hezké číslo: do 10 na celé, do 50 na 5,
+//   do 200 na 10, výš na 50. kg a l pod 1 se ukážou v g / ml, od 1000 g / ml v kg / l.
+// - lžíce, lžička, hrnek: nahoru na půlky („½ lžíce“, „1½ lžičky“).
+// - kusy (bez jednotky, stroužek, plátek, kulička…): nahoru na celé. U surovin,
+//   které jde rozpůlit (cibule, citron, paprika, zelí…), nahoru na půlky
+//   („½ cibule“), velká zelenina pod jeden kus na čtvrtky („¼ celeru“). Když by celé číslo přidalo hodně (1,3 → 2), ukáže se rozsah „1–2“.
+// - špetka, „podle chuti“, „trochu“ a jiné nečíselné množství beze změny.
+// - Desetinná čárka, ne tečka; jednotka i název se skloňují podle čísla
+//   („3 vejce“ → „5 vajec“, „1 lžíce“ → „5 lžic“), pokud tvar známe.
+
+/** Tvary [1, 2–4, 5+, zlomek] pro skloňování po přepočtu. */
+type Forms = [string, string, string, string];
+
+const UNIT_FORMS: Forms[] = [
+  ["lžíce", "lžíce", "lžic", "lžíce"],
+  ["lžička", "lžičky", "lžiček", "lžičky"],
+  ["stroužek", "stroužky", "stroužků", "stroužku"],
+  ["plátek", "plátky", "plátků", "plátku"],
+  ["kostka", "kostky", "kostek", "kostky"],
+  ["hrnek", "hrnky", "hrnků", "hrnku"],
+  ["hrneček", "hrnečky", "hrnečků", "hrnečku"],
+  ["hrníček", "hrníčky", "hrníčků", "hrníčku"],
+  ["balíček", "balíčky", "balíčků", "balíčku"],
+  ["kelímek", "kelímky", "kelímků", "kelímku"],
+  ["plechovka", "plechovky", "plechovek", "plechovky"],
+  ["svazek", "svazky", "svazků", "svazku"],
+  ["svazeček", "svazečky", "svazečků", "svazečku"],
+  ["snítka", "snítky", "snítek", "snítky"],
+  ["kapka", "kapky", "kapek", "kapky"],
+  ["kus", "kusy", "kusů", "kusu"],
+];
+
+/** Tvary názvů kusových surovin (první jedno nebo dvě slova názvu). */
+const NAME_FORMS: Forms[] = [
+  ["bobkový list", "bobkové listy", "bobkových listů", "bobkového listu"],
+  ["kyselá okurka", "kyselé okurky", "kyselých okurek", "kyselé okurky"],
+  ["zelená paprika", "zelené papriky", "zelených paprik", "zelené papriky"],
+  ["barevná paprika", "barevné papriky", "barevných paprik", "barevné papriky"],
+  ["vepřové koleno", "vepřová kolena", "vepřových kolen", "vepřového kolena"],
+  ["kuřecí stehno", "kuřecí stehna", "kuřecích stehen", "kuřecího stehna"],
+  ["kapří hlava", "kapří hlavy", "kapřích hlav", "kapří hlavy"],
+  ["vejce", "vejce", "vajec", "vejce"],
+  ["žloutek", "žloutky", "žloutků", "žloutku"],
+  ["bílek", "bílky", "bílků", "bílku"],
+  ["brambora", "brambory", "brambor", "brambory"],
+  ["cibule", "cibule", "cibulí", "cibule"],
+  ["citron", "citrony", "citronů", "citronu"],
+  ["mrkev", "mrkve", "mrkví", "mrkve"],
+  ["petržel", "petržele", "petrželí", "petržele"],
+  ["celer", "celery", "celerů", "celeru"],
+  ["jablko", "jablka", "jablek", "jablka"],
+  ["paprika", "papriky", "paprik", "papriky"],
+  ["rajče", "rajčata", "rajčat", "rajčete"],
+  ["okurka", "okurky", "okurek", "okurky"],
+  ["rohlík", "rohlíky", "rohlíků", "rohlíku"],
+  ["párek", "párky", "párků", "párku"],
+  ["jitrnice", "jitrnice", "jitrnic", "jitrnice"],
+  ["porce", "porce", "porcí", "porce"],
+  ["pstruh", "pstruhy", "pstruhů", "pstruha"],
+  ["bažant", "bažanti", "bažantů", "bažanta"],
+  ["kulička", "kuličky", "kuliček", "kuličky"],
+  ["kapusta", "kapusty", "kapust", "kapusty"],
+  ["květák", "květáky", "květáků", "květáku"],
+  ["křen", "křeny", "křenů", "křenu"],
+  ["feferonka", "feferonky", "feferonek", "feferonky"],
+  ["kuře", "kuřata", "kuřat", "kuřete"],
+  ["kachna", "kachny", "kachen", "kachny"],
+  ["husa", "husy", "hus", "husy"],
+  ["králík", "králíci", "králíků", "králíka"],
+  ["slepice", "slepice", "slepic", "slepice"],
+  ["cuketa", "cukety", "cuket", "cukety"],
+  ["lilek", "lilky", "lilků", "lilku"],
+  ["banán", "banány", "banánů", "banánu"],
+  ["pomeranč", "pomeranče", "pomerančů", "pomeranče"],
+  ["houska", "housky", "housek", "housky"],
+  ["knedlík", "knedlíky", "knedlíků", "knedlíku"],
+  ["hlávka", "hlávky", "hlávek", "hlávky"],
+];
+
+/** Suroviny, které jde rozumně rozpůlit (½ cibule); ostatní kusy jen celé. */
+const HALVABLE = new Set([
+  "cibule", "citron", "celer", "paprika", "zelená paprika", "barevná paprika", "kapusta", "květák", "jablko",
+  "petržel", "mrkev", "křen", "okurka", "kyselá okurka", "cuketa", "lilek", "pomeranč", "banán", "hlávka",
+  "zelí", "bílé zelí", "červené zelí",
+]);
+/** Velká zelenina, kterou jde dělit i na čtvrtky (¼ celeru). */
+const QUARTERABLE = new Set(["celer", "zelí", "bílé zelí", "červené zelí", "kapusta", "květák", "hlávka"]);
+/** Jednotky na půlky. */
+const HALF_UNITS = new Set(["lžíce", "lžička", "hrnek", "hrneček", "hrníček"]);
+/** Jednotky, u kterých se množství nemění. */
+const KEEP_UNITS = /^(špetk|trochu|podle|dle)/i;
+/** Hmotnost a objem: [základ, násobek základu]. */
+const METRIC: Record<string, ["g" | "ml", number]> = {
+  g: ["g", 1], dkg: ["g", 10], dag: ["g", 10], kg: ["g", 1000],
+  ml: ["ml", 1], cl: ["ml", 10], dl: ["ml", 100], l: ["ml", 1000],
+};
+const UNIT_ALIASES: Record<string, string> = { pl: "lžíce", lžíci: "lžíce", čl: "lžička", lžičku: "lžička", balení: "balení", kusů: "kus", kusy: "kus", ks: "kus" };
+
+const ABBREVIATIONS = /^(ks|pl|čl)\.?$/i;
+const PIECE_ABBR = /^(ks|kus|kusy|kusů)\.?$/i;
+
+const EPS = 1e-6;
+const clean = (v: number) => Math.round(v * 1e6) / 1e6;
+const ceilTo = (v: number, step: number) => Math.ceil(clean(v / step) - EPS) * step;
+const isWhole = (v: number) => Math.abs(v - Math.round(v)) < EPS;
+
+/** Číslo s desetinnou čárkou; půlky a čtvrtky jako ½ ¼ ¾ („1½“), u g/kg/l bez zlomků („1,5 kg“). */
+export function formatAmount(v: number, fractions = true): string {
+  const r = clean(v);
+  if (isWhole(r)) return String(Math.round(r));
+  const whole = Math.floor(r);
+  if (fractions) {
+    for (const [part, sign] of [[0.5, "½"], [0.25, "¼"], [0.75, "¾"]] as const) {
+      if (Math.abs(r - whole - part) < EPS) return whole === 0 ? sign : `${whole}${sign}`;
+    }
   }
-  // val < 10: round to 1 decimal place
-  const rounded = Math.round(val * 10) / 10;
-  if (Number.isInteger(rounded)) {
-    return rounded.toString();
+  return String(Math.round(r * 100) / 100).replace(".", ",");
+}
+
+function formIndex(v: number): 0 | 1 | 2 | 3 {
+  if (!isWhole(v)) return 3;
+  const n = Math.round(v);
+  if (n === 1) return 0;
+  if (n >= 2 && n <= 4) return 1;
+  return 2;
+}
+
+function findForms(table: Forms[], word: string): Forms | null {
+  const w = word.toLowerCase();
+  return table.find((f) => f.includes(w)) ?? null;
+}
+
+/** Přeskloňuje začátek názvu podle čísla; neznámý název nechá. Vrací i lemma. */
+function declineName(name: string, v: number): { name: string; lemma: string | null } {
+  const words = name.split(/\s+/);
+  for (const n of [2, 1]) {
+    if (words.length < n) continue;
+    const head = words.slice(0, n).join(" ");
+    const forms = findForms(NAME_FORMS, head);
+    if (forms) {
+      let next = forms[formIndex(v)];
+      if (head[0] !== head[0].toLowerCase()) next = next[0].toUpperCase() + next.slice(1);
+      return { name: [next, ...words.slice(n)].join(" "), lemma: forms[0] };
+    }
   }
-  const str = rounded.toFixed(1);
-  return useComma ? str.replace(".", ",") : str;
+  const lower = name.toLowerCase();
+  for (const z of ["bílé zelí", "červené zelí", "bílého zelí", "červeného zelí", "zelí"]) {
+    if (lower.startsWith(z)) return { name, lemma: z.replace("ého", "é") };
+  }
+  return { name, lemma: null };
+}
+
+type Kind = "metric" | "half" | "piece" | "keep" | "other";
+
+interface Scaled {
+  low: number;
+  high: number;
+}
+
+/** Zaokrouhlí kusy: celé, u dělitelných půlky; velký skok → rozsah. */
+function roundPieces(v: number, halvable: boolean, quarterable: boolean): Scaled {
+  const r = clean(v);
+  if (isWhole(r)) return { low: Math.round(r), high: Math.round(r) };
+  if (halvable) {
+    // velká zelenina pod 1 kus na čtvrtky (¼ celeru se nezmění na ½), jinak na půlky
+    const h = quarterable && r < 1 ? ceilTo(r, 0.25) : ceilTo(r, 0.5);
+    return { low: h, high: h };
+  }
+  const up = Math.ceil(r - EPS);
+  const down = Math.floor(r + EPS);
+  // 1,3 → „1–2“ (celé číslo by přidalo víc než půl kusu), 2,7 → 3, 0,4 → 1
+  if (down >= 1 && r - down < 0.5 - EPS) return { low: down, high: up };
+  return { low: up, high: up };
+}
+
+/** g / ml: nahoru na hezké číslo. */
+function roundMetric(base: number): number {
+  const r = clean(base);
+  if (r <= 10) return r < 1 ? ceilTo(r, 0.5) || 0.5 : Math.ceil(r - EPS);
+  if (r <= 50) return ceilTo(r, 5);
+  if (r <= 200) return ceilTo(r, 10);
+  return ceilTo(r, 50);
+}
+
+function unitKind(unit: string): { kind: Kind; lemma: string } {
+  const u = unit.toLowerCase().replace(/\.$/, "");
+  if (!u) return { kind: "piece", lemma: "" };
+  if (KEEP_UNITS.test(u)) return { kind: "keep", lemma: u };
+  if (METRIC[u]) return { kind: "metric", lemma: u };
+  const alias = UNIT_ALIASES[u];
+  const forms = findForms(UNIT_FORMS, alias ?? u);
+  const lemma = forms ? forms[0] : alias ?? u;
+  if (HALF_UNITS.has(lemma)) return { kind: "half", lemma };
+  if (forms || lemma === "balení") return { kind: "piece", lemma };
+  return { kind: "other", lemma: u };
+}
+
+function declineUnit(unit: string, lemma: string, v: number): string {
+  const forms = findForms(UNIT_FORMS, lemma);
+  if (!forms) return unit;
+  if (ABBREVIATIONS.test(unit)) return unit; // zkratka (ks, PL, čl) se neskloňuje
+  return forms[formIndex(v)];
+}
+
+function parseRange(raw: string): [number, number] | null {
+  const t = raw.trim();
+  if (t.includes("-") || t.includes("–")) {
+    const parts = t.split(/\s*[-–]\s*/);
+    if (parts.length === 2) {
+      const a = parseSingleNumber(parts[0]);
+      const b = parseSingleNumber(parts[1]);
+      if (a !== null && b !== null) return [a, b];
+    }
+    return null;
+  }
+  const n = parseSingleNumber(t);
+  return n === null ? null : [n, n];
+}
+
+const fmtRange = (s: Scaled, fractions = true) =>
+  Math.abs(s.low - s.high) < EPS
+    ? formatAmount(s.low, fractions)
+    : `${formatAmount(s.low, fractions)}–${formatAmount(s.high, fractions)}`;
+
+/**
+ * Přepočte jednu surovinu (množství, jednotku i tvar názvu) poměrem `factor`
+ * podle pravidel F1 výše. Nečíselné množství a factor 1 vrací beze změny.
+ */
+export function scaleIngredient(ing: Ingredient, factor: number): Ingredient {
+  if (!ing.amount || !ing.amount.trim() || factor <= 0 || !Number.isFinite(factor) || Math.abs(factor - 1) < EPS) return ing;
+  const range = parseRange(ing.amount);
+  if (!range) return ing; // „dle chuti“, „trochu“…
+  const { kind, lemma } = unitKind(ing.unit ?? "");
+  if (kind === "keep") return ing;
+  const [a, b] = [clean(range[0] * factor), clean(range[1] * factor)];
+
+  if (kind === "metric") {
+    const [base, mult] = METRIC[lemma];
+    const s: Scaled = { low: roundMetric(a * mult), high: roundMetric(b * mult) };
+    if (s.low >= 1000) {
+      return { ...ing, amount: fmtRange({ low: s.low / 1000, high: s.high / 1000 }, false), unit: base === "g" ? "kg" : "l" };
+    }
+    return { ...ing, amount: fmtRange(s, false), unit: mult === 1 ? ing.unit : base };
+  }
+
+  if (kind === "half") {
+    const s: Scaled = { low: ceilTo(a, 0.5), high: ceilTo(b, 0.5) };
+    return { ...ing, amount: fmtRange(s), unit: declineUnit(ing.unit, lemma, s.high) };
+  }
+
+  if (kind === "piece") {
+    // bez jednotky nebo „ks“: dělitelnost podle názvu („2 ks cibule“ → „1½ ks cibule“)
+    const byName = !ing.unit || PIECE_ABBR.test(ing.unit);
+    const lemmaOfName = byName ? declineName(ing.name, 1).lemma : null;
+    const halvable = lemmaOfName ? HALVABLE.has(lemmaOfName) : false;
+    const quarterable = lemmaOfName ? QUARTERABLE.has(lemmaOfName) : false;
+    const lo = roundPieces(a, halvable, quarterable);
+    const hi = roundPieces(b, halvable, quarterable);
+    const s: Scaled = { low: lo.low, high: hi.high };
+    if (ing.unit) return { ...ing, amount: fmtRange(s), unit: declineUnit(ing.unit, lemma, s.high) };
+    return { ...ing, amount: fmtRange(s), name: declineName(ing.name, s.high).name };
+  }
+
+  // neznámá jednotka: nahoru na půlky (pod 10) nebo celé
+  const step = b < 10 ? 0.5 : 1;
+  return { ...ing, amount: fmtRange({ low: ceilTo(a, step), high: ceilTo(b, step) }) };
 }
 
 /**
- * Scales an amount string by a factor according to F4 specification:
- * - parses decimals, fractions ("1/2"), ranges ("1-2")
- * - multiplies by factor
- * - rounds cleanly: to integer if >= 10, to 1 decimal place if < 10
- * - non-numeric ("dle chuti") remains unchanged
+ * Přepočet samotného množství bez jednotky (starší API): nahoru na půlky pod 10,
+ * jinak na celé; desetinná čárka; nečíselné beze změny. Raději scaleIngredient.
  */
 export function scaleAmount(rawAmount: string, factor: number): string {
-  if (!rawAmount || !rawAmount.trim() || factor <= 0 || !Number.isFinite(factor) || factor === 1) {
-    return rawAmount;
-  }
-
-  const trimmed = rawAmount.trim();
-
-  // Range support, e.g. "1-2" or "1.5 - 2" or "1/2 - 1"
-  if (trimmed.includes("-")) {
-    const parts = trimmed.split(/\s*-\s*/);
-    if (parts.length === 2) {
-      const p1 = parseSingleNumber(parts[0]);
-      const p2 = parseSingleNumber(parts[1]);
-      if (p1 !== null && p2 !== null) {
-        const useComma = parts[0].includes(",") || parts[1].includes(",");
-        return `${formatScaledNumber(p1 * factor, useComma)}-${formatScaledNumber(p2 * factor, useComma)}`;
-      }
-    }
-  }
-
-  const num = parseSingleNumber(trimmed);
-  if (num === null) {
-    // Non-numeric (e.g. "dle chuti") remains unchanged
-    return rawAmount;
-  }
-
-  const useComma = trimmed.includes(",");
-  return formatScaledNumber(num * factor, useComma);
+  return scaleIngredient({ name: "", amount: rawAmount, unit: "?" }, factor).amount;
 }
 
 export function scaleIngredients(
@@ -190,9 +419,5 @@ export function scaleIngredients(
     return ingredients;
   }
   const factor = currentServings / baseServings;
-  return ingredients.map((ing) => ({
-    ...ing,
-    amount: scaleAmount(ing.amount, factor),
-  }));
+  return ingredients.map((ing) => scaleIngredient(ing, factor));
 }
-
