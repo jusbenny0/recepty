@@ -56,7 +56,7 @@ export default async function SharedRecipePage({ params }: Params) {
     <>
       <div className="print-hide min-h-screen bg-paper">
         <header className="mx-auto w-full max-w-[860px] px-5 pt-6 lg:px-10">
-          <p className="font-heading text-lg font-bold text-ink">Receptář</p>
+          <p className="font-heading text-lg font-semibold text-ink">Receptář</p>
         </header>
         <main className="mx-auto w-full max-w-[860px] space-y-8 px-5 py-6 lg:px-10 lg:py-8">
           <div className="space-y-3">
@@ -65,7 +65,7 @@ export default async function SharedRecipePage({ params }: Params) {
               <img
                 src={photoSrc}
                 alt=""
-                className="aspect-4/3 w-full rounded-[20px] bg-wash object-cover"
+                className="aspect-4/3 w-full rounded-sm bg-wash object-cover"
               />
             )}
             <h1 className="font-heading text-[28px] font-semibold leading-[1.1] text-ink break-words [overflow-wrap:anywhere] lg:text-[40px]">
@@ -78,7 +78,7 @@ export default async function SharedRecipePage({ params }: Params) {
             </div>
           </div>
 
-          <section className="rounded-[20px] bg-wash p-6 lg:p-8">
+          <section className="rounded-sm bg-wash p-6 lg:p-8">
             <h2 className="mb-4 text-xl font-semibold text-ink">Suroviny</h2>
             <ul className="divide-y divide-rule">
               {ingredients.map((i, idx) => {
@@ -98,7 +98,7 @@ export default async function SharedRecipePage({ params }: Params) {
             <ol className="space-y-5">
               {steps.map((s, idx) => (
                 <li key={idx} className="flex gap-4 text-[17px] leading-relaxed text-ink">
-                  <span className="nums flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green text-[15px] font-bold text-white">
+                  <span className="nums flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green text-[15px] font-semibold text-white">
                     {idx + 1}
                   </span>
                   <span className="pt-1">{s}</span>

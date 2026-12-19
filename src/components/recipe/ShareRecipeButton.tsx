@@ -95,7 +95,7 @@ export function ShareRecipeButton({
         <span>Sdílet</span>
       </Button>
       {open && share && (
-        <div className="flex w-full max-w-[420px] flex-col gap-3 rounded-[20px] bg-wash p-4">
+        <div className="flex w-full max-w-[420px] flex-col gap-3 rounded-sm bg-wash p-4">
           <p className="flex items-center gap-2 text-sm text-ink-2">
             <Link2 className="h-4 w-4 text-ink-3" />
             <span>Odkaz otevře každý, kdo ho dostane, i bez přihlášení.</span>
@@ -105,7 +105,7 @@ export function ShareRecipeButton({
             value={share.url}
             onFocus={(e) => e.currentTarget.select()}
             aria-label="Odkaz pro sdílení"
-            className="h-11 w-full rounded-full border border-rule-strong bg-paper px-4 text-sm text-ink"
+            className="h-11 w-full rounded-sm border border-rule-strong bg-paper px-4 text-sm text-ink"
           />
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={copy}>
