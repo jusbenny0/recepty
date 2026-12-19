@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * „Upravit lidi“ v detailu receptu: vlastník (a admin) přidává a odebírá editory.
+ * „Kdo smí upravovat“ v detailu receptu: vlastník (a admin) přidává a odebírá editory.
  * Editor smí recept upravovat, ne smazat, měnit viditelnost ani editory.
  */
 import { useEffect, useState } from "react";
@@ -93,7 +93,7 @@ export function RecipeEditorsButton({
     <>
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
         <Users className="h-4 w-4" />
-        <span>Upravit lidi</span>
+        <span>Kdo smí upravovat</span>
       </Button>
 
       {open && (
@@ -115,7 +115,7 @@ export function RecipeEditorsButton({
                   Kdo může recept upravovat
                 </h3>
                 <p className="mt-1 text-sm text-ink-3">
-                  Editoři mohou měnit obsah receptu. Smazat ho, změnit viditelnost a měnit editory můžete jen vy.
+                  Editoři mohou měnit obsah receptu a uvidí i vaše lístečky. Smazat ho, změnit viditelnost a měnit editory můžete jen vy.
                 </p>
               </div>
               <Button

@@ -73,7 +73,7 @@ interface RecipeDetailViewProps {
   canEdit?: boolean;
   /** smazat recept smí jen vlastník a admin (editor ne) */
   canDelete?: boolean;
-  /** „Upravit lidi“: vlastník a admin */
+  /** „Kdo smí upravovat“: vlastník a admin */
   canManageEditors?: boolean;
   /** editoři receptu (vidí je vlastník, editoři a admin) */
   editors?: EditorInfo[];
