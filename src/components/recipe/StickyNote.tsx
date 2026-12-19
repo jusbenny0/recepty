@@ -130,7 +130,7 @@ export function StickyNote({
                 setEditText(note.text);
                 setEditColor(currentColor);
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm px-4 text-xs font-semibold text-ink-2 hover:bg-paper/60"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm px-4 text-base font-semibold text-ink-2 hover:bg-paper/60"
             >
               <X className="h-4 w-4" />
               <span>Zrušit</span>
@@ -139,7 +139,7 @@ export function StickyNote({
               type="button"
               onClick={handleSave}
               disabled={loadingAction === "save"}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-green px-5 text-xs font-semibold text-white hover:bg-green-hover"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-green px-5 text-base font-semibold text-white hover:bg-green-hover"
             >
               {loadingAction === "save" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

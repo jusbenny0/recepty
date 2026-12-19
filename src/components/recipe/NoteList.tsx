@@ -119,7 +119,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
         <div className="flex items-center gap-2.5">
           <h2 className="font-heading text-[20px] font-semibold text-ink">Poznámky a tipy</h2>
           {notes.length > 0 && (
-            <span className="nums text-xs font-semibold text-ink-3">{notes.length}</span>
+            <span className="nums text-base font-semibold text-ink-3">{notes.length}</span>
           )}
         </div>
 
@@ -129,7 +129,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             variant="outline"
             size="sm"
             onClick={() => setIsAdding(true)}
-            className="text-xs font-semibold"
+            className="text-base font-semibold"
           >
             <Plus className="h-4 w-4" />
             <span>Přidat lísteček</span>
@@ -144,7 +144,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
           className="space-y-4 rounded-sm bg-wash p-5 sm:p-6"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-sm font-semibold text-ink">Nový lísteček</span>
+            <span className="text-base font-semibold text-ink">Nový lísteček</span>
           </div>
 
           <textarea
@@ -152,13 +152,13 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             rows={3}
-            className="w-full rounded-sm border-[1.5px] border-line bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
+            className="w-full rounded-sm border-[1.5px] border-line bg-paper p-3.5 text-base text-ink placeholder:text-base placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
             autoFocus
             required
           />
 
           {errorMessage && (
-            <p className="text-xs font-medium text-danger">{errorMessage}</p>
+            <p className="text-base font-medium text-danger">{errorMessage}</p>
           )}
 
           <div className="flex items-center justify-end gap-2.5">
@@ -199,7 +199,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
           <span className="mx-auto flex h-11 w-11 items-center justify-center text-green">
             <StickyNoteIcon className="h-6 w-6" />
           </span>
-          <p className="mx-auto max-w-sm text-sm text-ink-3">
+          <p className="mx-auto max-w-sm text-base text-ink-3">
             {canManage
               ? "Zatím k tomuto receptu nemáte žádné zapsané variace ani postřehy."
               : "Zatím k tomuto receptu nejsou žádné variace ani postřehy."}
@@ -210,7 +210,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
               variant="outline"
               size="sm"
               onClick={() => setIsAdding(true)}
-              className="text-xs font-semibold"
+              className="text-base font-semibold"
             >
               <Plus className="h-4 w-4" />
               <span>Napsat první lísteček</span>

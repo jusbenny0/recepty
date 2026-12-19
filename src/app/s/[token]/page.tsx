@@ -71,7 +71,7 @@ export default async function SharedRecipePage({ params }: Params) {
             <h1 className="font-heading text-[28px] font-semibold leading-[1.1] text-ink break-words [overflow-wrap:anywhere] lg:text-[40px]">
               {recipe.title}
             </h1>
-            <p className="text-sm text-ink-3">{meta}</p>
+            <p className="text-base text-ink-3">{meta}</p>
             {recipe.description && <p className="text-[17px] leading-relaxed text-ink-2">{recipe.description}</p>}
             <div className="pt-1">
               <PrintButton />
@@ -107,7 +107,7 @@ export default async function SharedRecipePage({ params }: Params) {
             </ol>
           </section>
 
-          <footer className="border-t border-rule pt-4 text-sm text-ink-3">Receptář</footer>
+          <footer className="border-t border-rule pt-4 text-base text-ink-3">Receptář</footer>
         </main>
       </div>
       <RecipePrintSheet

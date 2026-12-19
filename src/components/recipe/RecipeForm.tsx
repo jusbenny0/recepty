@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
 import { getPhotoUrl } from "@/lib/photo-utils";
+import { tagLabel } from "@/lib/tag-labels";
 import { cn, normalizeText } from "@/lib/utils";
 
 interface RecipeFormProps {
@@ -205,7 +206,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       <div className="space-y-3">
         <Link
           href={backUrl}
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 transition-colors hover:text-green"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-base font-semibold text-ink-2 transition-colors hover:text-green"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{isEditing ? "Zpět na recept" : "Zpět na přehled"}</span>
@@ -216,7 +217,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       </div>
 
       {errorMessage && (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-base text-danger" role="alert">
           {errorMessage}
         </p>
       )}
@@ -243,7 +244,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     }
                   }}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border px-3.5 text-xs font-semibold transition-colors",
+                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3.5 text-base font-semibold transition-colors",
                     isFavorite
                       ? "border-heart text-heart"
                       : "border-line text-ink-2 hover:bg-rule-strong/40"
@@ -291,7 +292,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                 Fotografie {isEditing ? "(volitelná změna)" : "(povinná)"}
               </Label>
             </div>
-            <p className="text-sm text-ink-3">JPEG, PNG, WebP do 10 MB</p>
+            <p className="text-base text-ink-3">JPEG, PNG, WebP do 10 MB</p>
 
             <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-wash p-5">
               {previewUrl ? (
@@ -307,14 +308,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               ) : (
                 <div className="flex flex-col items-center justify-center py-6 text-center">
                   <ImageIcon className="mb-3 h-7 w-7 text-ink-3" />
-                  <p className="text-sm font-semibold text-ink">Vyberte fotku</p>
-                  <p className="mt-1 text-sm text-ink-3">nebo vyfoťte mobilem</p>
+                  <p className="text-base font-semibold text-ink">Vyberte fotku</p>
+                  <p className="mt-1 text-base text-ink-3">nebo vyfoťte mobilem</p>
                 </div>
               )}
 
               <label
                 htmlFor="photo-input"
-                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border-[1.5px] border-line bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border-[1.5px] border-line bg-paper px-4 text-base font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               >
                 <Upload className="h-4 w-4" />
                 <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
@@ -362,7 +363,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             >
               +
             </button>
-            <span className="text-sm text-ink-2">
+            <span className="text-base text-ink-2">
               {servings === 1 ? "porce" : servings < 5 ? "porce" : "porcí"}
             </span>
           </div>
@@ -376,7 +377,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <Label htmlFor="ingredients">
             Ingredience <span className="text-danger">*</span>
           </Label>
-          <p className="text-sm text-ink-3">jedna surovina na řádek, např. 500 g mouky</p>
+          <p className="text-base text-ink-3">jedna surovina na řádek, např. 500 g mouky</p>
           <Textarea
             id="ingredients"
             placeholder={"500 g hladké mouky\n2 vejce\n250 ml mléka\nšpetka soli"}
@@ -397,7 +398,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <Label htmlFor="instructions">
             Postup přípravy <span className="text-danger">*</span>
           </Label>
-          <p className="text-sm text-ink-3">každý krok na nový řádek</p>
+          <p className="text-base text-ink-3">každý krok na nový řádek</p>
           <Textarea
             id="instructions"
             placeholder="Popište jednotlivé kroky přípravy..."
@@ -418,7 +419,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <Label htmlFor="tag-input">Štítky</Label>
-            <span className="text-sm text-ink-3">Enter nebo čárka pro vložení</span>
+            <span className="text-base text-ink-3">Enter nebo čárka pro vložení</span>
           </div>
 
           {tags.length > 0 && (
@@ -426,9 +427,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               {tags.map((tag, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1 rounded-sm border-[1.5px] border-line bg-paper px-3 py-1 text-sm text-ink-2"
+                  className="inline-flex items-center gap-1 rounded-sm border-[1.5px] border-line bg-paper px-3 py-1 text-base text-ink-2"
                 >
-                  #{tag}
+                  {tagLabel(tag)}
                   <button
                     type="button"
                     onClick={() => removeTag(idx)}
@@ -465,7 +466,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
 
           {tagSuggestions.length > 0 && (
             <div className="space-y-1.5 pt-1">
-              <p className="text-sm text-ink-3">
+              <p className="text-base text-ink-3">
                 {tagInput.trim() ? "Podobné štítky už existují" : "Použité štítky"}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -474,9 +475,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     key={tag}
                     type="button"
                     onClick={() => addTag(tag)}
-                    className="inline-flex min-h-[44px] items-center rounded-sm border-[1.5px] border-line bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
+                    className="inline-flex min-h-[44px] items-center rounded-sm border-[1.5px] border-line bg-paper px-3 text-base text-ink-2 transition-colors hover:border-green hover:text-green"
                   >
-                    #{tag}
+                    {tagLabel(tag)}
                   </button>
                 ))}
               </div>
@@ -490,14 +491,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <div
             role="group"
             aria-labelledby="visibility-label"
-            className="flex gap-2 rounded-sm bg-paper p-1"
+            className="flex gap-2 rounded-sm border-[1.5px] border-line bg-paper p-1"
           >
             <button
               type="button"
               aria-pressed={visibility === "private"}
               onClick={() => setVisibility("private")}
               className={cn(
-                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors",
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-base font-semibold transition-colors",
                 visibility === "private" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
               )}
             >
@@ -509,7 +510,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               aria-pressed={visibility === "public"}
               onClick={() => setVisibility("public")}
               className={cn(
-                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors",
+                "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-base font-semibold transition-colors",
                 visibility === "public" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
               )}
             >
@@ -517,7 +518,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               <span>Veřejný</span>
             </button>
           </div>
-          <p className="text-sm text-ink-3">
+          <p className="text-base text-ink-3">
             {visibility === "private"
               ? "Recept uvidíte jen vy."
               : "Recept uvidí všichni přihlášení uživatelé."}
