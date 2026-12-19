@@ -4,8 +4,9 @@
  *
  * Formát jako ve formuláři Receptáře:
  * - ingredients: jeden řádek = jedna surovina, „množství jednotka název“
- *   (parsuje src/lib/ingredients.ts, jednotky g, kg, ml, l, lžíce, lžička, ks, stroužky…)
- * - instructions: jeden řádek = jeden krok (režim vaření je dělí po řádcích)
+ *   (parsuje src/lib/ingredients.ts, jednotky g, kg, ml, l, lžíce, lžička, stroužky…;
+ *   kusy bez „ks“, skloňované podle počtu: „2 mrkve“, „8 vajec“)
+ * - instructions: jeden řádek = jeden krok (režim vaření je dělí po řádcích), v 1. os. mn. č.
  * - tags bez diakritiky: obed, polevka, klasika, maso, bezmasa, ryba, sladke, nedele, rychle
  */
 export interface SeedRecipe {
@@ -29,28 +30,32 @@ export const OBEDY: SeedRecipe[] = [
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 kg hovězí zadní (válec nebo svíčková)
 100 g slanina
-2 ks mrkev
-1 ks petržel
-1/4 ks celer
-2 ks cibule
+2 mrkve
+1 petržel
+1/4 celeru
+2 cibule
+sádlo nebo olej na opečení
 250 ml smetana ke šlehání
 2 lžíce hladká mouka
 1 lžička plnotučná hořčice
-5 ks nové koření
-2 ks bobkový list
-10 ks celý pepř
+5 kuliček nového koření
+2 bobkové listy
+10 kuliček celého pepře
 1 lžíce cukr
 2 lžíce ocet
-1 ks citron
+1 citron
 sůl
-houskový knedlík, brusinky, šlehačka`,
-    instructions: `Maso očisti, prošpikuj proužky slaniny, osol a opepři.
-Zeleninu a cibuli nakrájej na kostky a orestuj na tuku dozlatova.
-Maso ze všech stran zatáhni na pánvi, přendej na zeleninu do pekáče, přidej koření, cukr, ocet a zalij vodou asi do poloviny masa.
-Peč přikryté na 160 °C asi 2 a půl hodiny, maso občas obrať a podlij.
-Měkké maso vyndej, koření vylov a zeleninu s výpekem rozmixuj dohladka.
-Smetanu rozmíchej s moukou, vlij do omáčky a 10 minut provař. Dochuť solí, cukrem, octem, citronem a hořčicí.
-Maso nakrájej na plátky a podávej s knedlíkem, omáčkou, plátkem citronu, brusinkami a šlehačkou.`,
+pepř
+houskový knedlík
+brusinky
+šlehačka`,
+    instructions: `Maso očistíme, prošpikujeme proužky slaniny, osolíme a opepříme.
+Zeleninu a cibuli nakrájíme na kostky a orestujeme na tuku dozlatova.
+Maso ze všech stran zatáhneme na pánvi, přendáme na zeleninu do pekáče, přidáme koření, cukr, ocet a zalijeme vodou asi do poloviny masa.
+Pečeme přikryté na 160 °C asi 2 a půl hodiny, maso občas obrátíme a podlijeme.
+Měkké maso vyndáme, koření vylovíme a zeleninu s výpekem rozmixujeme dohladka.
+Smetanu rozmícháme s moukou, vlijeme do omáčky a 10 minut provaříme. Dochutíme solí, cukrem, octem, citronem a hořčicí.
+Maso nakrájíme na plátky a podáváme s knedlíkem, omáčkou, plátkem citronu, brusinkami a šlehačkou.`,
   },
   {
     title: "Hovězí guláš",
@@ -68,14 +73,15 @@ Maso nakrájej na plátky a podávej s knedlíkem, omáčkou, plátkem citronu, 
 1 lžička mletý kmín
 1 lžička majoránka
 2 lžíce hladká mouka
-sůl, pepř
+sůl
+pepř
 houskový knedlík`,
-    instructions: `Cibuli nakrájej nadrobno a na sádle ji pomalu opékej aspoň 20 minut, až je hnědá a měkká.
-Přidej maso nakrájené na kostky a nech ho zatáhnout.
-Stáhni z plotny, vmíchej obě papriky a protlak, ať se papriky nespálí.
-Zalij vodou, aby bylo maso skoro ponořené, přidej kmín, sůl a pepř.
-Duš pod pokličkou na mírném ohni asi 2 hodiny, podlévej podle potřeby.
-Na konci přidej prolisovaný česnek a majoránku. Když je guláš řídký, zahusti moukou rozmíchanou ve studené vodě a 10 minut provař.`,
+    instructions: `Cibuli nakrájíme nadrobno a na sádle ji pomalu opékáme aspoň 20 minut, až je hnědá a měkká.
+Přidáme maso nakrájené na kostky a necháme ho zatáhnout.
+Stáhneme z plotny a vmícháme obě papriky a protlak, ať se papriky nespálí.
+Zalijeme vodou, aby bylo maso skoro ponořené, přidáme kmín, sůl a pepř.
+Dusíme pod pokličkou na mírném ohni asi 2 hodiny, podle potřeby podléváme.
+Na konci přidáme prolisovaný česnek a majoránku. Když je guláš řídký, zahustíme ho moukou rozmíchanou ve studené vodě a 10 minut provaříme.`,
   },
   {
     title: "Španělský ptáček",
@@ -85,21 +91,22 @@ Na konci přidej prolisovaný česnek a majoránku. Když je guláš řídký, z
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí kýta (4 plátky)
 4 plátky anglická slanina
-2 ks vejce natvrdo
-2 ks kyselá okurka
-2 ks párek
-2 ks cibule
+2 vejce natvrdo
+2 kyselé okurky
+2 párky
+2 cibule
 2 lžíce plnotučná hořčice
 1 lžíce hladká mouka
 2 lžíce sádlo
-sůl, pepř
+sůl
+pepř
 rýže nebo houskový knedlík`,
-    instructions: `Plátky masa naklepej, osol, opepři a potři hořčicí.
-Na každý plátek polož slaninu, čtvrtku vejce, kousek okurky a půlku párku, zaviň a sepni párátkem.
-Závitky opeč na sádle ze všech stran a vyndej.
-Na výpeku orestuj nakrájenou cibuli, vrať maso a podlij vodou.
-Duš pod pokličkou asi 1 a půl hodiny, až je maso měkké.
-Závitky vyndej, omáčku zapraš moukou, provař 5 minut a případně propasíruj. Podávej s rýží nebo knedlíkem.`,
+    instructions: `Plátky masa naklepeme, osolíme, opepříme a potřeme hořčicí.
+Na každý plátek položíme slaninu, čtvrtku vejce, kousek okurky a půlku párku, zavineme a sepneme párátkem.
+Závitky opečeme na sádle ze všech stran a vyndáme.
+Na výpeku orestujeme nakrájenou cibuli, vrátíme maso a podlijeme vodou.
+Dusíme pod pokličkou asi 1 a půl hodiny, až je maso měkké.
+Závitky vyndáme, omáčku zaprášíme moukou, provaříme 5 minut a případně propasírujeme. Podáváme s rýží nebo knedlíkem.`,
   },
   {
     title: "Rajská omáčka s hovězím",
@@ -108,25 +115,25 @@ Závitky vyndej, omáčku zapraš moukou, provař 5 minut a případně propasí
     minutes: 150,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí plec
-2 plechovky loupaná rajčata
+800 g loupaná rajčata
 2 lžíce rajský protlak
-1 ks cibule
-1 ks mrkev
+1 cibule
+1 mrkev
 2 lžíce máslo
 2 lžíce hladká mouka
 3 lžíce cukr
 1 lžíce ocet
-5 ks nové koření
-1 ks bobkový list
-1 ks skořice (kousek kůry)
+5 kuliček nového koření
+1 bobkový list
+skořice (kousek kůry)
 sůl
 houskový knedlík`,
-    instructions: `Maso vař v osolené vodě s mrkví asi 2 hodiny doměkka, vývar si nech.
-Na másle zpěň nakrájenou cibuli, přidej mouku a udělej světlou jíšku.
-Přidej rajčata a protlak, zalij půl litrem vývaru a rozmíchej.
-Vhoď nové koření, bobkový list a skořici a vař 20 minut.
-Koření vylov a omáčku rozmixuj. Dochuť cukrem, octem a solí, má být zároveň sladká i kyselá.
-Maso nakrájej na plátky, prohřej v omáčce a podávej s knedlíkem.`,
+    instructions: `Maso vaříme v osolené vodě s mrkví asi 2 hodiny doměkka, vývar si necháme.
+Na másle zpěníme nakrájenou cibuli, přidáme mouku a uděláme světlou jíšku.
+Přidáme rajčata a protlak, zalijeme půl litrem vývaru a rozmícháme.
+Vhodíme nové koření, bobkový list a skořici a vaříme 20 minut.
+Koření vylovíme a omáčku rozmixujeme. Dochutíme cukrem, octem a solí, má být zároveň sladká i kyselá.
+Maso nakrájíme na plátky, prohřejeme v omáčce a podáváme s knedlíkem.`,
   },
   {
     title: "Znojemská pečeně",
@@ -135,19 +142,20 @@ Maso nakrájej na plátky, prohřej v omáčce a podávej s knedlíkem.`,
     minutes: 110,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí kýta (4 plátky)
-1 ks cibule
-4 ks kyselá okurka
+1 cibule
+4 kyselé okurky
 100 ml nálev z okurek
 2 lžíce hladká mouka
 2 lžíce olej
 1 lžička plnotučná hořčice
-sůl, pepř
+sůl
+pepř
 rýže`,
-    instructions: `Plátky naklepej, osol, opepři a jednu stranu obal v mouce.
-Opeč na oleji z obou stran a vyndej.
-Na výpeku orestuj cibuli, vrať maso, podlij vodou a duš asi hodinu a půl.
-Maso vyndej, omáčku zahusti zbytkem mouky rozmíchané ve vodě a provař.
-Přidej okurky nakrájené na nudličky, hořčici a trochu nálevu, ať je omáčka příjemně kyselá. Vrať maso a podávej s rýží.`,
+    instructions: `Plátky naklepeme, osolíme, opepříme a jednu stranu obalíme v mouce.
+Opečeme je na oleji z obou stran a vyndáme.
+Na výpeku orestujeme cibuli, vrátíme maso, podlijeme vodou a dusíme asi hodinu a půl.
+Maso vyndáme, omáčku zahustíme zbytkem mouky rozmíchané ve vodě a provaříme.
+Přidáme okurky nakrájené na nudličky, hořčici a trochu nálevu, ať je omáčka příjemně kyselá. Vrátíme maso a podáváme s rýží.`,
   },
   {
     title: "Hovězí s křenovou omáčkou",
@@ -156,9 +164,9 @@ Přidej okurky nakrájené na nudličky, hořčici a trochu nálevu, ať je omá
     minutes: 150,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g hovězí hrudí
-1 ks mrkev
-1 ks petržel
-1 ks cibule
+1 mrkev
+1 petržel
+1 cibule
 2 lžíce máslo
 2 lžíce hladká mouka
 200 ml smetana ke šlehání
@@ -166,11 +174,11 @@ Přidej okurky nakrájené na nudličky, hořčici a trochu nálevu, ať je omá
 1 lžička cukr
 sůl
 houskový knedlík nebo brambory`,
-    instructions: `Maso vař se zeleninou a cibulí v osolené vodě asi 2 hodiny doměkka.
-Z másla a mouky udělej světlou jíšku a rozmíchej ji s půl litrem vývaru.
-Vař 10 minut, pak přilij smetanu a znovu provař.
-Odstav a vmíchej křen, dochuť solí a cukrem. Křen už nevař, ztratil by ostrost.
-Podávej s plátky masa a knedlíkem nebo bramborem.`,
+    instructions: `Maso vaříme se zeleninou a cibulí v osolené vodě asi 2 hodiny doměkka.
+Z másla a mouky uděláme světlou jíšku a rozmícháme ji s půl litrem vývaru.
+Vaříme 10 minut, pak přilijeme smetanu a znovu provaříme.
+Odstavíme a vmícháme křen, dochutíme solí a cukrem. Křen už nevaříme, ztratil by ostrost.
+Podáváme s plátky masa a knedlíkem nebo bramborem.`,
   },
 
   // ───────────── vepřové ─────────────
@@ -181,7 +189,7 @@ Podávej s plátky masa a knedlíkem nebo bramborem.`,
     minutes: 150,
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 kg vepřová plec nebo bůček
-2 ks cibule
+2 cibule
 1 lžíce kmín
 4 stroužky česnek
 2 lžíce sádlo
@@ -190,12 +198,12 @@ Podávej s plátky masa a knedlíkem nebo bramborem.`,
 2 lžíce hladká mouka
 sůl
 houskový nebo bramborový knedlík`,
-    instructions: `Maso osol, posyp kmínem a potři prolisovaným česnekem.
-Dej ho do pekáče na kolečka cibule, podlij trochou vody a peč přikryté na 170 °C asi hodinu a půl.
-Odkryj a dopékej ještě 30 minut, ať kůrka zezlátne. Mezitím přelévej výpekem.
-Na sádle zpěň zbytek cibule, přidej zelí, kmín, trochu vody a duš 30 minut.
-Zelí dochuť cukrem a solí a zahusti moukou rozmíchanou ve vodě.
-Maso nakrájej a podávej se zelím, knedlíkem a výpekem.`,
+    instructions: `Maso osolíme, posypeme kmínem a potřeme prolisovaným česnekem.
+Dáme ho do pekáče na kolečka cibule, podlijeme trochou vody a pečeme přikryté na 170 °C asi hodinu a půl.
+Odkryjeme a dopékáme ještě 30 minut, ať kůrka zezlátne. Mezitím přeléváme výpekem.
+Na sádle zpěníme zbytek cibule, přidáme zelí, kmín, trochu vody a dusíme 30 minut.
+Zelí dochutíme cukrem a solí a zahustíme moukou rozmíchanou ve vodě.
+Maso nakrájíme a podáváme se zelím, knedlíkem a výpekem.`,
   },
   {
     title: "Vepřový řízek s bramborovým salátem",
@@ -204,24 +212,25 @@ Maso nakrájej a podávej se zelím, knedlíkem a výpekem.`,
     minutes: 120,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g vepřová kotleta bez kosti
-2 ks vejce
+2 vejce
 100 g hladká mouka
 150 g strouhanka
 sádlo nebo olej na smažení
 1 kg brambory na salát
-2 ks kyselá okurka
-1 ks cibule
-1 ks mrkev
+2 kyselé okurky
+1 cibule
+1 mrkev
 150 g majonéza
 1 lžíce plnotučná hořčice
-sůl, pepř
+sůl
+pepř
 citron`,
-    instructions: `Brambory uvař ve slupce, vychladlé oloupej a nakrájej na kostky. Mrkev uvař a nakrájej taky.
-Přidej nakrájenou okurku a cibuli, majonézu, hořčici, trochu okurkového nálevu, sůl a pepř. Nech salát odležet aspoň hodinu.
-Maso nakrájej na plátky a naklepej hodně natenko, osol a opepři.
-Obal v mouce, rozšlehaném vejci a strouhance.
-Smaž na rozpáleném tuku asi 3 minuty z každé strany dozlatova, nech okapat na papíře.
-Podávej se salátem a plátkem citronu.`,
+    instructions: `Brambory uvaříme ve slupce, vychladlé oloupeme a nakrájíme na kostky. Mrkev uvaříme a nakrájíme taky.
+Přidáme nakrájenou okurku a cibuli, majonézu, hořčici, trochu okurkového nálevu, sůl a pepř. Salát necháme odležet aspoň hodinu.
+Maso nakrájíme na plátky a naklepeme hodně natenko, osolíme a opepříme.
+Obalíme ho v mouce, rozšlehaném vejci a strouhance.
+Smažíme na rozpáleném tuku asi 3 minuty z každé strany dozlatova a necháme okapat na papíře.
+Podáváme se salátem a plátkem citronu.`,
   },
   {
     title: "Segedínský guláš",
@@ -231,19 +240,20 @@ Podávej se salátem a plátkem citronu.`,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g vepřová plec
 500 g kysané zelí
-2 ks cibule
+2 cibule
 2 lžíce sádlo
 1 lžíce sladká paprika
 1 lžička kmín
 200 ml zakysaná smetana
 2 lžíce hladká mouka
-sůl, pepř
+sůl
+pepř
 houskový knedlík`,
-    instructions: `Na sádle orestuj cibuli dozlatova, přidej maso na kostky a nech ho zatáhnout.
-Odstav, vmíchej papriku, zalij vodou, přidej kmín, sůl a pepř a duš 40 minut.
-Přidej zelí, podlij a duš dalších 40 minut, až je maso měkké.
-Smetanu rozmíchej s moukou a trochou vody, vlij do guláše a 5 minut provař.
-Podávej s knedlíkem.`,
+    instructions: `Na sádle orestujeme cibuli dozlatova, přidáme maso na kostky a necháme ho zatáhnout.
+Odstavíme, vmícháme papriku, zalijeme vodou, přidáme kmín, sůl a pepř a dusíme 40 minut.
+Přidáme zelí, podlijeme a dusíme dalších 40 minut, až je maso měkké.
+Smetanu rozmícháme s moukou a trochou vody, vlijeme do guláše a 5 minut provaříme.
+Podáváme s knedlíkem.`,
   },
   {
     title: "Vepřová pečeně se špenátem a knedlíkem",
@@ -252,20 +262,21 @@ Podávej s knedlíkem.`,
     minutes: 120,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g vepřová krkovice
-1 ks cibule
+1 cibule
 1 lžička kmín
 450 g mražený listový špenát
 3 stroužky česnek
 2 lžíce máslo
 2 lžíce hladká mouka
 200 ml mléko
-sůl, pepř
+sůl
+pepř
 bramborový knedlík`,
-    instructions: `Maso osol, opepři, posyp kmínem a peč v pekáči na cibuli s trochou vody na 170 °C asi hodinu a půl, občas přelij výpekem.
-Na másle udělej světlou jíšku, zalij mlékem a rozmíchej dohladka.
-Přidej rozmražený špenát a vař 10 minut.
-Dochuť solí a prolisovaným česnekem.
-Maso nakrájej a podávej se špenátem, knedlíkem a výpekem.`,
+    instructions: `Maso osolíme, opepříme, posypeme kmínem a pečeme v pekáči na cibuli s trochou vody na 170 °C asi hodinu a půl, občas ho přelijeme výpekem.
+Na másle uděláme světlou jíšku, zalijeme mlékem a rozmícháme dohladka.
+Přidáme rozmražený špenát a vaříme 10 minut.
+Dochutíme solí a prolisovaným česnekem.
+Maso nakrájíme a podáváme se špenátem, knedlíkem a výpekem.`,
   },
   {
     title: "Krkovice na pivu",
@@ -274,18 +285,19 @@ Maso nakrájej a podávej se špenátem, knedlíkem a výpekem.`,
     minutes: 120,
     tags: ["obed", "maso"],
     ingredients: `1 kg vepřová krkovice v kuse
-3 ks cibule
+3 cibule
 500 ml tmavé pivo
 4 stroužky česnek
 1 lžíce plnotučná hořčice
 1 lžička kmín
-sůl, pepř
+sůl
+pepř
 vařené brambory`,
-    instructions: `Maso potři hořčicí a česnekem, osol, opepři a posyp kmínem. Ideálně nech přes noc v lednici.
-Cibuli nakrájej na měsíčky a rozlož do pekáče, maso polož navrch.
-Zalij polovinou piva a peč přikryté na 170 °C hodinu.
-Přilij zbytek piva, odkryj a peč ještě 40 minut, občas přelij.
-Nakrájej na plátky a podávej s bramborem a cibulovou šťávou.`,
+    instructions: `Maso potřeme hořčicí a česnekem, osolíme, opepříme a posypeme kmínem. Ideálně ho necháme přes noc v lednici.
+Cibuli nakrájíme na měsíčky a rozložíme do pekáče, maso položíme navrch.
+Zalijeme polovinou piva a pečeme přikryté na 170 °C hodinu.
+Přilijeme zbytek piva, odkryjeme a pečeme ještě 40 minut, občas přelijeme.
+Nakrájíme na plátky a podáváme s bramborem a cibulovou šťávou.`,
   },
   {
     title: "Vepřové na žampionech",
@@ -295,19 +307,20 @@ Nakrájej na plátky a podávej s bramborem a cibulovou šťávou.`,
     tags: ["obed", "maso", "rychle"],
     ingredients: `500 g vepřová kýta
 300 g žampiony
-1 ks cibule
+1 cibule
 2 lžíce olej
 150 ml smetana na vaření
 1 lžíce hladká mouka
 1 lžička sladká paprika
-sůl, pepř
+sůl
+pepř
 petrželka
 rýže`,
-    instructions: `Maso nakrájej na nudličky, osol a opepři.
-Na rozpáleném oleji ho rychle opeč a vyndej.
-Na stejné pánvi orestuj cibuli a nakrájené žampiony, až pustí vodu a zase ji odpaří.
-Vrať maso, posyp moukou a paprikou, zalij trochou vody a 10 minut duš.
-Přilij smetanu, provař a dochuť. Posyp petrželkou a podávej s rýží.`,
+    instructions: `Maso nakrájíme na nudličky, osolíme a opepříme.
+Na rozpáleném oleji ho rychle opečeme a vyndáme.
+Na stejné pánvi orestujeme cibuli a nakrájené žampiony, až pustí vodu a zase ji odpaří.
+Vrátíme maso, posypeme moukou a paprikou, zalijeme trochou vody a 10 minut dusíme.
+Přilijeme smetanu, provaříme a dochutíme. Posypeme petrželkou a podáváme s rýží.`,
   },
   {
     title: "Sekaná s bramborovou kaší",
@@ -316,24 +329,26 @@ Přilij smetanu, provař a dochuť. Posyp petrželkou a podávej s rýží.`,
     minutes: 90,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g mleté maso (půl vepřové, půl hovězí)
-2 ks rohlík
+2 rohlíky
 100 ml mléko
-2 ks vejce
-3 ks vejce natvrdo
-1 ks cibule
+2 vejce
+3 vejce natvrdo
+1 cibule
 3 stroužky česnek
 1 lžička majoránka
 1 lžíce plnotučná hořčice
-sůl, pepř
+sůl
+pepř
 1 kg brambory
 50 g máslo
-200 ml mléko na kaši`,
-    instructions: `Rohlíky nakrájej a namoč v mléce.
-Smíchej maso, rohlíky, syrová vejce, nadrobno nakrájenou cibuli, česnek, majoránku, hořčici, sůl a pepř. Dobře propracuj rukama.
-Na plech s pečicím papírem vytvaruj šišku a doprostřed zatlač vejce natvrdo.
-Peč na 180 °C asi hodinu, v polovině podlij trochou vody.
-Brambory uvař v osolené vodě, sceď, přidej máslo a teplé mléko a rozmačkej dohladka.
-Sekanou nakrájej a podávej s kaší a okurkou.`,
+200 ml mléko na kaši
+kyselé okurky k podávání`,
+    instructions: `Rohlíky nakrájíme a namočíme v mléce.
+Smícháme maso, rohlíky, syrová vejce, nadrobno nakrájenou cibuli, česnek, majoránku, hořčici, sůl a pepř. Dobře to propracujeme rukama.
+Na plechu s pečicím papírem vytvarujeme šišku a doprostřed zatlačíme vejce natvrdo.
+Pečeme na 180 °C asi hodinu, v polovině podlijeme trochou vody.
+Brambory uvaříme v osolené vodě, scedíme, přidáme máslo a teplé mléko a rozmačkáme dohladka.
+Sekanou nakrájíme a podáváme s kaší a okurkou.`,
   },
   {
     title: "Karbanátky s bramborovou kaší",
@@ -342,22 +357,24 @@ Sekanou nakrájej a podávej s kaší a okurkou.`,
     minutes: 50,
     tags: ["obed", "klasika", "maso"],
     ingredients: `500 g mleté vepřové maso
-1 ks rohlík
-1 ks vejce
-1 ks cibule
+1 rohlík
+1 vejce
+1 cibule
 2 stroužky česnek
 1 lžička majoránka
 strouhanka na obalení
 olej na smažení
-sůl, pepř
+sůl
+pepř
 1 kg brambory
 50 g máslo
-200 ml mléko`,
-    instructions: `Rohlík namoč ve vodě a vymačkej.
-Smíchej maso, rohlík, vejce, nastrouhanou cibuli, česnek, majoránku, sůl a pepř.
-Mokrýma rukama vytvaruj placičky a obal je ve strouhance.
-Smaž na oleji asi 4 minuty z každé strany, až jsou propečené.
-Brambory uvař, sceď a rozmačkej s máslem a teplým mlékem. Podávej s okurkou.`,
+200 ml mléko
+kyselé okurky k podávání`,
+    instructions: `Rohlík namočíme ve vodě a vymačkáme.
+Smícháme maso, rohlík, vejce, nastrouhanou cibuli, česnek, majoránku, sůl a pepř.
+Mokrýma rukama vytvarujeme placičky a obalíme je ve strouhance.
+Smažíme je na oleji asi 4 minuty z každé strany, až jsou propečené.
+Brambory uvaříme, scedíme a rozmačkáme s máslem a teplým mlékem. Podáváme s okurkou.`,
   },
   {
     title: "Plněné papriky v rajské omáčce",
@@ -365,25 +382,26 @@ Brambory uvař, sceď a rozmačkej s máslem a teplým mlékem. Podávej s okurk
     servings: 4,
     minutes: 90,
     tags: ["obed", "klasika", "maso"],
-    ingredients: `8 ks zelená paprika
+    ingredients: `8 zelených paprik
 500 g mleté maso
 100 g rýže
-1 ks vejce
-1 ks cibule
-2 plechovky loupaná rajčata
+1 vejce
+1 cibule
+800 g loupaná rajčata
 2 lžíce rajský protlak
 2 lžíce máslo
 2 lžíce hladká mouka
 3 lžíce cukr
 1 lžíce ocet
-sůl, pepř
+sůl
+pepř
 houskový knedlík`,
-    instructions: `Rýži uvař do poloviny a nech vychladnout.
-Smíchej maso, rýži, vejce, nadrobno nakrájenou cibuli, sůl a pepř.
-Paprikám odřízni vršky, vyber semínka a naplň je masem.
-Z másla a mouky udělej jíšku, přidej rajčata, protlak a 700 ml vody a rozmixuj.
-Papriky polož do omáčky, přikryj a vař na mírném ohni 50 minut.
-Omáčku dochuť cukrem, octem a solí. Podávej s knedlíkem.`,
+    instructions: `Rýži uvaříme do poloviny a necháme vychladnout.
+Smícháme maso, rýži, vejce, nadrobno nakrájenou cibuli, sůl a pepř.
+Paprikám odřízneme vršky, vybereme semínka a naplníme je masem.
+Z másla a mouky uděláme jíšku, přidáme rajčata, protlak a 700 ml vody a rozmixujeme.
+Papriky položíme do omáčky, přikryjeme a vaříme na mírném ohni 50 minut.
+Omáčku dochutíme cukrem, octem a solí. Podáváme s knedlíkem.`,
   },
   {
     title: "Šunkofleky",
@@ -393,17 +411,19 @@ Omáčku dochuť cukrem, octem a solí. Podávej s knedlíkem.`,
     tags: ["obed", "klasika", "maso"],
     ingredients: `400 g fleky nebo kolínka
 300 g uzené maso nebo šunka
-1 ks cibule
-4 ks vejce
+1 cibule
+4 vejce
 200 ml mléko
 2 lžíce máslo
-sůl, pepř
-muškátový oříšek`,
-    instructions: `Těstoviny uvař v osolené vodě o minutu kratší, než píše obal, a sceď.
-Na másle orestuj cibuli a přidej maso nakrájené na kostičky.
-Smíchej těstoviny s masem a dej do vymazaného pekáčku.
-Vejce rozšlehej s mlékem, solí, pepřem a špetkou muškátu a zalij jimi těstoviny.
-Peč na 190 °C asi 25 minut, až vejce ztuhnou a vršek zezlátne. Podávej s okurkou.`,
+sůl
+pepř
+muškátový oříšek
+kyselé okurky k podávání`,
+    instructions: `Těstoviny uvaříme v osolené vodě o minutu kratší, než píše obal, a scedíme.
+Na másle orestujeme cibuli a přidáme maso nakrájené na kostičky.
+Smícháme těstoviny s masem a dáme je do vymazaného pekáčku.
+Vejce rozšleháme s mlékem, solí, pepřem a špetkou muškátu a zalijeme jimi těstoviny.
+Pečeme na 190 °C asi 25 minut, až vejce ztuhnou a vršek zezlátne. Podáváme s okurkou.`,
   },
   {
     title: "Francouzské brambory",
@@ -413,18 +433,20 @@ Peč na 190 °C asi 25 minut, až vejce ztuhnou a vršek zezlátne. Podávej s o
     tags: ["obed", "klasika", "maso"],
     ingredients: `1 kg brambory
 300 g uzené maso
-1 ks cibule
-5 ks vejce natvrdo
+1 cibule
+5 vajec natvrdo
 250 ml mléko
-2 ks vejce
+2 vejce
 100 g strouhaný sýr
 máslo
-sůl, pepř`,
-    instructions: `Brambory uvař ve slupce, oloupej a nakrájej na kolečka.
-Uzené nakrájej na kostičky a orestuj s cibulí, vejce natvrdo nakrájej na plátky.
-Do vymazaného pekáče vrstvi brambory, maso a vejce, každou vrstvu lehce osol.
-Mléko rozšlehej s vejci a zalij tím celý pekáč.
-Posyp sýrem a peč na 190 °C asi 30 minut dozlatova. Podávej s kyselou okurkou.`,
+sůl
+pepř
+kyselé okurky k podávání`,
+    instructions: `Brambory uvaříme ve slupce, oloupeme a nakrájíme na kolečka.
+Uzené nakrájíme na kostičky a orestujeme s cibulí, vejce natvrdo nakrájíme na plátky.
+Do vymazaného pekáče vrstvíme brambory, maso a vejce, každou vrstvu lehce osolíme.
+Mléko rozšleháme s vejci a zalijeme tím celý pekáč.
+Posypeme sýrem a pečeme na 190 °C asi 30 minut dozlatova. Podáváme s kyselou okurkou.`,
   },
   {
     title: "Bramborový guláš s klobásou",
@@ -433,19 +455,20 @@ Posyp sýrem a peč na 190 °C asi 30 minut dozlatova. Podávej s kyselou okurko
     minutes: 40,
     tags: ["obed", "klasika", "maso"],
     ingredients: `1 kg brambory
-2 ks cibule
+2 cibule
 200 g klobása
 2 lžíce sádlo
 2 lžíce sladká paprika
 1 lžička kmín
 1 lžička majoránka
 3 stroužky česnek
-sůl, pepř`,
-    instructions: `Na sádle orestuj nakrájenou cibuli dozlatova.
-Přidej klobásu na kolečka a chvíli opékej.
-Odstav, vmíchej papriku a hned přidej brambory na kostky.
-Zalij vodou, aby byly brambory skoro ponořené, přidej kmín a sůl a vař asi 25 minut.
-Část brambor rozmačkej vařečkou, ať guláš zhoustne. Na konci přidej česnek a majoránku.`,
+sůl
+pepř`,
+    instructions: `Na sádle orestujeme nakrájenou cibuli dozlatova.
+Přidáme klobásu na kolečka a chvíli opékáme.
+Odstavíme, vmícháme papriku a hned přidáme brambory na kostky.
+Zalijeme vodou, aby byly brambory skoro ponořené, přidáme kmín a sůl a vaříme asi 25 minut.
+Část brambor rozmačkáme vařečkou, ať guláš zhoustne. Na konci přidáme česnek a majoránku.`,
   },
   {
     title: "Játra na cibulce s rýží",
@@ -454,17 +477,18 @@ Zalij vodou, aby byly brambory skoro ponořené, přidej kmín a sůl a vař asi
     minutes: 25,
     tags: ["obed", "maso", "rychle"],
     ingredients: `500 g vepřová játra
-2 ks cibule
+2 cibule
 2 lžíce sádlo
 1 lžíce hladká mouka
 1 lžička majoránka
-sůl, pepř
+sůl
+pepř
 rýže`,
-    instructions: `Játra očisti a nakrájej na nudličky.
-Na sádle orestuj cibuli dozlatova.
-Přidej játra a za stálého míchání opékej asi 5 minut.
-Posyp moukou, podlij trochou vody a provař 2 minuty.
-Až na konci osol, opepři a přidej majoránku. Podávej s rýží.`,
+    instructions: `Játra očistíme a nakrájíme na nudličky.
+Na sádle orestujeme cibuli dozlatova.
+Přidáme játra a za stálého míchání je opékáme asi 5 minut.
+Posypeme moukou, podlijeme trochou vody a provaříme 2 minuty.
+Až na konci osolíme, opepříme a přidáme majoránku. Podáváme s rýží.`,
   },
 
   // ───────────── drůbež ─────────────
@@ -474,20 +498,21 @@ Až na konci osol, opepři a přidej majoránku. Podávej s rýží.`,
     servings: 4,
     minutes: 70,
     tags: ["obed", "klasika", "maso"],
-    ingredients: `4 ks kuřecí stehna
-2 ks cibule
+    ingredients: `4 kuřecí stehna
+2 cibule
 2 lžíce máslo
 2 lžíce sladká paprika
 200 ml zakysaná smetana
 100 ml smetana ke šlehání
 2 lžíce hladká mouka
-sůl, pepř
+sůl
+pepř
 těstoviny nebo houskový knedlík`,
-    instructions: `Stehna osol a opeč na másle z obou stran, vyndej.
-Na výpeku orestuj cibuli dozlatova, odstav a vmíchej papriku.
-Vrať maso, podlij vodou a duš pod pokličkou asi 45 minut.
-Maso vyndej, obě smetany rozmíchej s moukou, vlij do omáčky a 5 minut provař.
-Omáčku dochuť a vrať do ní maso. Podávej s těstovinami nebo knedlíkem.`,
+    instructions: `Stehna osolíme, opečeme na másle z obou stran a vyndáme.
+Na výpeku orestujeme cibuli dozlatova, odstavíme a vmícháme papriku.
+Vrátíme maso, podlijeme vodou a dusíme pod pokličkou asi 45 minut.
+Maso vyndáme, obě smetany rozmícháme s moukou, vlijeme do omáčky a 5 minut provaříme.
+Omáčku dochutíme a vrátíme do ní maso. Podáváme s těstovinami nebo knedlíkem.`,
   },
   {
     title: "Pečené kuře s nádivkou",
@@ -495,22 +520,23 @@ Omáčku dochuť a vrať do ní maso. Podávej s těstovinami nebo knedlíkem.`,
     servings: 4,
     minutes: 120,
     tags: ["obed", "klasika", "maso", "nedele"],
-    ingredients: `1 ks kuře (asi 1,5 kg)
-4 ks rohlík
+    ingredients: `1 kuře (asi 1,5 kg)
+4 rohlíky
 200 ml mléko
-2 ks vejce
+2 vejce
 50 g máslo
 1 svazek petrželka
 1 špetka muškátový oříšek
-sůl, pepř
+sůl
+pepř
 1 lžička kmín
 vařené brambory`,
-    instructions: `Kuře omyj, osol zevnitř i zvenku a posyp kmínem.
-Rohlíky nakrájej na kostičky a zalij mlékem rozšlehaným s vejci.
-Přidej rozpuštěné máslo, nasekanou petrželku, sůl a muškát a promíchej.
-Nádivkou naplň kuře a zbytek dej do vymazané misky vedle.
-Peč na 180 °C asi hodinu a půl, občas přelij výpekem a podlij vodou.
-Kuře rozporcuj a podávej s nádivkou a bramborem.`,
+    instructions: `Kuře omyjeme, osolíme zevnitř i zvenku a posypeme kmínem.
+Rohlíky nakrájíme na kostičky a zalijeme mlékem rozšlehaným s vejci.
+Přidáme rozpuštěné máslo, nasekanou petrželku, sůl a muškát a promícháme.
+Nádivkou naplníme kuře a zbytek dáme do vymazané misky vedle.
+Pečeme na 180 °C asi hodinu a půl, občas přelijeme výpekem a podlijeme vodou.
+Kuře rozporcujeme a podáváme s nádivkou a bramborem.`,
   },
   {
     title: "Pečená kachna se zelím a knedlíkem",
@@ -518,22 +544,22 @@ Kuře rozporcuj a podávej s nádivkou a bramborem.`,
     servings: 6,
     minutes: 210,
     tags: ["obed", "klasika", "maso", "nedele"],
-    ingredients: `1 ks kachna (asi 2,5 kg)
+    ingredients: `1 kachna (asi 2,5 kg)
 1 lžíce kmín
-2 ks jablko
-2 ks cibule
-1 ks červené zelí
+2 jablka
+2 cibule
+1 červené zelí
 2 lžíce cukr
 3 lžíce ocet
 2 lžíce sádlo
 sůl
 houskový nebo bramborový knedlík`,
-    instructions: `Kachnu osol zevnitř i zvenku, posyp kmínem a do břicha dej jablko na čtvrtky.
-Polož ji prsy dolů do pekáče, podlij vodou a peč přikrytou na 160 °C asi 2 hodiny.
-Obrať prsy nahoru, odkryj a peč ještě hodinu na 180 °C, přelévej výpekem, ať je kůže křupavá.
-Zelí nakrouhej, na sádle orestuj cibuli, přidej zelí, druhé jablko, cukr, ocet a trochu vody.
-Zelí duš asi 40 minut a dochuť, má být sladkokyselé.
-Kachnu porcuj a podávej se zelím, knedlíkem a výpekem.`,
+    instructions: `Kachnu osolíme zevnitř i zvenku, posypeme kmínem a do břicha dáme jablko na čtvrtky.
+Položíme ji prsy dolů do pekáče, podlijeme vodou a pečeme přikrytou na 160 °C asi 2 hodiny.
+Obrátíme ji prsy nahoru, odkryjeme a pečeme ještě hodinu na 180 °C, přeléváme výpekem, ať je kůže křupavá.
+Zelí nakrouháme, na sádle orestujeme cibuli, přidáme zelí, druhé jablko, cukr, ocet a trochu vody.
+Zelí dusíme asi 40 minut a dochutíme, má být sladkokyselé.
+Kachnu porcujeme a podáváme se zelím, knedlíkem a výpekem.`,
   },
 
   // ───────────── ryby ─────────────
@@ -543,19 +569,19 @@ Kachnu porcuj a podávej se zelím, knedlíkem a výpekem.`,
     servings: 4,
     minutes: 50,
     tags: ["obed", "klasika", "ryba"],
-    ingredients: `4 ks porce kapra
-2 ks vejce
+    ingredients: `4 porce kapra
+2 vejce
 100 g hladká mouka
 150 g strouhanka
 olej na smažení
-1 ks citron
+1 citron
 sůl
 bramborový salát`,
-    instructions: `Porce kapra omyj, osuš a nařízni kůži, ať se při smažení nekroutí.
-Osol a nech 20 minut odpočinout.
-Obal v mouce, rozšlehaném vejci a strouhance.
-Smaž na oleji asi 5 minut z každé strany dozlatova.
-Nech okapat na papíře a podávej s citronem a bramborovým salátem.`,
+    instructions: `Porce kapra omyjeme, osušíme a nařízneme kůži, ať se při smažení nekroutí.
+Osolíme a necháme 20 minut odpočinout.
+Obalíme v mouce, rozšlehaném vejci a strouhance.
+Smažíme na oleji asi 5 minut z každé strany dozlatova.
+Necháme okapat na papíře a podáváme s citronem a bramborovým salátem.`,
   },
   {
     title: "Pstruh na másle s bramborem",
@@ -563,18 +589,19 @@ Nech okapat na papíře a podávej s citronem a bramborovým salátem.`,
     servings: 4,
     minutes: 30,
     tags: ["obed", "ryba", "rychle"],
-    ingredients: `4 ks pstruh
+    ingredients: `4 pstruhy
 80 g máslo
-1 ks citron
+1 citron
 1 svazek petrželka
 2 stroužky česnek
-sůl, pepř
+sůl
+pepř
 800 g brambory`,
-    instructions: `Brambory oloupej a uvař v osolené vodě.
-Pstruhy omyj, osuš, osol zevnitř i zvenku a do břicha dej plátek citronu a petrželku.
-Polož je do pekáče a rozlož na ně kousky másla s česnekem.
-Peč na 200 °C asi 20 minut, v polovině přelij máslem.
-Podávej s bramborem, přelité máslem z pekáče a posypané petrželkou.`,
+    instructions: `Brambory oloupeme a uvaříme v osolené vodě.
+Pstruhy omyjeme, osušíme, osolíme zevnitř i zvenku a do břicha dáme plátek citronu a petrželku.
+Položíme je do pekáče a rozložíme na ně kousky másla s česnekem.
+Pečeme na 200 °C asi 20 minut, v polovině je přelijeme máslem.
+Podáváme s bramborem, přelité máslem z pekáče a posypané petrželkou.`,
   },
 
   // ───────────── bez masa ─────────────
@@ -586,20 +613,20 @@ Podávej s bramborem, přelité máslem z pekáče a posypané petrželkou.`,
     tags: ["obed", "klasika", "bezmasa", "rychle"],
     ingredients: `1 svazek čerstvý kopr
 250 ml smetana ke šlehání
-500 ml mléko
+400 ml mléko
 3 lžíce hladká mouka
 2 lžíce máslo
-8 ks vejce
+8 vajec
 1 lžička cukr
 1 lžíce ocet
 sůl
 brambory nebo houskový knedlík`,
-    instructions: `Vejce uvař natvrdo, asi 10 minut, a oloupej.
-Na másle udělej světlou jíšku a postupně zalij mlékem a 300 ml vody, stále míchej.
-Vař 10 minut, až omáčka zhoustne a ztratí moučnou chuť.
-Přilij smetanu, provař a dochuť solí, cukrem a octem.
-Odstav a vmíchej nasekaný kopr.
-Podávej s vejci rozpůlenými a brambory nebo knedlíkem.`,
+    instructions: `Vejce uvaříme natvrdo, asi 10 minut, a oloupeme.
+Na másle uděláme světlou jíšku a za stálého míchání ji postupně zalijeme mlékem.
+Vaříme 10 minut, až omáčka zhoustne a ztratí moučnou chuť.
+Přilijeme smetanu, provaříme a dochutíme solí, cukrem a octem.
+Odstavíme a vmícháme nasekaný kopr.
+Podáváme s rozpůlenými vejci a s bramborem nebo knedlíkem.`,
   },
   {
     title: "Smažený sýr s hranolky",
@@ -607,17 +634,17 @@ Podávej s vejci rozpůlenými a brambory nebo knedlíkem.`,
     servings: 4,
     minutes: 30,
     tags: ["obed", "klasika", "bezmasa", "rychle"],
-    ingredients: `4 plátky eidam (1,5 cm silné)
-2 ks vejce
+    ingredients: `4 plátky eidam (asi 500 g, 1,5 cm silné)
+2 vejce
 100 g hladká mouka
 150 g strouhanka
 olej na smažení
 tatarská omáčka
 hranolky nebo vařené brambory`,
-    instructions: `Sýr obal v mouce, vejci a strouhance, pak ještě jednou ve vejci a strouhance. Dvojitý obal nepustí sýr ven.
-Nech obalený sýr 15 minut v lednici.
-Smaž na rozpáleném oleji asi minutu a půl z každé strany, jen dozlatova.
-Nech okapat a podávej hned s tatarkou a hranolky.`,
+    instructions: `Sýr obalíme v mouce, vejci a strouhance, pak ještě jednou ve vejci a strouhance. Dvojitý obal nepustí sýr ven.
+Obalený sýr necháme 15 minut v lednici.
+Smažíme ho na rozpáleném oleji asi minutu a půl z každé strany, jen dozlatova.
+Necháme okapat a hned podáváme s tatarkou a hranolky.`,
   },
   {
     title: "Bramboráky",
@@ -626,18 +653,19 @@ Nech okapat a podávej hned s tatarkou a hranolky.`,
     minutes: 45,
     tags: ["obed", "klasika", "bezmasa"],
     ingredients: `1 kg brambory
-2 ks vejce
+2 vejce
 4 stroužky česnek
 4 lžíce hladká mouka
 1 lžíce majoránka
 1 lžička kmín
-sůl, pepř
+sůl
+pepř
 sádlo na smažení`,
-    instructions: `Brambory oloupej, nastrouhej najemno a vymačkej z nich vodu.
-Přidej vejce, prolisovaný česnek, majoránku, kmín, sůl, pepř a tolik mouky, aby těsto drželo.
-Na rozpáleném sádle roztírej lžící tenké placky.
-Smaž asi 3 minuty z každé strany, až jsou okraje křupavé.
-Nech okapat na papíře a podávej hned, třeba s kysaným zelím.`,
+    instructions: `Brambory oloupeme, nastrouháme najemno a vymačkáme z nich vodu.
+Přidáme vejce, prolisovaný česnek, majoránku, kmín, sůl, pepř a tolik mouky, aby těsto drželo.
+Na rozpáleném sádle roztíráme lžící tenké placky.
+Smažíme je asi 3 minuty z každé strany, až jsou okraje křupavé.
+Necháme okapat na papíře a podáváme hned, třeba s kysaným zelím.`,
   },
   {
     title: "Houbový kuba",
@@ -647,17 +675,19 @@ Nech okapat na papíře a podávej hned, třeba s kysaným zelím.`,
     tags: ["obed", "klasika", "bezmasa"],
     ingredients: `300 g kroupy
 30 g sušené houby
-2 ks cibule
+2 cibule
 4 stroužky česnek
 3 lžíce sádlo
 1 lžíce majoránka
 1 lžička kmín
-sůl, pepř`,
-    instructions: `Kroupy přes noc namoč, nebo je aspoň propláchni. Houby namoč do vlažné vody na 30 minut.
-Kroupy uvař v osolené vodě s kmínem doměkka, asi 40 minut, a sceď.
-Na sádle orestuj cibuli, přidej houby i s trochou vody a 10 minut duš.
-Smíchej s kroupami, česnekem, majoránkou, solí a pepřem.
-Dej do vymazaného pekáčku a peč na 190 °C asi 20 minut, ať se vršek opeče. Podávej s okurkou.`,
+sůl
+pepř
+kyselé okurky k podávání`,
+    instructions: `Kroupy přes noc namočíme. Houby namočíme do vlažné vody na 30 minut.
+Kroupy uvaříme v osolené vodě s kmínem doměkka, asi 40 minut, a scedíme.
+Na sádle orestujeme cibuli, přidáme houby i s trochou vody a 10 minut dusíme.
+Smícháme s kroupami, česnekem, majoránkou, solí a pepřem.
+Dáme do vymazaného pekáčku a pečeme na 190 °C asi 20 minut, ať se vršek opeče. Podáváme s okurkou.`,
   },
   {
     title: "Čočka na kyselo s vejcem",
@@ -665,21 +695,24 @@ Dej do vymazaného pekáčku a peč na 190 °C asi 20 minut, ať se vršek opeč
     servings: 4,
     minutes: 45,
     tags: ["obed", "klasika", "bezmasa"],
-    ingredients: `400 g hnědá čočka
-1 ks cibule
+    ingredients: `300 g hnědá čočka
+1 cibule
 2 lžíce máslo
 2 lžíce hladká mouka
 2 lžíce ocet
 1 lžička cukr
-1 ks bobkový list
-4 ks vejce
-sůl, pepř
-kyselé okurky, chleba`,
-    instructions: `Čočku propláchni a vař s bobkovým listem asi 30 minut doměkka. Solí se až na konci.
-Na másle zpěň nadrobno nakrájenou cibuli, přidej mouku a udělej jíšku.
-Jíšku vmíchej do čočky a 10 minut provař.
-Dochuť octem, cukrem, solí a pepřem.
-Na pánvi usmaž volská oka a podávej je na čočce s okurkou a chlebem.`,
+1 bobkový list
+4 vejce
+olej na smažení vajec
+sůl
+pepř
+kyselé okurky
+chleba`,
+    instructions: `Čočku propláchneme a vaříme s bobkovým listem asi 30 minut doměkka. Solí se až na konci.
+Na másle zpěníme nadrobno nakrájenou cibuli, přidáme mouku a uděláme jíšku.
+Jíšku vmícháme do čočky a 10 minut provaříme.
+Dochutíme octem, cukrem, solí a pepřem.
+Na pánvi usmažíme volská oka a podáváme je na čočce s okurkou a chlebem.`,
   },
   {
     title: "Hrachová kaše s cibulkou",
@@ -687,18 +720,20 @@ Na pánvi usmaž volská oka a podávej je na čočce s okurkou a chlebem.`,
     servings: 4,
     minutes: 80,
     tags: ["obed", "klasika", "bezmasa"],
-    ingredients: `500 g loupaný žlutý hrách
-2 ks cibule
+    ingredients: `400 g loupaný žlutý hrách
+2 cibule
 3 lžíce sádlo
 2 stroužky česnek
 1 lžička majoránka
-sůl, pepř
-kyselé okurky, chleba`,
-    instructions: `Hrách přes noc namoč do studené vody.
-Sceď ho, zalij čerstvou vodou a vař asi hodinu doměkka, až se rozpadá. Osol až na konci.
-Rozšlehej nebo prolisuj na kaši a přidej česnek a majoránku.
-Na sádle osmaž cibuli na kolečka dozlatova.
-Kaši rozdej na talíře, přelij cibulkou se sádlem a podávej s okurkou a chlebem.`,
+sůl
+pepř
+kyselé okurky
+chleba`,
+    instructions: `Hrách přes noc namočíme do studené vody.
+Scedíme ho, zalijeme čerstvou vodou a vaříme asi hodinu doměkka, až se rozpadá. Osolíme až na konci.
+Rozšleháme nebo prolisujeme ho na kaši a přidáme česnek a majoránku.
+Na sádle osmažíme cibuli na kolečka dozlatova.
+Kaši rozdělíme na talíře, přelijeme cibulkou se sádlem a podáváme s okurkou a chlebem.`,
   },
   {
     title: "Lečo s vejci",
@@ -706,19 +741,20 @@ Kaši rozdej na talíře, přelij cibulkou se sádlem a podávej s okurkou a chl
     servings: 4,
     minutes: 30,
     tags: ["obed", "bezmasa", "rychle"],
-    ingredients: `6 ks paprika (barevná)
-4 ks rajče
-2 ks cibule
-4 ks vejce
+    ingredients: `6 barevných paprik
+4 rajčata
+2 cibule
+4 vejce
 3 lžíce olej
 1 lžička sladká paprika
-sůl, pepř
+sůl
+pepř
 chleba nebo brambory`,
-    instructions: `Na oleji orestuj nakrájenou cibuli doměkka.
-Přidej papriky na proužky a 10 minut duš.
-Přidej rajčata na kostky, mletou papriku, sůl a pepř a duš dalších 10 minut.
-Vlij rozšlehaná vejce a míchej, dokud nezatuhnou.
-Podávej s chlebem nebo bramborem.`,
+    instructions: `Na oleji orestujeme nakrájenou cibuli doměkka.
+Přidáme papriky na proužky a 10 minut dusíme.
+Přidáme rajčata na kostky, mletou papriku, sůl a pepř a dusíme dalších 10 minut.
+Vlijeme rozšlehaná vejce a mícháme, dokud nezatuhnou.
+Podáváme s chlebem nebo bramborem.`,
   },
   {
     title: "Kapustové karbanátky",
@@ -726,19 +762,22 @@ Podávej s chlebem nebo bramborem.`,
     servings: 4,
     minutes: 60,
     tags: ["obed", "bezmasa"],
-    ingredients: `1/2 ks kapusta
+    ingredients: `1/2 kapusty
 500 g brambory
-2 ks vejce
+2 vejce
 3 stroužky česnek
 1 lžička majoránka
 4 lžíce strouhanka
+strouhanka na obalení
 olej na smažení
-sůl, pepř`,
-    instructions: `Kapustu nakrájej nadrobno a 5 minut povař v osolené vodě, pak ji vymačkej.
-Brambory uvař ve slupce, oloupej a nastrouhej.
-Smíchej kapustu, brambory, vejce, česnek, majoránku, sůl, pepř a strouhanku.
-Vytvaruj placičky a obal je ve strouhance.
-Smaž na oleji asi 3 minuty z každé strany. Podávej s bramborovou kaší nebo salátem.`,
+sůl
+pepř
+bramborová kaše nebo salát k podávání`,
+    instructions: `Kapustu nakrájíme nadrobno a 5 minut povaříme v osolené vodě, pak ji vymačkáme.
+Brambory uvaříme ve slupce, oloupeme a nastrouháme.
+Smícháme kapustu, brambory, vejce, česnek, majoránku, sůl, pepř a strouhanku.
+Vytvarujeme placičky a obalíme je ve strouhance.
+Smažíme je na oleji asi 3 minuty z každé strany. Podáváme s bramborovou kaší nebo salátem.`,
   },
 
   // ───────────── sladké obědy ─────────────
@@ -749,18 +788,18 @@ Smaž na oleji asi 3 minuty z každé strany. Podávej s bramborovou kaší nebo
     minutes: 50,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
     ingredients: `250 g tučný tvaroh
-1 ks vejce
+1 vejce
 200 g polohrubá mouka
 1 špetka sůl
 500 g švestky
 250 g tvaroh na posypání
 moučkový cukr
 100 g máslo`,
-    instructions: `Smíchej tvaroh, vejce, sůl a mouku a vypracuj hladké těsto, které se nelepí.
-Těsto rozválej na plát asi půl centimetru silný a nakrájej na čtverce.
-Do každého čtverce zabal švestku a dobře uzavři.
-Vař v osolené vodě asi 6 minut od chvíle, kdy vyplavou.
-Podávej posypané tvarohem a cukrem a přelité rozpuštěným máslem.`,
+    instructions: `Smícháme tvaroh, vejce, sůl a mouku a vypracujeme hladké těsto, které se nelepí.
+Těsto rozválíme na plát asi půl centimetru silný a nakrájíme na čtverce.
+Do každého čtverce zabalíme švestku a dobře ho uzavřeme.
+Vaříme v osolené vodě asi 6 minut od chvíle, kdy vyplavou.
+Podáváme posypané tvarohem a cukrem a přelité rozpuštěným máslem.`,
   },
   {
     title: "Žemlovka s jablky",
@@ -768,20 +807,20 @@ Podávej posypané tvarohem a cukrem a přelité rozpuštěným máslem.`,
     servings: 4,
     minutes: 60,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
-    ingredients: `6 ks rohlík (starší)
+    ingredients: `6 rohlíků (starších)
 500 ml mléko
-3 ks vejce
-4 ks jablko
+3 vejce (2 žloutky a 1 celé vejce do mléka, 2 bílky na sníh)
+4 jablka
 100 g cukr
 1 lžička skořice
 50 g rozinky
 50 g máslo`,
-    instructions: `Rohlíky nakrájej na kolečka.
-Mléko rozšlehej se dvěma žloutky, třetím celým vejcem a polovinou cukru a rohlíky v tom namoč.
-Jablka nastrouhej a smíchej se skořicí, rozinkami a trochou cukru.
-Do vymazaného pekáčku vrstvi rohlíky a jablka, nahoře rohlíky. Navrch dej kousky másla.
-Peč na 180 °C asi 30 minut.
-Z bílků a zbytku cukru ušlehej sníh, rozetři ho navrch a peč ještě 10 minut, až zezlátne.`,
+    instructions: `Rohlíky nakrájíme na kolečka.
+Mléko rozšleháme se 2 žloutky, 1 celým vejcem a polovinou cukru a rohlíky v tom namočíme.
+Jablka nastrouháme a smícháme se skořicí, rozinkami a trochou cukru.
+Do vymazaného pekáčku vrstvíme rohlíky a jablka, nahoře rohlíky. Navrch dáme kousky másla.
+Pečeme na 180 °C asi 30 minut.
+Ze 2 bílků a zbytku cukru ušleháme sníh, rozetřeme ho navrch a pečeme ještě 10 minut, až zezlátne.`,
   },
   {
     title: "Buchtičky se šodó",
@@ -793,19 +832,20 @@ Z bílků a zbytku cukru ušlehej sníh, rozetři ho navrch a peč ještě 10 mi
 250 ml mléko
 20 g droždí
 80 g cukr
-1 ks vejce
+1 vejce
 80 g máslo
+rozpuštěné máslo na namáčení
 1 špetka sůl
 500 ml mléko na krém
-2 ks žloutek
+2 žloutky
 1 balení vanilkový pudink
 3 lžíce cukr na krém`,
-    instructions: `Droždí rozmíchej v trošce vlažného mléka s lžičkou cukru a nech vzejít kvásek.
-Smíchej mouku, cukr, sůl, vejce, rozpuštěné máslo, zbytek mléka a kvásek a vypracuj hladké těsto.
-Nech ho hodinu kynout na teplém místě.
-Vytvaruj malé kuličky, namoč je v rozpuštěném másle a naskládej těsně vedle sebe do pekáčku. Nech 20 minut dokynout.
-Peč na 180 °C asi 25 minut dozlatova.
-Na krém rozmíchej pudink, cukr a žloutky v části mléka, vlij do vařícího mléka a za stálého míchání provař. Podávej buchtičky přelité teplým krémem.`,
+    instructions: `Droždí rozmícháme v trošce vlažného mléka s lžičkou cukru a necháme vzejít kvásek.
+Smícháme mouku, cukr, sůl, vejce, rozpuštěné máslo, zbytek mléka a kvásek a vypracujeme hladké těsto.
+Necháme ho hodinu kynout na teplém místě.
+Vytvarujeme malé kuličky, namočíme je v rozpuštěném másle a naskládáme těsně vedle sebe do pekáčku. Necháme 20 minut dokynout.
+Pečeme na 180 °C asi 25 minut dozlatova.
+Na krém rozmícháme pudink, cukr a žloutky v části mléka, vlijeme do vařícího mléka a za stálého míchání provaříme. Buchtičky podáváme přelité teplým krémem.`,
   },
   {
     title: "Škubánky s mákem",
@@ -819,11 +859,11 @@ Na krém rozmíchej pudink, cukr a žloutky v části mléka, vlij do vařícíh
 80 g moučkový cukr
 100 g máslo
 sůl`,
-    instructions: `Brambory oloupej, nakrájej a uvař v osolené vodě doměkka. Vodu slij jen napůl, zbytek nech v hrnci.
-Do brambor zapíchej vařečkou několik děr, zasyp je moukou a přikryté nech na mírném ohni 15 minut.
-Pak vše rozmačkej a vyšlehej na hladké těsto.
-Lžící namočenou v rozpuštěném másle vykrajuj škubánky a dávej je na talíř.
-Posyp mákem s cukrem a přelij rozpuštěným máslem.`,
+    instructions: `Brambory oloupeme, nakrájíme a uvaříme v osolené vodě doměkka. Vodu slijeme jen napůl, zbytek necháme v hrnci.
+Do brambor vařečkou zapícháme několik děr, zasypeme je moukou a přikryté necháme na mírném ohni 15 minut.
+Pak vše rozmačkáme a vyšleháme na hladké těsto.
+Lžící namočenou v rozpuštěném másle vykrajujeme škubánky a dáváme je na talíř.
+Posypeme je mákem s cukrem a přelijeme rozpuštěným máslem.`,
   },
 
   // ───────────── polévky ─────────────
@@ -834,22 +874,23 @@ Posyp mákem s cukrem a přelij rozpuštěným máslem.`,
     minutes: 60,
     tags: ["polevka", "klasika", "bezmasa"],
     ingredients: `500 g brambory
-2 ks mrkev
-1 ks petržel
-1/4 ks celer
-1 ks cibule
+2 mrkve
+1 petržel
+1/4 celeru
+1 cibule
 20 g sušené houby
 2 lžíce máslo
 2 lžíce hladká mouka
 3 stroužky česnek
 1 lžíce majoránka
 1 lžička kmín
-sůl, pepř`,
-    instructions: `Houby namoč na 30 minut do vlažné vody.
-Na másle zpěň cibuli, přidej mouku a udělej světlou jíšku.
-Zalij 1,5 litrem vody a rozšlehej, aby nebyly hrudky.
-Přidej zeleninu a brambory na kostičky, houby, kmín a sůl a vař asi 25 minut doměkka.
-Na konci přidej prolisovaný česnek a majoránku a dochuť pepřem.`,
+sůl
+pepř`,
+    instructions: `Houby namočíme na 30 minut do vlažné vody.
+Na másle zpěníme cibuli, přidáme mouku a uděláme světlou jíšku.
+Zalijeme 1,5 litrem vody a rozšleháme, aby nebyly hrudky.
+Přidáme zeleninu a brambory na kostičky, houby, kmín a sůl a vaříme asi 25 minut doměkka.
+Na konci přidáme prolisovaný česnek a majoránku a dochutíme pepřem.`,
   },
   {
     title: "Česnečka",
@@ -857,18 +898,18 @@ Na konci přidej prolisovaný česnek a majoránku a dochuť pepřem.`,
     servings: 4,
     minutes: 25,
     tags: ["polevka", "klasika", "bezmasa", "rychle"],
-    ingredients: `4 ks brambory
-8 stroužky česnek
+    ingredients: `4 brambory
+8 stroužků česnek
 1 lžička kmín
 1 lžička majoránka
 2 lžíce sádlo
 100 g strouhaný eidam
 4 plátky chleba
 sůl`,
-    instructions: `Brambory oloupej, nakrájej na kostičky a uvař v 1,2 litru osolené vody s kmínem asi 15 minut.
-Chleba nakrájej na kostky a opeč na sádle dokřupava.
-Polévku odstav a vmíchej prolisovaný česnek a majoránku. Česnek už nevař.
-Do talířů dej sýr a krutony a zalij horkou polévkou.`,
+    instructions: `Brambory oloupeme, nakrájíme na kostičky a uvaříme v 1,2 litru osolené vody s kmínem asi 15 minut.
+Chleba nakrájíme na kostky a opečeme na sádle dokřupava.
+Polévku odstavíme a vmícháme prolisovaný česnek a majoránku. Česnek už nevaříme.
+Do talířů dáme sýr a krutony a zalijeme je horkou polévkou.`,
   },
   {
     title: "Kulajda",
@@ -881,39 +922,40 @@ Do talířů dej sýr a krutony a zalij horkou polévkou.`,
 250 ml smetana ke šlehání
 2 lžíce hladká mouka
 1 lžička kmín
-1 ks bobkový list
+1 bobkový list
 1 svazek kopr
 2 lžíce ocet
-4 ks vejce
-sůl, pepř`,
-    instructions: `Brambory nakrájej na kostičky a vař v litru osolené vody s kmínem a bobkovým listem.
-Po 10 minutách přidej houby a vař dalších 10 minut.
-Smetanu rozmíchej s moukou, vlij do polévky a 5 minut provař.
-Dochuť octem, solí a pepřem, má být jemně kyselá. Vmíchej nasekaný kopr.
-Do vroucí vody s octem vyklepni vejce a vař 3 minuty. Do každého talíře dej jedno vejce.`,
+4 vejce
+sůl
+pepř`,
+    instructions: `Brambory nakrájíme na kostičky a vaříme v litru osolené vody s kmínem a bobkovým listem.
+Po 10 minutách přidáme houby a vaříme dalších 10 minut.
+Smetanu rozmícháme s moukou, vlijeme do polévky a 5 minut provaříme.
+Dochutíme octem, solí a pepřem, má být jemně kyselá. Vmícháme nasekaný kopr.
+Do vroucí vody s octem vyklepneme vejce a vaříme 3 minuty. Do každého talíře dáme jedno vejce.`,
   },
   {
     title: "Hovězí vývar s nudlemi",
     description: "Čistý vývar z hovězích kostí a masa se zeleninou a nudlemi.",
     servings: 6,
-    minutes: 210,
+    minutes: 240,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `500 g hovězí kosti
 400 g hovězí hrudí
-2 ks mrkev
-1 ks petržel
-1/4 ks celer
-1 ks cibule
-5 ks celý pepř
-3 ks nové koření
+2 mrkve
+1 petržel
+1/4 celeru
+1 cibule
+5 kuliček celého pepře
+3 kuličky nového koření
 200 g polévkové nudle
 sůl
 petrželka`,
-    instructions: `Kosti a maso zalij 3 litry studené vody a pomalu přiveď k varu. Pěnu sbírej.
-Přidej cibuli rozpůlenou a opečenou na plotně, pepř a nové koření a táhni na mírném ohni 3 hodiny. Nesmí bublat prudce, jinak se zakalí.
-Poslední půlhodinu přidej očištěnou zeleninu vcelku.
-Vývar přeceď, osol, maso a zeleninu nakrájej a vrať do něj.
-Nudle uvař zvlášť a dej je do talířů, zalij vývarem a posyp petrželkou.`,
+    instructions: `Kosti a maso zalijeme 3 litry studené vody a pomalu přivedeme k varu. Pěnu sbíráme.
+Přidáme cibuli rozpůlenou a opečenou na plotně, pepř a nové koření a necháme táhnout na mírném ohni 3 hodiny. Nesmí bublat prudce, jinak se zakalí.
+Poslední půlhodinu přidáme očištěnou zeleninu vcelku.
+Vývar přecedíme a osolíme, maso a zeleninu nakrájíme a vrátíme do něj.
+Nudle uvaříme zvlášť a dáme je do talířů, zalijeme vývarem a posypeme petrželkou.`,
   },
   {
     title: "Gulášová polévka",
@@ -923,19 +965,20 @@ Nudle uvař zvlášť a dej je do talířů, zalij vývarem a posyp petrželkou.
     tags: ["polevka", "klasika", "maso"],
     ingredients: `400 g hovězí plec
 400 g brambory
-3 ks cibule
+3 cibule
 2 lžíce sádlo
 2 lžíce sladká paprika
 1 lžíce rajský protlak
 1 lžička kmín
 1 lžička majoránka
 3 stroužky česnek
-sůl, pepř`,
-    instructions: `Na sádle orestuj nadrobno nakrájenou cibuli dohněda.
-Přidej maso na malé kostičky a opeč.
-Odstav, vmíchej papriku a protlak a zalij 2 litry vody. Přidej kmín a sůl.
-Vař asi hodinu, pak přidej brambory na kostičky a vař dalších 20 minut.
-Na konci přidej česnek a majoránku a dochuť pepřem.`,
+sůl
+pepř`,
+    instructions: `Na sádle orestujeme nadrobno nakrájenou cibuli dohněda.
+Přidáme maso na malé kostičky a opečeme.
+Odstavíme, vmícháme papriku a protlak a zalijeme 2 litry vody. Přidáme kmín a sůl.
+Vaříme asi hodinu, pak přidáme brambory na kostičky a vaříme dalších 20 minut.
+Na konci přidáme česnek a majoránku a dochutíme pepřem.`,
   },
   {
     title: "Čočková polévka",
@@ -945,19 +988,20 @@ Na konci přidej česnek a majoránku a dochuť pepřem.`,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `250 g hnědá čočka
 150 g uzené maso
-2 ks mrkev
-1 ks cibule
+2 mrkve
+1 cibule
 2 lžíce máslo
 1 lžíce hladká mouka
 2 stroužky česnek
 1 lžička majoránka
 1 lžíce ocet
-sůl, pepř`,
-    instructions: `Čočku propláchni a vař v 1,5 litru vody s uzeným asi 30 minut.
-Na másle zpěň cibuli, přidej mouku a udělej jíšku.
-Jíšku rozmíchej v polévce, přidej mrkev na kostičky a vař 15 minut.
-Uzené vyndej, nakrájej a vrať.
-Dochuť česnekem, majoránkou, octem, solí a pepřem.`,
+sůl
+pepř`,
+    instructions: `Čočku propláchneme a vaříme v 1,5 litru vody s uzeným asi 30 minut.
+Na másle zpěníme cibuli, přidáme mouku a uděláme jíšku.
+Jíšku rozmícháme v polévce, přidáme mrkev na kostičky a vaříme 15 minut.
+Uzené vyndáme, nakrájíme a vrátíme.
+Dochutíme česnekem, majoránkou, octem, solí a pepřem.`,
   },
   {
     title: "Zelňačka",
@@ -968,18 +1012,19 @@ Dochuť česnekem, majoránkou, octem, solí a pepřem.`,
     ingredients: `400 g kysané zelí
 300 g brambory
 150 g klobása
-1 ks cibule
+1 cibule
 2 lžíce sádlo
 1 lžíce sladká paprika
 1 lžička kmín
 200 ml zakysaná smetana
 1 lžíce hladká mouka
-sůl, pepř`,
-    instructions: `Na sádle orestuj cibuli a klobásu na kolečka.
-Odstav, vmíchej papriku a zalij 1,5 litrem vody.
-Přidej zelí, kmín a brambory na kostičky a vař asi 30 minut.
-Smetanu rozmíchej s moukou a trochou polévky, vlij zpět a 5 minut provař.
-Dochuť solí a pepřem.`,
+sůl
+pepř`,
+    instructions: `Na sádle orestujeme cibuli a klobásu na kolečka.
+Odstavíme, vmícháme papriku a zalijeme 1,5 litrem vody.
+Přidáme zelí, kmín a brambory na kostičky a vaříme asi 30 minut.
+Smetanu rozmícháme s moukou a trochou polévky, vlijeme zpět a 5 minut provaříme.
+Dochutíme solí a pepřem.`,
   },
   {
     title: "Fazolová polévka",
@@ -989,18 +1034,19 @@ Dochuť solí a pepřem.`,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `250 g bílé fazole
 150 g uzené maso
-1 ks mrkev
-1 ks cibule
+1 mrkev
+1 cibule
 2 lžíce sádlo
 1 lžíce hladká mouka
 1 lžička sladká paprika
 3 stroužky česnek
 1 lžička majoránka
-sůl, pepř`,
-    instructions: `Fazole namoč přes noc do studené vody.
-Sceď je, zalij 1,5 litrem čerstvé vody, přidej uzené a vař asi hodinu doměkka.
-Na sádle orestuj cibuli, přidej mouku a papriku a udělej jíšku.
-Jíšku rozmíchej v polévce, přidej mrkev na kostičky a vař 15 minut.
-Uzené nakrájej a vrať, dochuť česnekem, majoránkou, solí a pepřem.`,
+sůl
+pepř`,
+    instructions: `Fazole namočíme přes noc do studené vody.
+Scedíme je, zalijeme 1,5 litrem čerstvé vody, přidáme uzené a vaříme asi hodinu doměkka.
+Na sádle orestujeme cibuli, přidáme mouku a papriku a uděláme jíšku.
+Jíšku rozmícháme v polévce, přidáme mrkev na kostičky a vaříme 15 minut.
+Uzené nakrájíme a vrátíme, dochutíme česnekem, majoránkou, solí a pepřem.`,
   },
 ];
