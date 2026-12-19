@@ -24,6 +24,14 @@ const args = process.argv.slice(2);
 const zapsat = args.includes("--zapsat");
 const vlastnikIdx = args.indexOf("--vlastnik");
 const vlastnik = vlastnikIdx >= 0 ? args[vlastnikIdx + 1] : undefined;
+// --vynechat "Název;Název": recepty, které se nevloží (podobné jídlo už v DB je)
+const vynechatIdx = args.indexOf("--vynechat");
+const vynechat = new Set(
+  (vynechatIdx >= 0 ? args[vynechatIdx + 1] ?? "" : "")
+    .split(";")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean),
+);
 
 function kontrola() {
   const nazvy = new Set<string>();
@@ -81,6 +89,10 @@ async function zapis() {
   let vlozeno = 0;
   for (let i = 0; i < VSE.length; i++) {
     const r = VSE[i];
+    if (vynechat.has(r.title.toLowerCase())) {
+      console.log(`- vynecháno (--vynechat): ${r.title}`);
+      continue;
+    }
     const [existing] = await db
       .select({ id: recipes.id })
       .from(recipes)
