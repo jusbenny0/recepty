@@ -61,12 +61,12 @@ export function LoginForm() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">
-      <div className="w-full max-w-sm rounded-[24px] bg-wash p-7 sm:p-9">
+      <div className="w-full max-w-sm rounded-sm bg-wash p-7 sm:p-9">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm bg-green">
             <ChefHat className="h-6 w-6 text-white" strokeWidth={2.25} />
           </span>
-          <h1 className="font-heading text-[26px] font-bold leading-tight text-ink">
+          <h1 className="font-heading text-[26px] font-semibold leading-tight text-ink">
             Receptář
           </h1>
           <p className="max-w-[26ch] text-sm text-ink-2">

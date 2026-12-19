@@ -1,20 +1,22 @@
 @import "tailwindcss";
 
-/* Vizuální jazyk: varianta B "Čerstvá bylinka" — měkké, teplé, pohodové.
-   Barvy jen přes tyto tokeny (bg-paper, text-ink, border-rule…). */
+/* Vizuální jazyk „Cihlová“ (Adam 19. 12. 2026, stejný jako mobilní appka):
+   broskvové pozadí, krémová plocha, tmavě hnědé písmo, cihlová jen na hlavní akci
+   a aktivním stavu. Ostré rohy 2 px, linky místo stínů. Barvy jen přes tokeny. */
 @theme {
-  --color-paper: #ffffff;
-  --color-wash: #edf6ef;
-  --color-ink: #1f2d24;
-  --color-ink-2: #55665a;
-  --color-ink-3: #6a7a6e;
-  --color-rule: #e3ece5;
-  --color-rule-strong: #dcefe1;
-  --color-green: #23784a;
-  --color-green-hover: #1d6640;
-  --color-leaf: #2e8b57;
-  --color-heart: #e0485f;
-  --color-note: #fbf1c7;
+  /* paper = pozadí stránky (broskvová), wash = plocha karet a panelů (krémová) */
+  --color-paper: #f3e1d3;
+  --color-wash: #fffaf4;
+  --color-ink: #2a1a12;
+  --color-ink-2: #5c4436;
+  --color-ink-3: #6b5243;
+  --color-rule: #ead5c4;
+  --color-rule-strong: #e4c8b3;
+  --color-green: #9c3b22;
+  --color-green-hover: #82301b;
+  --color-leaf: #9c3b22;
+  --color-heart: #b3261e;
+  --color-note: #f8ecc4;
   --color-note-tape: #e3bf55;
   --color-danger: #b42318;
   --color-danger-wash: #fdf0ee;
@@ -26,10 +28,18 @@
   --color-border: var(--color-rule);
   --color-primary: var(--color-green);
 
-  --font-sans: var(--font-commissioner), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-commissioner), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-commissioner), ui-sans-serif, system-ui, sans-serif;
-  --font-handwriting: var(--font-commissioner), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-handwriting: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 3px;
+  --radius-3xl: 4px;
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -48,13 +58,13 @@
   }
   h1, h2, h3 {
     font-family: var(--font-heading);
-    font-weight: 650;
-    letter-spacing: -0.01em;
+    font-weight: 600;
+    letter-spacing: 0;
     font-optical-sizing: auto;
     text-wrap: balance;
   }
   ::selection {
-    background: #cfe3d4;
+    background: #ecc7b3;
     color: var(--color-ink);
   }
   :focus-visible {

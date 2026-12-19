@@ -48,7 +48,7 @@ function PasswordSuccessBanner({ message, password, onDismiss }: PasswordSuccess
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-[20px] bg-wash p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-sm bg-wash p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <CheckCircle2 className="h-5 w-5 shrink-0 text-green" />
         <div className="min-w-0 space-y-1">
@@ -56,7 +56,7 @@ function PasswordSuccessBanner({ message, password, onDismiss }: PasswordSuccess
           {password && (
             <p className="text-sm text-ink-2">
               Dočasné heslo:{" "}
-              <code className="nums rounded-full border border-rule-strong bg-paper px-2.5 py-0.5 font-semibold text-ink select-all">
+              <code className="nums rounded-sm border border-rule-strong bg-paper px-2.5 py-0.5 font-semibold text-ink select-all">
                 {password}
               </code>
             </p>
@@ -224,7 +224,7 @@ export function AdminUserManagement({
       )}
 
       {/* Section 1: Create New User */}
-      <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+      <section className="space-y-5 rounded-sm bg-wash p-5 sm:p-7">
         <div>
           <h2 className="font-heading text-[18px] font-semibold text-ink">
             Vytvořit nového uživatele
@@ -294,7 +294,7 @@ export function AdminUserManagement({
               type="checkbox"
               checked={newIsAdmin}
               onChange={(e) => setNewIsAdmin(e.target.checked)}
-              className="h-5 w-5 rounded-[6px] border-rule-strong text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+              className="h-5 w-5 rounded-sm border-rule-strong text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
               disabled={isCreating}
             />
             <Label htmlFor="create-is-admin" className="cursor-pointer font-normal text-ink-2">
@@ -320,7 +320,7 @@ export function AdminUserManagement({
 
       {/* Reset Password panel (if active) */}
       {resetUserId && (
-        <section className="space-y-4 rounded-[20px] bg-wash p-5 sm:p-7">
+        <section className="space-y-4 rounded-sm bg-wash p-5 sm:p-7">
           <div className="flex items-center justify-between">
             <h3 className="font-heading text-[18px] font-semibold text-ink">
               Reset hesla pro uživatele
@@ -386,7 +386,7 @@ export function AdminUserManagement({
       )}
 
       {/* Section 2: Users List */}
-      <section className="space-y-5 rounded-[20px] bg-wash p-5 sm:p-7">
+      <section className="space-y-5 rounded-sm bg-wash p-5 sm:p-7">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="font-heading text-[18px] font-semibold text-ink">
@@ -419,7 +419,7 @@ export function AdminUserManagement({
             return (
               <div
                 key={u.id}
-                className="flex flex-col gap-4 rounded-[14px] py-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-4 rounded-sm py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

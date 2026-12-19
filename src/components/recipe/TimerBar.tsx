@@ -48,7 +48,7 @@ export function TimerBar({ recipeId, compact = false, className }: TimerBarProps
       <Link
         href={`/recepty/${target.recipeId}`}
         className={cn(
-          "nums inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors",
+          "nums inline-flex h-11 shrink-0 items-center gap-2 rounded-sm px-4 text-sm font-semibold transition-colors",
           done ? "animate-pulse bg-heart text-white" : "bg-wash text-green hover:bg-rule-strong",
           className
         )}
@@ -89,7 +89,7 @@ function DoneTimerButton({ timer }: { timer: TimerRecord }) {
     <button
       type="button"
       onClick={() => ackTimer(timer.id)}
-      className="flex h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-heart px-6 text-base font-bold text-white animate-pulse"
+      className="flex h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-sm bg-heart px-6 text-base font-semibold text-white animate-pulse"
     >
       <Timer className="h-5 w-5 shrink-0" />
       <span className="truncate">Hotovo: {shortenLabel(timer.label)}, zastavit</span>
@@ -103,14 +103,14 @@ function TimerPill({ timer }: { timer: TimerRecord }) {
   const isPaused = timer.pausedRemaining !== null;
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-rule-strong bg-wash pl-4 pr-1.5 text-sm font-semibold text-ink">
+    <div className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border border-rule-strong bg-wash pl-4 pr-1.5 text-sm font-semibold text-ink">
       <span className="max-w-[7rem] truncate">{shortenLabel(timer.label)}</span>
-      <span className="nums font-bold text-green">{mmss}</span>
+      <span className="nums font-semibold text-green">{mmss}</span>
       <button
         type="button"
         onClick={() => (isPaused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
         aria-label={isPaused ? "Pokračovat v minutce" : "Pozastavit minutku"}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-rule-strong hover:text-ink"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-ink-3 hover:bg-rule-strong hover:text-ink"
       >
         {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
       </button>
@@ -118,7 +118,7 @@ function TimerPill({ timer }: { timer: TimerRecord }) {
         type="button"
         onClick={() => cancelTimer(timer.id)}
         aria-label="Zrušit minutku"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-rule-strong hover:text-ink"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-ink-3 hover:bg-rule-strong hover:text-ink"
       >
         <X className="h-4 w-4" />
       </button>

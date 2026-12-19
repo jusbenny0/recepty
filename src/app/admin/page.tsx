@@ -63,7 +63,7 @@ export default async function AdminPage() {
         </Link>
 
         <div>
-          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">
+          <h1 className="font-heading text-[26px] font-semibold leading-tight tracking-tight text-ink md:text-[32px]">
             Správa uživatelů
           </h1>
           <p className="mt-1 text-base text-ink-2">

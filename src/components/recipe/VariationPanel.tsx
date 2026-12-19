@@ -65,7 +65,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
       id="variace"
       className={cn(
         "scroll-mt-24 space-y-4 transition-colors duration-500",
-        highlight && "rounded-[20px] bg-wash p-4"
+        highlight && "rounded-sm bg-wash p-4"
       )}
     >
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Variace receptu">
@@ -75,7 +75,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
           aria-selected={selectedId === null}
           onClick={() => onSelect(null)}
           className={cn(
-            "min-h-[44px] cursor-pointer rounded-full px-4 text-sm font-semibold transition-colors",
+            "min-h-[44px] cursor-pointer rounded-sm px-4 text-sm font-semibold transition-colors",
             selectedId === null
               ? "bg-green text-white"
               : "bg-wash text-ink-2 hover:bg-rule-strong"
@@ -91,7 +91,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
             aria-selected={selectedId === variation.id}
             onClick={() => onSelect(variation.id)}
             className={cn(
-              "min-h-[44px] cursor-pointer rounded-full px-4 text-sm font-semibold transition-colors",
+              "min-h-[44px] cursor-pointer rounded-sm px-4 text-sm font-semibold transition-colors",
               selectedId === variation.id
                 ? "bg-green text-white"
                 : "bg-wash text-ink-2 hover:bg-rule-strong"
@@ -104,7 +104,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-full px-4 text-sm font-semibold text-ink-3 hover:text-green"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-sm px-4 text-sm font-semibold text-ink-3 hover:text-green"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Přidat variaci</span>
@@ -117,10 +117,10 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
           <p className="text-sm text-ink-2">{selected.description}</p>
           {canManage && (
             <div className="flex shrink-0">
-              <button type="button" onClick={() => openEditor(selected)} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-green" aria-label="Upravit variaci">
+              <button type="button" onClick={() => openEditor(selected)} className="flex h-11 w-11 items-center justify-center rounded-sm text-ink-3 hover:text-green" aria-label="Upravit variaci">
                 <Edit3 className="h-4 w-4" />
               </button>
-              <button type="button" onClick={() => remove(selected)} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-danger" aria-label="Smazat variaci">
+              <button type="button" onClick={() => remove(selected)} className="flex h-11 w-11 items-center justify-center rounded-sm text-ink-3 hover:text-danger" aria-label="Smazat variaci">
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
@@ -145,10 +145,10 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
       )}
 
       {editing && (
-        <form onSubmit={save} className="space-y-4 rounded-[20px] bg-wash p-4 sm:p-6">
+        <form onSubmit={save} className="space-y-4 rounded-sm bg-wash p-4 sm:p-6">
           <div className="flex items-center justify-between">
             <h3 className="font-heading text-lg font-semibold text-ink">{editing === "new" ? "Nová variace" : "Upravit variaci"}</h3>
-            <button type="button" onClick={() => setEditing(null)} aria-label="Zavřít" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink">
+            <button type="button" onClick={() => setEditing(null)} aria-label="Zavřít" className="flex h-11 w-11 items-center justify-center rounded-sm text-ink-3 hover:text-ink">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -158,10 +158,10 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
             <summary className="cursor-pointer text-sm font-semibold text-green">Strukturované změny surovin</summary>
             <div className="mt-3 space-y-3">
               {changes.ingredients.map((change, index) => (
-                <div key={index} className="space-y-2 rounded-2xl bg-paper p-3">
+                <div key={index} className="space-y-2 rounded-sm bg-paper p-3">
                   <div className="flex gap-2">
                     <select
-                      className="h-10 rounded-full border border-rule-strong px-3"
+                      className="h-10 rounded-sm border border-rule-strong px-3"
                       value={change.type}
                       onChange={(e) => {
                         const type = e.target.value;
@@ -173,12 +173,12 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
                       <option value="remove">Odebrat</option>
                       <option value="replace">Nahradit</option>
                     </select>
-                    <button type="button" onClick={() => setChanges((current) => ({ ...current, ingredients: current.ingredients.filter((_, i) => i !== index) }))} aria-label="Odebrat změnu" className="flex h-10 w-10 items-center justify-center rounded-full text-danger">
+                    <button type="button" onClick={() => setChanges((current) => ({ ...current, ingredients: current.ingredients.filter((_, i) => i !== index) }))} aria-label="Odebrat změnu" className="flex h-10 w-10 items-center justify-center rounded-sm text-danger">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                   {change.type !== "add" && (
-                    <select className="h-10 w-full rounded-full border border-rule-strong px-3" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>
+                    <select className="h-10 w-full rounded-sm border border-rule-strong px-3" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>
                       {baseIngredients.map((ingredient) => <option key={ingredient.name} value={ingredient.name}>{ingredient.name}</option>)}
                     </select>
                   )}

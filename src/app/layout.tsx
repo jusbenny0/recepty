@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Commissioner } from "next/font/google";
+import { Atkinson_Hyperlegible_Next } from "next/font/google";
 import "./globals.css";
 
-// Písmo: varianta B "Čerstvá bylinka" — jediná rodina Commissioner (přátelský
-// humanistický sans), žádný serif ani ručně psaný doplněk.
-const commissioner = Commissioner({
-  variable: "--font-commissioner",
+// Písmo: Atkinson Hyperlegible Next, dobře čitelné i pro starší oči (stejné jako appka).
+const atkinson = Atkinson_Hyperlegible_Next({
+  variable: "--font-atkinson",
+  weight: ["400", "500", "600"],
+  adjustFontFallback: false,
   subsets: ["latin", "latin-ext"],
   display: "swap",
 });
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#2a1a12",
   width: "device-width",
   initialScale: 1,
 };
@@ -62,7 +63,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="cs" className={`${commissioner.variable} h-full`}>
+    <html lang="cs" className={`${atkinson.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-paper text-ink font-sans antialiased">
         {children}
       </body>

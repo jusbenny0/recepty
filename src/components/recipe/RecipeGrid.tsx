@@ -145,7 +145,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
   if (recipes.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <p className="font-heading text-xl font-bold text-ink">
+        <p className="font-heading text-xl font-semibold text-ink">
           {!currentUserId
             ? "V kuchařce zatím nejsou žádné veřejné recepty."
             : "Váš receptář je zatím prázdný."}
@@ -193,7 +193,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
             onClick={() => setOnlyFavorites((prev) => !prev)}
             aria-pressed={onlyFavorites}
             className={cn(
-              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full px-4 sm:px-5 text-sm font-bold transition-colors cursor-pointer",
+              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm px-4 sm:px-5 text-sm font-semibold transition-colors cursor-pointer",
               onlyFavorites ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
             )}
           >
@@ -210,7 +210,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
               type="button"
               onClick={() => setSelectedTag(null)}
               className={cn(
-                "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
+                "shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
                 selectedTag === null ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
@@ -224,7 +224,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
                   type="button"
                   onClick={() => setSelectedTag(isSelected ? null : tag)}
                   className={cn(
-                    "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
+                    "shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
                     isSelected ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
                   )}
                 >
@@ -239,7 +239,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
       {/* Oblíbené — horizontální řada, jen pokud uživatel nějaké oblíbené má */}
       {showFavoriteShelf && (
         <div className="space-y-3">
-          <h2 className="font-heading text-xl font-bold text-ink">Oblíbené</h2>
+          <h2 className="font-heading text-xl font-semibold text-ink">Oblíbené</h2>
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
             {favoriteRecipes.map((recipe) => (
               <div key={recipe.id} className="w-[220px] shrink-0 sm:w-[260px]">
@@ -258,10 +258,10 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
 
       {/* Mřížka nebo prázdný výsledek */}
       <div className="space-y-3">
-        {showFavoriteShelf && <h2 className="font-heading text-xl font-bold text-ink">Všechny recepty</h2>}
+        {showFavoriteShelf && <h2 className="font-heading text-xl font-semibold text-ink">Všechny recepty</h2>}
         {filteredRecipes.length === 0 ? (
           <div className="flex flex-col items-center gap-4 py-16 text-center">
-            <p className="font-heading text-xl font-bold text-ink">
+            <p className="font-heading text-xl font-semibold text-ink">
               {searchQuery
                 ? `Pro „${searchQuery}“ nebyl nalezen žádný recept.`
                 : selectedTag

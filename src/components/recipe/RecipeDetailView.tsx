@@ -571,7 +571,7 @@ export function RecipeDetailView({
             recipeTimers.some((t) => t.doneAck) ? "pb-56" : "pb-40"
           )}
         >
-          <div className="rounded-[20px] bg-wash p-5 sm:p-6">
+          <div className="rounded-sm bg-wash p-5 sm:p-6">
             <IngredientsList
               key={`cooking-${variationKey}-${ingredientsResetSignal}`}
               recipeId={recipe.id}
@@ -592,14 +592,14 @@ export function RecipeDetailView({
                   onClick={() => toggleStepDim(idx)}
                   data-cooking-step={idx}
                   className={cn(
-                    "flex cursor-pointer items-start gap-4 rounded-[20px] px-4 py-5 select-none",
+                    "flex cursor-pointer items-start gap-4 rounded-sm px-4 py-5 select-none",
                     isActive ? "animate-step-in bg-wash" : "bg-transparent",
                     isDimmed && "opacity-50"
                   )}
                 >
                   <span
                     className={cn(
-                      "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-heading text-xl font-semibold",
+                      "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-sm font-heading text-xl font-semibold",
                       isDimmed || isActive ? "bg-green text-white" : "bg-wash text-green"
                     )}
                   >
@@ -774,7 +774,7 @@ export function RecipeDetailView({
           </div>
 
           <div className="order-1 lg:order-2">
-            <div className="relative aspect-4/3 w-full overflow-hidden rounded-[20px] bg-wash">
+            <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-wash">
               <Image
                 src={photoUrl}
                 alt={recipe.title}
@@ -810,7 +810,7 @@ export function RecipeDetailView({
         {/* Recipe Body: Ingredients & Instructions + Notes */}
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left Column: Servings Stepper + Ingredients (lg:col-span-4) */}
-          <div className="space-y-6 rounded-[20px] bg-wash p-6 lg:sticky lg:top-24 lg:col-span-4 lg:p-8">
+          <div className="space-y-6 rounded-sm bg-wash p-6 lg:sticky lg:top-24 lg:col-span-4 lg:p-8">
             {/* Servings Stepper */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -913,13 +913,13 @@ export function RecipeDetailView({
                       }}
                       aria-pressed={isDone}
                       className={cn(
-                        "flex min-h-[44px] w-full cursor-pointer items-start gap-4 rounded-[20px] px-3 py-3 text-left select-none transition-colors",
+                        "flex min-h-[44px] w-full cursor-pointer items-start gap-4 rounded-sm px-3 py-3 text-left select-none transition-colors",
                         isDone ? "bg-transparent" : "hover:bg-wash"
                       )}
                     >
                       <span
                         className={cn(
-                          "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-heading text-xl font-semibold",
+                          "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-sm font-heading text-xl font-semibold",
                           isDone ? "bg-green text-white" : "bg-wash text-green"
                         )}
                       >
@@ -1042,7 +1042,7 @@ function StepTimerButton({
       <button
         type="button"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-12 min-h-[48px] items-center gap-2 rounded-full bg-wash px-5 text-[15px] font-bold text-green"
+        className="flex h-12 min-h-[48px] items-center gap-2 rounded-sm bg-wash px-5 text-[15px] font-semibold text-green"
       >
         <Timer className="h-5 w-5 shrink-0" />
         <span className="nums">Minutka běží · {formatRemaining(remaining)}</span>
@@ -1057,7 +1057,7 @@ function StepTimerButton({
         e.stopPropagation();
         startTimer(recipeId, label, seconds, sourceKey);
       }}
-      className="flex h-12 min-h-[48px] items-center gap-2 rounded-full bg-wash px-5 text-[15px] font-bold text-green transition-colors hover:bg-rule-strong"
+      className="flex h-12 min-h-[48px] items-center gap-2 rounded-sm bg-wash px-5 text-[15px] font-semibold text-green transition-colors hover:bg-rule-strong"
     >
       <Timer className="h-5 w-5 shrink-0" />
       <span>Spustit minutku {minutesLabel}</span>

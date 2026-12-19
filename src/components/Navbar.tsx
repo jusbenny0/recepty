@@ -44,17 +44,17 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
   };
 
   const logoClassName =
-    "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-bold text-ink transition-opacity hover:opacity-80 sm:text-xl";
+    "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-semibold text-ink transition-opacity hover:opacity-80 sm:text-xl";
 
   const logoMark = (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green">
       <ChefHat className="h-5 w-5 text-white" strokeWidth={2.25} />
     </span>
   );
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-paper">
+      <header className="sticky top-0 z-40 w-full border-b border-rule bg-wash">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 lg:px-10">
           {sidebarRecipes && sidebarRecipes.length > 0 ? (
             <button
