@@ -3,8 +3,9 @@ import { Navbar } from "@/components/Navbar";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
-import { eq, sql, desc, or, and } from "drizzle-orm";
+import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { visibleRecipeCondition } from "@/lib/recipe-access";
 import { getCookingInfo } from "@/lib/cooking";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +22,7 @@ export default async function RecipesPage() {
     redirect("/login");
   }
 
-  const visibilityCondition = or(
-    eq(recipes.visibility, "public"),
-    eq(recipes.user_id, session.user.id)
-  );
+  const visibilityCondition = visibleRecipeCondition(session.user.id);
 
   const isFavExpr = sql<boolean>`case when ${userFavorites.id} is not null then true else false end`;
   const isFavOrderExpr = sql`case when ${userFavorites.id} is not null then 1 else 0 end`;

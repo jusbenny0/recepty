@@ -4,8 +4,9 @@ import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { db } from "@/db";
 import { recipes, user as userTable } from "@/db/schema";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
 import { compareRecipeTitles } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -54,23 +55,19 @@ export default async function EditRecipePage({
     redirect("/set-password");
   }
 
-  const isOwner = recipe.user_id === session.user.id;
-  const isAdmin = Boolean(currentUser?.isAdmin);
+  const access = await getRecipeAccess(recipe, { id: session.user.id, isAdmin: currentUser?.isAdmin });
 
-  // If private recipe and user is not author or admin, return 404
-  if (recipe.visibility === "private" && !isOwner && !isAdmin) {
+  // If private recipe and user is not author, editor or admin, return 404
+  if (!access.canView) {
     notFound();
   }
 
   // If user is not authorized to edit, redirect to recipe detail
-  if (!isOwner && !isAdmin) {
+  if (!access.canEdit) {
     redirect(`/recepty/${id}`);
   }
 
-  const visibilityCondition = or(
-    eq(recipes.visibility, "public"),
-    eq(recipes.user_id, session.user.id)
-  );
+  const visibilityCondition = visibleRecipeCondition(session.user.id);
 
   const tagRows = await db
     .select({ tags: recipes.tags })
@@ -89,7 +86,7 @@ export default async function EditRecipePage({
     <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
-        <RecipeForm initialData={recipe} existingTags={existingTags} />
+        <RecipeForm initialData={recipe} existingTags={existingTags} canChangeVisibility={access.canChangeVisibility} />
       </main>
     </div>
   );

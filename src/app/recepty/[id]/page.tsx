@@ -11,6 +11,8 @@ import { getShareInfo } from "@/lib/shares";
 import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { pool } from "@/db";
+import { getRecipeAccess } from "@/lib/recipe-access";
+import { getCopiedFrom, listEditors } from "@/lib/recipe-editors";
 
 export const dynamic = "force-dynamic";
 
@@ -91,21 +93,17 @@ export default async function RecipeDetailPage({
   if (!recipe) {
     notFound();
   }
-  let isOwner = false;
-  let isAdmin = false;
   let isFavorite = false;
+  const [u] = await db
+    .select({ id: userTable.id, isAdmin: userTable.isAdmin })
+    .from(userTable)
+    .where(eq(userTable.id, session.user.id))
+    .limit(1);
+  const viewer = { id: session.user.id, isAdmin: Boolean(u?.isAdmin) };
+  const access = await getRecipeAccess(recipe, viewer);
+  const { isOwner, isAdmin } = access;
 
-  if (session?.user) {
-    const [u] = await db
-      .select({ id: userTable.id, isAdmin: userTable.isAdmin })
-      .from(userTable)
-      .where(eq(userTable.id, session.user.id))
-      .limit(1);
-
-    if (u) {
-      isAdmin = Boolean(u.isAdmin);
-      isOwner = recipe.user_id === u.id;
-    }
+  {
 
     const [fav] = await db
       .select({ id: userFavorites.id })
@@ -116,13 +114,13 @@ export default async function RecipeDetailPage({
     isFavorite = Boolean(fav);
   }
 
-  // Private recipe: only owner or admin can view; everyone else gets 404
-  if (recipe.visibility === "private" && !isOwner && !isAdmin) {
+  // Private recipe: only owner, editor or admin can view; everyone else gets 404
+  if (!access.canView) {
     notFound();
   }
 
-  const canEdit = isOwner || isAdmin;
-  const canManageNotes = isOwner || isAdmin;
+  const canEdit = access.canEdit;
+  const canManageNotes = access.canEdit;
 
   // Variace (sticky notes): vidí je každý, kdo vidí recept; upravovat je smí jen autor nebo admin
   const notes = await db
@@ -156,7 +154,7 @@ export default async function RecipeDetailPage({
 
   // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
   const now = new Date();
-  const [cookingMap, todayRes, shareInfo] = await Promise.all([
+  const [cookingMap, todayRes, shareInfo, editors, copiedFrom] = await Promise.all([
     getCookingInfo([id], session.user.id, now),
     pool.query(
       `SELECT id FROM recipe_decisions
@@ -166,6 +164,8 @@ export default async function RecipeDetailPage({
       [session.user.id, id, pragueDate(now)]
     ),
     getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+    access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
+    getCopiedFrom(recipe, viewer),
   ]);
   const share = shareInfo ? { ...shareInfo, qr_svg: await qrSvg(shareInfo.url) } : null;
   const siteHost = new URL(resolveAuthBaseUrl()).host;
@@ -182,12 +182,16 @@ export default async function RecipeDetailPage({
       ownerName={ownerName}
       user={session.user}
       canEdit={canEdit}
+      canDelete={access.canDelete}
+      canManageEditors={access.canManageEditors}
+      editors={editors}
+      copiedFrom={copiedFrom}
       canManageNotes={canManageNotes}
       isLoggedIn={Boolean(session?.user)}
       cooking={cookingMap.get(id) ?? null}
       todayDecisionId={todayRes.rows[0]?.id ?? null}
       share={share}
-      canShare={true}
+      canShare={recipe.visibility === "public" || access.canChangeVisibility}
       siteHost={siteHost}
     />
   );

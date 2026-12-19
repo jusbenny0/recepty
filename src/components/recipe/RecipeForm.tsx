@@ -29,6 +29,8 @@ interface RecipeFormProps {
   };
   /** Existující štítky viditelné uživateli (vlastní + veřejné recepty), pro návrhy pod polem štítků. */
   existingTags?: string[];
+  /** false = editor receptu: viditelnost mění jen vlastník, přepínač se neukazuje a neposílá */
+  canChangeVisibility?: boolean;
 }
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
@@ -47,7 +49,7 @@ function Section({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) {
+export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true }: RecipeFormProps) {
   const router = useRouter();
   const isEditing = Boolean(initialData?.id);
 
@@ -163,7 +165,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
       formData.append("tags", JSON.stringify(tags));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
-      formData.append("visibility", visibility);
+      if (canChangeVisibility) formData.append("visibility", visibility);
 
       if (selectedFile) {
         formData.append("photo", selectedFile);
@@ -479,6 +481,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
           )}
         </div>
 
+        {canChangeVisibility && (
         <div className="space-y-2">
           <Label id="visibility-label">Viditelnost receptu</Label>
           <div
@@ -517,6 +520,7 @@ export function RecipeForm({ initialData, existingTags = [] }: RecipeFormProps) 
               : "Recept uvidí všichni přihlášení uživatelé."}
           </p>
         </div>
+        )}
       </Section>
 
       {/* Submit: desktop/tablet inline, mobile sticky bottom bar */}

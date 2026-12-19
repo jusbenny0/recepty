@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { visibleRecipeCondition } from "@/lib/recipe-access";
 import { db } from "@/db";
 import { recipes, user as userTable } from "@/db/schema";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { compareRecipeTitles } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -31,10 +32,7 @@ export default async function NewRecipePage() {
     redirect("/set-password");
   }
 
-  const visibilityCondition = or(
-    eq(recipes.visibility, "public"),
-    eq(recipes.user_id, session.user.id)
-  );
+  const visibilityCondition = visibleRecipeCondition(session.user.id);
 
   const tagRows = await db
     .select({ tags: recipes.tags })

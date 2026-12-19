@@ -35,6 +35,8 @@ import type { CookingInfo } from "@/lib/cooking";
 import { RecipePrintSheet } from "@/components/recipe/RecipePrintSheet";
 import { CookTodayButton } from "@/components/recipe/CookTodayButton";
 import { ShareRecipeButton, type ShareState } from "@/components/recipe/ShareRecipeButton";
+import { RecipeEditorsButton, type EditorInfo } from "@/components/recipe/RecipeEditorsButton";
+import { CopyRecipeButton } from "@/components/recipe/CopyRecipeButton";
 import {
   startTimer,
   useTimersForRecipe,
@@ -69,6 +71,14 @@ interface RecipeDetailViewProps {
   ownerName?: string | null;
   user: NavbarUser;
   canEdit?: boolean;
+  /** smazat recept smí jen vlastník a admin (editor ne) */
+  canDelete?: boolean;
+  /** „Upravit lidi“: vlastník a admin */
+  canManageEditors?: boolean;
+  /** editoři receptu (vidí je vlastník, editoři a admin) */
+  editors?: EditorInfo[];
+  /** kopie receptu: „Podle receptu …“ (id null = originál zmizel nebo ho nevidíte) */
+  copiedFrom?: { id: number | null; title: string; owner: string | null } | null;
   canManageNotes?: boolean;
   isLoggedIn?: boolean;
   /** Údaje o vaření (plán 5.5) */
@@ -102,6 +112,10 @@ export function RecipeDetailView({
   ownerName = null,
   user,
   canEdit = true,
+  canDelete = canEdit,
+  canManageEditors = false,
+  editors = [],
+  copiedFrom = null,
   canManageNotes = true,
   isLoggedIn = false,
   cooking = null,
@@ -682,7 +696,7 @@ export function RecipeDetailView({
   // NORMAL RECIPE DETAIL VIEW
   // ==========================================
   const metaParts: string[] = [];
-  if (ownerName && !canEdit) metaParts.push(`Recept od ${ownerName}`);
+  if (ownerName && !canDelete) metaParts.push(`Recept od ${ownerName}`);
   metaParts.push(`${baseServings} ${pluralizeServings(baseServings)}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
   metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
@@ -733,6 +747,27 @@ export function RecipeDetailView({
               </h1>
               <p className="mt-2 text-sm text-ink-3">{metaParts.join(" · ")}</p>
               {cookingLine && <p className="mt-1 text-sm text-ink-3">{cookingLine}</p>}
+              {copiedFrom && (
+                <p className="mt-1 text-sm text-ink-3 break-words [overflow-wrap:anywhere]">
+                  Podle receptu{" "}
+                  {copiedFrom.id !== null ? (
+                    <Link
+                      href={`/recepty/${copiedFrom.id}`}
+                      className="font-semibold text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink hover:decoration-green"
+                    >
+                      {copiedFrom.title}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-ink-2">{copiedFrom.title}</span>
+                  )}
+                  {copiedFrom.owner && <> od {copiedFrom.owner}</>}
+                </p>
+              )}
+              {editors.length > 0 && (
+                <p className="mt-1 text-sm text-ink-3 break-words [overflow-wrap:anywhere]">
+                  Upravují také: {editors.map((e) => e.displayUsername || e.username).filter(Boolean).join(", ")}
+                </p>
+              )}
             </div>
 
             {recipe.description && (
@@ -758,17 +793,23 @@ export function RecipeDetailView({
                 <span>Tisk</span>
               </Button>
               <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />
+              {isLoggedIn && <CopyRecipeButton recipeId={recipe.id} />}
             </div>
 
             {canEdit && (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Link href={`/recepty/${recipe.id}/upravit`}>
                   <Button type="button" variant="outline" size="sm">
                     <Edit3 className="h-4 w-4" />
                     <span>Upravit</span>
                   </Button>
                 </Link>
-                <DeleteRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} variant="desktop" />
+                {canManageEditors && (
+                  <RecipeEditorsButton recipeId={recipe.id} ownerId={recipe.user_id ?? null} initialEditors={editors} />
+                )}
+                {canDelete && (
+                  <DeleteRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} variant="desktop" />
+                )}
               </div>
             )}
           </div>
