@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import { NO_STORE, badRequest, parseIntParam, requireApiUser, serverError } from "@/lib/appka-api";
 import { COOKING, pragueDate } from "@/lib/cooking";
+import { visibleRecipeSql } from "@/lib/recipe-access";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
        JOIN recipes r ON r.id = d.recipe_id
        JOIN "user" u ON u.id = d.user_id
        WHERE d.decision = 'cook'
-         AND (r.visibility = 'public' OR r.user_id = $1)
+         AND ${visibleRecipeSql("r", "$1")}
          ${scopeSql}
          AND ($2::timestamptz IS NULL OR d.created_at < $2::timestamptz)
        ORDER BY d.created_at DESC, d.id DESC

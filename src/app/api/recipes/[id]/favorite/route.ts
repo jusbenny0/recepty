@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { recipes, userFavorites } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireAuthorizedSession } from "@/lib/auth-access";
+import { getRecipeAccess } from "@/lib/recipe-access";
 
 export async function POST(
   request: Request,
@@ -37,8 +38,8 @@ export async function POST(
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // A user can only favorite recipes visible to them (public or their own private)
-    if (recipe.visibility === "private" && recipe.user_id !== user.id && !user.isAdmin) {
+    // A user can only favorite recipes visible to them (public, own or edited private)
+    if (!(await getRecipeAccess(recipe, user)).canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 

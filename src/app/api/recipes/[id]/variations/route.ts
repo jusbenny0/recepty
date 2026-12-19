@@ -1,21 +1,17 @@
 import { NextResponse } from "next/server";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { recipeVariations, recipes, user as userTable } from "@/db/schema";
+import { recipeVariations } from "@/db/schema";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
+import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
 import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { EMPTY_VARIATION_CHANGES, parseVariationChanges } from "@/lib/variations";
 
 async function visibleRecipe(recipeId: number) {
-  const [recipe] = await db.select({ id: recipes.id, user_id: recipes.user_id, visibility: recipes.visibility })
-    .from(recipes).where(eq(recipes.id, recipeId)).limit(1);
-  if (!recipe) return null;
   const { session } = await getSessionAccess();
-  if (recipe.visibility !== "private") return recipe;
   if (!session?.user) return null;
-  const [viewer] = await db.select({ isAdmin: userTable.isAdmin }).from(userTable)
-    .where(eq(userTable.id, session.user.id)).limit(1);
-  return recipe.user_id === session.user.id || viewer?.isAdmin ? recipe : null;
+  const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id));
+  return loaded && loaded.access.canView ? loaded.recipe : null;
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -39,10 +35,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let photoKey: string | null = null;
   try {
     const { user } = await requireAuthorizedSession();
-    const [recipe] = await db.select({ id: recipes.id, user_id: recipes.user_id }).from(recipes)
-      .where(eq(recipes.id, recipeId)).limit(1);
-    if (!recipe) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    if (recipe.user_id !== user.id && !user.isAdmin) return NextResponse.json({ error: "Nemáte oprávnění přidat variaci" }, { status: 403 });
+    const loaded = await loadRecipeAccess(recipeId, user);
+    if (!loaded || !loaded.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění přidat variaci" }, { status: 403 });
 
     const form = await request.formData();
     const name = String(form.get("name") ?? "").trim();

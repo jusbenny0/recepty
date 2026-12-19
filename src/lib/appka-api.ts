@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import type { Ingredient } from "@/db/schema";
 import { requireAuthorizedSession } from "@/lib/auth-access";
+import { visibleRecipeSql } from "@/lib/recipe-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING, type CookingInfo } from "@/lib/cooking";
 
 export const NO_STORE = { "Cache-Control": "no-store" };
@@ -110,7 +111,7 @@ export interface ApiRecipe {
 }
 
 /**
- * Celé recepty ve tvaru 6.4 „recipe“ (jen viditelné: public + vlastní).
+ * Celé recepty ve tvaru 6.4 „recipe“ (jen viditelné: public, vlastní a editované).
  * Pořadí odpovídá `ids`; neviditelné a neexistující vynechá.
  */
 export async function loadApiRecipes(ids: number[], userId: string, now: Date): Promise<ApiRecipe[]> {
@@ -121,7 +122,7 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
             (f.id IS NOT NULL) AS is_favorite
      FROM recipes r
      LEFT JOIN user_favorites f ON f.recipe_id = r.id AND f.user_id = $2
-     WHERE r.id = ANY($1::int[]) AND (r.visibility = 'public' OR r.user_id = $2)`,
+     WHERE r.id = ANY($1::int[]) AND ${visibleRecipeSql("r", "$2")}`,
     [ids, userId]
   );
   const [cooking, prefs] = await Promise.all([getCookingInfo(ids, userId, now), getPreferences(ids, userId)]);

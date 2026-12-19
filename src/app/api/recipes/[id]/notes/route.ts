@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, stickyNotes, PASTEL_COLORS, PastelColor, user as userTable } from "@/db/schema";
+import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
+import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
 
 export async function GET(
   _request: Request,
@@ -16,38 +17,17 @@ export async function GET(
   }
 
   try {
-    const [recipe] = await db
-      .select({ id: recipes.id, user_id: recipes.user_id, visibility: recipes.visibility })
-      .from(recipes)
-      .where(eq(recipes.id, recipeId));
-
-    if (!recipe) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
     const { session } = await getSessionAccess();
-    let isOwner = false;
-    let isAdmin = false;
-
-    if (session?.user) {
-      const [u] = await db
-        .select({ id: userTable.id, isAdmin: userTable.isAdmin })
-        .from(userTable)
-        .where(eq(userTable.id, session.user.id))
-        .limit(1);
-
-      if (u) {
-        isAdmin = Boolean(u.isAdmin);
-        isOwner = recipe.user_id === u.id;
-      }
+    if (!session?.user) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
-
-    if (recipe.visibility === "private" && !isOwner && !isAdmin) {
+    const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id));
+    if (!loaded || !loaded.access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Sticky notes: only owner and admin can view notes
-    if (!isOwner && !isAdmin) {
+    // Sticky notes: only owner, editor and admin can view notes
+    if (!loaded.access.canEdit) {
       return NextResponse.json({ error: "Nemáte přístup k poznámkám" }, { status: 403 });
     }
 
@@ -88,17 +68,13 @@ export async function POST(
   }
 
   try {
-    const [recipe] = await db
-      .select({ id: recipes.id, user_id: recipes.user_id })
-      .from(recipes)
-      .where(eq(recipes.id, recipeId));
-
-    if (!recipe) {
+    // Poznámky spravuje, kdo smí recept upravovat (vlastník, editor, admin)
+    const loaded = await loadRecipeAccess(recipeId, currentUser);
+    if (!loaded || !loaded.access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Only owner or admin may add sticky notes
-    if (recipe.user_id !== currentUser.id && !currentUser.isAdmin) {
+    if (!loaded.access.canEdit) {
       return NextResponse.json(
         { error: "Nemáte oprávnění přidávat poznámky k tomuto receptu" },
         { status: 403 }

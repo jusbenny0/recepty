@@ -10,6 +10,7 @@
  */
 import { pool } from "@/db";
 import type { DecisionKind, Ingredient } from "@/db/schema";
+import { visibleRecipeSql } from "@/lib/recipe-access";
 
 export const COOKING = {
   COOLDOWN_DAYS: 14, // RA3: 7 nebo 14
@@ -119,7 +120,7 @@ export async function getLunchCandidates(
     vis AS (
       SELECT r.id, r.tags, r.ingredients
       FROM recipes r
-      WHERE (r.visibility = 'public' OR r.user_id = $1)
+      WHERE ${visibleRecipeSql("r", "$1")}
         AND EXISTS (SELECT 1 FROM unnest(r.tags) AS t WHERE lower(t) = lower($2))
     ),
     block AS (
@@ -373,7 +374,7 @@ export async function getTodayCook(
      JOIN recipes r ON r.id = d.recipe_id
      WHERE d.user_id = $1 AND d.decision = 'cook'
        AND (d.created_at AT TIME ZONE 'Europe/Prague')::date = ($3::timestamptz AT TIME ZONE 'Europe/Prague')::date
-       AND (r.visibility = 'public' OR r.user_id = $1)
+       AND ${visibleRecipeSql("r", "$1")}
        AND EXISTS (SELECT 1 FROM unnest(r.tags) AS t WHERE lower(t) = lower($2))
      ORDER BY d.created_at DESC, d.id DESC
      LIMIT 1`,
@@ -382,10 +383,10 @@ export async function getTodayCook(
   return res.rows[0] ?? null;
 }
 
-/** Vidí účet recept? (public + vlastní soukromé, stejně jako GET /api/recipes) */
+/** Vidí účet recept? (public + vlastní a editované soukromé, stejně jako GET /api/recipes) */
 export async function isRecipeVisible(recipeId: number, userId: string): Promise<boolean> {
   const res = await pool.query(
-    `SELECT 1 FROM recipes WHERE id = $1 AND (visibility = 'public' OR user_id = $2)`,
+    `SELECT 1 FROM recipes r WHERE r.id = $1 AND ${visibleRecipeSql("r", "$2")}`,
     [recipeId, userId]
   );
   return (res.rowCount ?? 0) > 0;
@@ -411,7 +412,7 @@ export async function recordDecision(
   try {
     await client.query("BEGIN");
     const vis = await client.query(
-      `SELECT 1 FROM recipes WHERE id = $1 AND (visibility = 'public' OR user_id = $2)`,
+      `SELECT 1 FROM recipes r WHERE r.id = $1 AND ${visibleRecipeSql("r", "$2")}`,
       [recipeId, userId]
     );
     if ((vis.rowCount ?? 0) === 0) {

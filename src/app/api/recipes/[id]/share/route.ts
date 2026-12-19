@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
-import { pool } from "@/db";
 import { NO_STORE, apiError, badRequest, notFound, parseId, requireApiUser, serverError } from "@/lib/appka-api";
 import { createShare, getActiveShare, revokeShare, shareUrl } from "@/lib/shares";
 import { qrSvg } from "@/lib/qr";
+import { loadRecipeAccess } from "@/lib/recipe-access";
 
 /**
  * Sdílecí odkaz receptu (plán 6.13, 5.8).
- * POST: přihlášený, který recept vidí; u soukromého jen vlastník nebo správce.
+ * POST: přihlášený, který recept vidí; u soukromého jen vlastník nebo správce (editor ne: odkaz by měnil viditelnost).
  * DELETE: ten, kdo odkaz vytvořil, vlastník receptu, správce. Nastaví revoked_at, nic nemaže.
  */
-async function loadRecipe(id: number) {
-  const res = await pool.query(`SELECT id, user_id, visibility FROM recipes WHERE id = $1`, [id]);
-  return (res.rows[0] as { id: number; user_id: string | null; visibility: string } | undefined) ?? null;
-}
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;
@@ -23,10 +19,12 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (id === null) return badRequest("Neplatné číslo receptu.");
 
   try {
-    const recipe = await loadRecipe(id);
-    const isOwner = recipe?.user_id === user.id;
+    const loaded = await loadRecipeAccess(id, user);
     // cizí soukromý recept: 404 (u správce povoleno)
-    if (!recipe || (recipe.visibility !== "public" && !isOwner && !user.isAdmin)) return notFound();
+    if (!loaded || !loaded.access.canView) return notFound();
+    if (loaded.recipe.visibility !== "public" && !loaded.access.canChangeVisibility) {
+      return apiError(403, "forbidden", "Soukromý recept může sdílet jen jeho vlastník.");
+    }
     const { token, created } = await createShare(id, user.id);
     const url = shareUrl(token);
     return NextResponse.json({ url, created, qr_svg: await qrSvg(url) }, { headers: NO_STORE });
@@ -45,9 +43,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (id === null) return badRequest("Neplatné číslo receptu.");
 
   try {
-    const recipe = await loadRecipe(id);
-    const isOwner = recipe?.user_id === user.id;
-    if (!recipe || (recipe.visibility !== "public" && !isOwner && !user.isAdmin)) return notFound();
+    const loaded = await loadRecipeAccess(id, user);
+    if (!loaded || !loaded.access.canView) return notFound();
+    const isOwner = loaded.access.isOwner;
     const active = await getActiveShare(id);
     if (!active) return NextResponse.json({ ok: true }, { headers: NO_STORE }); // opakované volání
     if (!isOwner && !user.isAdmin && active.created_by !== user.id) {

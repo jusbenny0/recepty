@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getPhotoBuffer } from "@/lib/photos";
 import { db } from "@/db";
-import { recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { recipes, recipeVariations } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { getRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
 
 export async function GET(
   request: Request,
@@ -41,16 +42,9 @@ export async function GET(
     const isPrivate = recipe.visibility === "private";
 
     if (isPrivate) {
-      const [u] = await db
-        .select({ isAdmin: userTable.isAdmin })
-        .from(userTable)
-        .where(eq(userTable.id, session.user.id))
-        .limit(1);
-
-      const isOwner = recipe.user_id === session.user.id;
-      const isAdmin = Boolean(u?.isAdmin);
-
-      if (!isOwner && !isAdmin) {
+      // Soukromou fotku vidí vlastník, editor a admin (recipe-access.ts)
+      const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
+      if (!access.canView) {
         return new NextResponse("Not Found", { status: 404 });
       }
     }

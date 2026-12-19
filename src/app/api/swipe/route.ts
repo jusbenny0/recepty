@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import { NO_STORE, badRequest, loadApiRecipes, parseIdList, parseIntParam, requireApiUser, serverError } from "@/lib/appka-api";
+import { visibleRecipeSql } from "@/lib/recipe-access";
 
 export const dynamic = "force-dynamic";
 
@@ -38,13 +39,13 @@ export async function GET(request: Request) {
       SELECT r.id
       FROM recipes r
       LEFT JOIN pref p ON p.recipe_id = r.id
-      WHERE (r.visibility = 'public' OR r.user_id = $1)
+      WHERE ${visibleRecipeSql("r", "$1")}
         AND NOT (r.id = ANY($2::int[]))
         ${scopeSql}`;
     const [picked, inScope, total] = await Promise.all([
       pool.query(`${base} ORDER BY random() LIMIT $3`, [user.id, exclude, limit]),
       pool.query(`SELECT count(*)::int AS n FROM (${base}) x`, [user.id, exclude]),
-      pool.query(`SELECT count(*)::int AS n FROM recipes WHERE visibility = 'public' OR user_id = $1`, [user.id]),
+      pool.query(`SELECT count(*)::int AS n FROM recipes r WHERE ${visibleRecipeSql("r", "$1")}`, [user.id]),
     ]);
     const ids: number[] = picked.rows.map((r) => r.id);
     const items = await loadApiRecipes(ids, user.id, new Date());

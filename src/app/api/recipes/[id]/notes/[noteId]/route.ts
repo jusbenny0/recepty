@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
+import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
 import { eq, and, lt, gt, desc, asc } from "drizzle-orm";
 import { requireAuthorizedSession } from "@/lib/auth-access";
+import { loadRecipeAccess } from "@/lib/recipe-access";
 
 export async function PATCH(
   request: Request,
@@ -26,17 +27,13 @@ export async function PATCH(
   }
 
   try {
-    // Check recipe ownership
-    const [recipe] = await db
-      .select({ id: recipes.id, user_id: recipes.user_id })
-      .from(recipes)
-      .where(eq(recipes.id, recipeId));
-
-    if (!recipe) {
+    // Poznámky spravuje, kdo smí recept upravovat (vlastník, editor, admin)
+    const loaded = await loadRecipeAccess(recipeId, currentUser);
+    if (!loaded || !loaded.access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    if (recipe.user_id !== currentUser.id && !currentUser.isAdmin) {
+    if (!loaded.access.canEdit) {
       return NextResponse.json(
         { error: "Nemáte oprávnění upravovat poznámky k tomuto receptu" },
         { status: 403 }
@@ -202,16 +199,13 @@ export async function DELETE(
   }
 
   try {
-    const [recipe] = await db
-      .select({ id: recipes.id, user_id: recipes.user_id })
-      .from(recipes)
-      .where(eq(recipes.id, recipeId));
-
-    if (!recipe) {
+    // Poznámky spravuje, kdo smí recept upravovat (vlastník, editor, admin)
+    const loaded = await loadRecipeAccess(recipeId, currentUser);
+    if (!loaded || !loaded.access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    if (recipe.user_id !== currentUser.id && !currentUser.isAdmin) {
+    if (!loaded.access.canEdit) {
       return NextResponse.json(
         { error: "Nemáte oprávnění mazat poznámky k tomuto receptu" },
         { status: 403 }

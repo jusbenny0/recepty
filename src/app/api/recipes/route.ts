@@ -6,6 +6,7 @@ import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
+import { visibleRecipeCondition } from "@/lib/recipe-access";
 import { placeholderPhoto, placeholderLabel, placeholderIndex } from "@/lib/placeholder-photo";
 import { normalizeTags, parsePrepMinutes, PHOTO_ERRORS } from "@/lib/recipe-input";
 
@@ -26,9 +27,9 @@ export async function GET(request?: Request) {
 
     const conditions = [];
 
-    // Visibility filter: authenticated sees own + public
+    // Visibility filter: authenticated sees public, own and those they edit
     conditions.push(
-      or(eq(recipes.visibility, "public"), eq(recipes.user_id, session.user.id))
+      visibleRecipeCondition(session.user.id)
     );
 
     if (session?.user && (favorite === "true" || favorite === "1")) {

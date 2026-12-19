@@ -1,0 +1,173 @@
+/**
+ * Editoři receptu a kopie receptu (oprávnění v recipe-access.ts).
+ */
+import { asc, eq } from "drizzle-orm";
+import { db, pool } from "@/db";
+import { recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
+import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
+import { getRecipeAccess, type AccessViewer } from "@/lib/recipe-access";
+
+export interface RecipeEditorInfo {
+  id: string;
+  username: string | null;
+  displayUsername: string | null;
+  added_at: string;
+}
+
+export interface CopiedFromInfo {
+  /** id originálu; null, když originál zmizel nebo ho divák nevidí (pak bez odkazu) */
+  id: number | null;
+  title: string;
+  owner: string | null;
+}
+
+export async function listEditors(recipeId: number): Promise<RecipeEditorInfo[]> {
+  const res = await pool.query(
+    `SELECT u.id, u.username, u.display_username, e.created_at
+     FROM recipe_editors e JOIN "user" u ON u.id = e.user_id
+     WHERE e.recipe_id = $1
+     ORDER BY e.created_at, e.id`,
+    [recipeId]
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    username: r.username,
+    displayUsername: r.display_username,
+    added_at: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export type AddEditorResult = "ok" | "user_not_found" | "is_owner";
+
+export async function addEditor(recipeId: number, ownerId: string | null, userId: string, addedBy: string): Promise<AddEditorResult> {
+  const u = await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+  if ((u.rowCount ?? 0) === 0) return "user_not_found";
+  if (ownerId && ownerId === userId) return "is_owner";
+  await pool.query(
+    `INSERT INTO recipe_editors (recipe_id, user_id, added_by) VALUES ($1, $2, $3)
+     ON CONFLICT (recipe_id, user_id) DO NOTHING`,
+    [recipeId, userId, addedBy]
+  );
+  return "ok";
+}
+
+/** true = účet byl editorem a už není */
+export async function removeEditor(recipeId: number, userId: string): Promise<boolean> {
+  const res = await pool.query(`DELETE FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2`, [recipeId, userId]);
+  return (res.rowCount ?? 0) > 0;
+}
+
+function ownerLabel(u: { username: string | null; display_username?: string | null; displayUsername?: string | null } | undefined) {
+  if (!u) return null;
+  return u.displayUsername || u.display_username || u.username || null;
+}
+
+/**
+ * Věta „Podle receptu …“: když originál existuje a divák ho vidí, aktuální název a autor s id;
+ * jinak snímek uložený při kopii bez id. null = recept není kopie.
+ */
+export async function getCopiedFrom(
+  recipe: { copied_from: number | null; copied_from_title: string | null; copied_from_owner: string | null },
+  viewer: AccessViewer
+): Promise<CopiedFromInfo | null> {
+  if (recipe.copied_from) {
+    const res = await pool.query(
+      `SELECT r.id, r.user_id, r.visibility, r.title, u.username, u.display_username
+       FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
+      [recipe.copied_from]
+    );
+    const orig = res.rows[0];
+    if (orig) {
+      const access = await getRecipeAccess({ id: orig.id, user_id: orig.user_id, visibility: orig.visibility }, viewer);
+      if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) };
+    }
+  }
+  if (!recipe.copied_from && !recipe.copied_from_title) return null;
+  return { id: null, title: recipe.copied_from_title ?? "jiného receptu", owner: recipe.copied_from_owner };
+}
+
+/**
+ * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
+ * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
+ */
+export async function copyRecipe(sourceId: number, viewer: AccessViewer): Promise<{ id: number } | null> {
+  const [source] = await db.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
+  if (!source) return null;
+  const access = await getRecipeAccess(source, viewer);
+  if (!access.canView) return null;
+
+  const [owner] = source.user_id
+    ? await db
+        .select({ username: userTable.username, displayUsername: userTable.displayUsername })
+        .from(userTable)
+        .where(eq(userTable.id, source.user_id))
+        .limit(1)
+    : [];
+  const variations = await db
+    .select()
+    .from(recipeVariations)
+    .where(eq(recipeVariations.recipe_id, sourceId))
+    .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+
+  const created: string[] = [];
+  try {
+    let photoKey = await copyPhotoFile(source.photo_key);
+    let placeholder = source.photo_placeholder;
+    if (!photoKey) {
+      // zdrojový soubor chybí: kopie dostane zástupnou fotku
+      photoKey = await processAndSavePhoto(
+        await placeholderPhoto(source.title, placeholderIndex(source.title), placeholderLabel(source.tags ?? []))
+      );
+      placeholder = true;
+    }
+    created.push(photoKey);
+    const variationPhotos = new Map<number, string | null>();
+    for (const v of variations) {
+      const key = v.photo_key ? await copyPhotoFile(v.photo_key) : null;
+      if (key) created.push(key);
+      variationPhotos.set(v.id, key);
+    }
+
+    const newId = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(recipes)
+        .values({
+          title: source.title,
+          description: source.description,
+          ingredients: source.ingredients,
+          instructions: source.instructions,
+          photo_key: photoKey,
+          photo_placeholder: placeholder,
+          tags: source.tags,
+          servings: source.servings,
+          prep_minutes: source.prep_minutes,
+          user_id: viewer.id,
+          visibility: "private",
+          copied_from: source.id,
+          copied_from_title: source.title,
+          copied_from_owner: ownerLabel(owner),
+        })
+        .returning({ id: recipes.id });
+      if (variations.length > 0) {
+        await tx.insert(recipeVariations).values(
+          variations.map((v) => ({
+            recipe_id: row.id,
+            name: v.name,
+            description: v.description,
+            changes: v.changes,
+            instructions_override: v.instructions_override,
+            photo_key: variationPhotos.get(v.id) ?? null,
+            sort_order: v.sort_order,
+            created_by: viewer.id,
+          }))
+        );
+      }
+      return row.id;
+    });
+    return { id: newId };
+  } catch (err) {
+    for (const key of created) await deletePhotoFile(key);
+    throw err;
+  }
+}

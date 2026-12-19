@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { recipeVariations, recipes } from "@/db/schema";
+import { recipeVariations } from "@/db/schema";
 import { requireAuthorizedSession } from "@/lib/auth-access";
+import { loadRecipeAccess } from "@/lib/recipe-access";
 import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { parseVariationChanges } from "@/lib/variations";
 
@@ -20,9 +21,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   let newPhotoKey: string | null = null;
   try {
     const { user } = await requireAuthorizedSession();
-    const [recipe] = await db.select({ user_id: recipes.user_id }).from(recipes).where(eq(recipes.id, ids.recipeId)).limit(1);
-    if (!recipe) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    if (recipe.user_id !== user.id && !user.isAdmin) return NextResponse.json({ error: "Nemáte oprávnění upravit variaci" }, { status: 403 });
+    const loaded = await loadRecipeAccess(ids.recipeId, user);
+    if (!loaded || !loaded.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění upravit variaci" }, { status: 403 });
     const [existing] = await db.select().from(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).limit(1);
     if (!existing) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
 
@@ -65,9 +66,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (!ids) return NextResponse.json({ error: "Neplatné ID" }, { status: 400 });
   try {
     const { user } = await requireAuthorizedSession();
-    const [recipe] = await db.select({ user_id: recipes.user_id }).from(recipes).where(eq(recipes.id, ids.recipeId)).limit(1);
-    if (!recipe) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    if (recipe.user_id !== user.id && !user.isAdmin) return NextResponse.json({ error: "Nemáte oprávnění smazat variaci" }, { status: 403 });
+    const loaded = await loadRecipeAccess(ids.recipeId, user);
+    if (!loaded || !loaded.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění smazat variaci" }, { status: 403 });
     const [deleted] = await db.delete(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).returning({ photo_key: recipeVariations.photo_key });
     if (!deleted) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
     if (deleted.photo_key) await deletePhotoFile(deleted.photo_key);

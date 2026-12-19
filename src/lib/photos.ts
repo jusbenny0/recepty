@@ -140,3 +140,24 @@ export async function getPhotoBuffer(photoKey: string, isThumb = false): Promise
     return null;
   }
 }
+
+/**
+ * Zkopíruje fotku (i miniaturu) pod nový klíč, aby kopie receptu nezávisela na originálu.
+ * Vrací nový klíč, nebo null, když zdrojový soubor chybí.
+ */
+export async function copyPhotoFile(photoKey: string): Promise<string | null> {
+  if (!photoKey) return null;
+  const safeFilename = path.basename(photoKey);
+  const ext = path.extname(safeFilename) || ".webp";
+  const newKey = `${crypto.randomUUID()}${ext}`;
+  await ensureUploadDir();
+  try {
+    await fs.copyFile(path.join(UPLOAD_DIR, safeFilename), path.join(UPLOAD_DIR, newKey));
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+  // miniatura je nepovinná (getPhotoBuffer ji případně vytvoří z plné fotky)
+  await fs.copyFile(path.join(THUMB_DIR, safeFilename), path.join(THUMB_DIR, newKey)).catch(() => {});
+  return newKey;
+}

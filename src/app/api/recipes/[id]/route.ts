@@ -8,6 +8,8 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
 import { parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
+import { getRecipeAccess } from "@/lib/recipe-access";
+import { getCopiedFrom, listEditors } from "@/lib/recipe-editors";
 
 export async function GET(
   _request: Request,
@@ -37,30 +39,23 @@ export async function GET(
         { status: 401 }
       );
     }
-    let isOwner = false;
-    let isAdmin = false;
+    const [u] = await db
+      .select({ id: userTable.id, isAdmin: userTable.isAdmin })
+      .from(userTable)
+      .where(eq(userTable.id, session.user.id))
+      .limit(1);
+    const viewer = { id: session.user.id, isAdmin: Boolean(u?.isAdmin) };
+    const access = await getRecipeAccess(recipe, viewer);
+    const { isOwner, isAdmin } = access;
 
-    if (session?.user) {
-      const [u] = await db
-        .select({ id: userTable.id, isAdmin: userTable.isAdmin })
-        .from(userTable)
-        .where(eq(userTable.id, session.user.id))
-        .limit(1);
-
-      if (u) {
-        isAdmin = Boolean(u.isAdmin);
-        isOwner = recipe.user_id === u.id;
-      }
-    }
-
-    // Private recipe: only author or admin can view; everyone else gets 404
-    if (recipe.visibility === "private" && !isOwner && !isAdmin) {
+    // Private recipe: only author, editor or admin can view; everyone else gets 404
+    if (!access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Sticky notes: only owner and admin can view notes
+    // Sticky notes: only those who may edit the recipe (owner, editor, admin) can view notes
     let notes: (typeof stickyNotes.$inferSelect)[] = [];
-    if (isOwner || isAdmin) {
+    if (access.canEdit) {
       notes = await db
         .select()
         .from(stickyNotes)
@@ -80,10 +75,12 @@ export async function GET(
 
     // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
     const now = new Date();
-    const [cooking, prefs, share] = await Promise.all([
+    const [cooking, prefs, share, editors, copiedFrom] = await Promise.all([
       getCookingInfo([id], session.user.id, now),
       getPreferences([id], session.user.id),
       getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+      access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
+      getCopiedFrom(recipe, viewer),
     ]);
 
     return NextResponse.json({
@@ -93,6 +90,11 @@ export async function GET(
       cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
       my_preference: prefs.get(id) ?? null,
       share,
+      can_edit: access.canEdit,
+      can_delete: access.canDelete,
+      can_manage_editors: access.canManageEditors,
+      editors,
+      copied_from: copiedFrom,
     });
   } catch (err) {
     console.error("GET /api/recipes/[id] error:", err);
@@ -133,13 +135,20 @@ export async function PATCH(
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Only owner or admin may modify the recipe
-    if (existing.user_id !== currentUser.id && !currentUser.isAdmin) {
+    // Owner, editor or admin may modify the recipe (private recipe the user cannot see: 404)
+    const access = await getRecipeAccess(existing, currentUser);
+    if (!access.canView) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+    if (!access.canEdit) {
       return NextResponse.json(
         { error: "Nemáte oprávnění upravovat tento recept" },
         { status: 403 }
       );
     }
+    // Viditelnost mění jen vlastník a admin; stejná hodnota (formulář ji posílá vždy) projde
+    const visibilityForbidden = () =>
+      NextResponse.json({ error: "Viditelnost receptu může měnit jen jeho vlastník" }, { status: 403 });
 
     const contentType = request.headers.get("content-type") || "";
     const updateData: Partial<typeof recipes.$inferInsert> = {
@@ -252,7 +261,12 @@ export async function PATCH(
 
       if (rawVisibility !== null) {
         const visStr = String(rawVisibility).trim();
-        updateData.visibility = visStr === "public" ? "public" : "private";
+        const nextVisibility = visStr === "public" ? "public" : "private";
+        if (nextVisibility !== existing.visibility && !access.canChangeVisibility) {
+          if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+          return visibilityForbidden();
+        }
+        updateData.visibility = nextVisibility;
       }
     } else {
       // JSON body
@@ -324,7 +338,9 @@ export async function PATCH(
       }
 
       if (body.visibility !== undefined) {
-        updateData.visibility = String(body.visibility).trim() === "public" ? "public" : "private";
+        const nextVisibility = String(body.visibility).trim() === "public" ? "public" : "private";
+        if (nextVisibility !== existing.visibility && !access.canChangeVisibility) return visibilityForbidden();
+        updateData.visibility = nextVisibility;
       }
 
       if (body.prep_minutes !== undefined) {
@@ -415,8 +431,12 @@ export async function DELETE(
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Only owner or admin may delete the recipe
-    if (recipe.user_id !== currentUser.id && !currentUser.isAdmin) {
+    // Only owner or admin may delete the recipe (editor not; private recipe the user cannot see: 404)
+    const access = await getRecipeAccess(recipe, currentUser);
+    if (!access.canView) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
+    if (!access.canDelete) {
       return NextResponse.json(
         { error: "Nemáte oprávnění smazat tento recept" },
         { status: 403 }
