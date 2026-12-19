@@ -2,7 +2,8 @@
  * Aditivní migrace pro mobilní appku (plán kap. 5.2, 5.6, 5.8):
  * - tabulka recipe_decisions (log rozhodnutí cook / skip / like / nope),
  * - sloupce recipes.prep_minutes a recipes.photo_placeholder,
- * - tabulka recipe_shares (sdílecí odkazy).
+ * - tabulka recipe_shares (sdílecí odkazy),
+ * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -63,6 +64,40 @@ export async function migrateAppka(client: PoolClient): Promise<void> {
   await client.query(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_recipe_shares_active
       ON recipe_shares (recipe_id) WHERE revoked_at IS NULL;
+  `);
+
+  // recipe_editors: další účty, které smějí recept upravovat
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS recipe_editors (
+      id serial PRIMARY KEY,
+      recipe_id integer NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      added_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW()
+    );
+  `);
+  await client.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS recipe_editors_recipe_user_unique
+      ON recipe_editors (recipe_id, user_id);
+    CREATE INDEX IF NOT EXISTS idx_recipe_editors_user_id
+      ON recipe_editors (user_id);
+  `);
+
+  // recipes: kopie receptu (odkaz na originál + snímek jeho názvu a autora)
+  await client.query(`
+    ALTER TABLE recipes
+      ADD COLUMN IF NOT EXISTS copied_from integer,
+      ADD COLUMN IF NOT EXISTS copied_from_title text,
+      ADD COLUMN IF NOT EXISTS copied_from_owner text;
+  `);
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipes_copied_from_recipes_id_fk') THEN
+        ALTER TABLE recipes ADD CONSTRAINT recipes_copied_from_recipes_id_fk
+          FOREIGN KEY (copied_from) REFERENCES recipes(id) ON DELETE SET NULL;
+      END IF;
+    END $$;
   `);
 }
 

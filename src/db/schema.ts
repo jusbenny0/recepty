@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export interface Ingredient {
@@ -102,6 +102,11 @@ export const recipes = pgTable('recipes', {
   prep_minutes: integer('prep_minutes'),
   // true = recept nemá vlastní fotku, photo_key je vygenerovaná zástupná
   photo_placeholder: boolean('photo_placeholder').notNull().default(false),
+  // Kopie receptu (migrace migrate-appka.ts): z jakého receptu vznikla; po smazání originálu NULL
+  copied_from: integer('copied_from').references((): AnyPgColumn => recipes.id, { onDelete: 'set null' }),
+  // Snímek názvu a autora originálu v okamžiku kopie (věta „Podle receptu …“ i po smazání originálu)
+  copied_from_title: text('copied_from_title'),
+  copied_from_owner: text('copied_from_owner'),
 }, (table) => [
   check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
   check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
@@ -193,6 +198,22 @@ export const recipeShares = pgTable('recipe_shares', {
   uniqueIndex('idx_recipe_shares_active').on(table.recipeId).where(sql`${table.revokedAt} IS NULL`),
 ]);
 
+// Editoři receptu (migrace migrate-appka.ts): smějí recept upravovat, ne mazat, měnit viditelnost ani editory
+export const recipeEditors = pgTable('recipe_editors', {
+  id: serial('id').primaryKey(),
+  recipe_id: integer('recipe_id')
+    .notNull()
+    .references(() => recipes.id, { onDelete: 'cascade' }),
+  user_id: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  added_by: text('added_by').references(() => user.id, { onDelete: 'set null' }),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('recipe_editors_recipe_user_unique').on(table.recipe_id, table.user_id),
+  index('idx_recipe_editors_user_id').on(table.user_id),
+]);
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Recipe = typeof recipes.$inferSelect;
@@ -207,3 +228,5 @@ export type RecipeDecision = typeof recipeDecisions.$inferSelect;
 export type NewRecipeDecision = typeof recipeDecisions.$inferInsert;
 export type RecipeShare = typeof recipeShares.$inferSelect;
 export type NewRecipeShare = typeof recipeShares.$inferInsert;
+export type RecipeEditor = typeof recipeEditors.$inferSelect;
+export type NewRecipeEditor = typeof recipeEditors.$inferInsert;
