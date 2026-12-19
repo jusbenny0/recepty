@@ -35,9 +35,14 @@ export function LoginForm() {
       });
 
       if (res?.error) {
+        // Text z knihovny (anglicky) se nikdy neukazuje, jen česká hláška podle stavu (N13a).
+        const status = res.error.status;
         setError(
-          res.error.message ||
-            "Nesprávné přihlašovací údaje (uživatelské jméno nebo heslo)."
+          status === 429
+            ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím za chvíli znovu."
+            : status >= 400 && status < 500
+              ? "Nesprávné přihlašovací údaje (uživatelské jméno nebo heslo)."
+              : "Přihlášení se nepovedlo. Zkuste to prosím znovu."
         );
         setLoading(false);
         return;
