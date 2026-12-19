@@ -47,6 +47,8 @@ export default async function RecipesPage() {
       notes_count: sql<number>`cast(count(${stickyNotes.id}) as int)`,
       variations_count: sql<number>`(select count(*)::int from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id})`,
       first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
+      // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
+      my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} order by cp.created_at desc, cp.id desc limit 1)`,
       owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username})`,
     })
     .from(recipes)

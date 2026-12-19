@@ -121,3 +121,12 @@ export function visibleRecipeSql(alias: string, userParam: string): string {
 export function visibleRecipeCondition(userId: string): SQL {
   return sql`(${recipes.visibility} = 'public' OR ${recipes.user_id} = ${userId} OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId}))`;
 }
+
+/**
+ * E1: SQL podmínka „účet nemá vlastní kopii tohoto receptu“. Originál, ke kterému
+ * má účet kopii, se mu nelosuje a v Líbí se / Dnes / Co máte doma nenabízí
+ * (v seznamu receptů zůstává, jen označený).
+ */
+export function notCopiedByUserSql(alias: string, userParam: string): string {
+  return `NOT EXISTS (SELECT 1 FROM recipes cp_own WHERE cp_own.copied_from = ${alias}.id AND cp_own.user_id = ${userParam})`;
+}

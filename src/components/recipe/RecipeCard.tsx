@@ -26,6 +26,8 @@ export interface RecipeCardItem {
   owner_name?: string | null;
   /** Recept je v ochranné lhůtě po vaření (plán 5.5): v meta řádku „vařeno nedávno“. */
   cooked_recently?: boolean;
+  /** E1: divák má vlastní kopii tohoto receptu (originál se mu nelosuje); odkaz „vaše kopie“. */
+  my_copy_id?: number | null;
 }
 
 interface RecipeCardProps {
@@ -58,7 +60,8 @@ export function RecipeCard({
   const tags = (recipe.tags ?? []).slice(0, 2);
   const authorLabel = isForeignPublic ? recipe.owner_name : null;
   const cookedRecently = Boolean(recipe.cooked_recently);
-  const hasMeta = Boolean(authorLabel) || (variationCount > 0 && Boolean(recipe.first_variation_id)) || tags.length > 0 || cookedRecently;
+  const myCopyId = recipe.my_copy_id ?? null;
+  const hasMeta = Boolean(authorLabel) || (variationCount > 0 && Boolean(recipe.first_variation_id)) || tags.length > 0 || cookedRecently || myCopyId !== null;
 
   const handleFavoriteClick = async () => {
     if (isUpdatingFav) return;
@@ -133,7 +136,16 @@ export function RecipeCard({
         {hasMeta && (
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
             {authorLabel && <span>{authorLabel}</span>}
-            {authorLabel && (cookedRecently || variationCount > 0 || tags.length > 0) && <span aria-hidden>·</span>}
+            {authorLabel && (cookedRecently || variationCount > 0 || tags.length > 0 || myCopyId !== null) && <span aria-hidden>·</span>}
+            {myCopyId !== null && (
+              <Link
+                href={`/recepty/${myCopyId}`}
+                className="relative z-20 hover:text-green hover:underline underline-offset-2"
+              >
+                máte kopii
+              </Link>
+            )}
+            {myCopyId !== null && (cookedRecently || variationCount > 0 || tags.length > 0) && <span aria-hidden>·</span>}
             {variationCount > 0 && recipe.first_variation_id && (
               <Link
                 href={`/recepty/${recipe.id}?v=${recipe.first_variation_id}#variace`}

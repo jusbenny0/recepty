@@ -67,11 +67,11 @@ async function createUser(name: string) {
   return id;
 }
 
-async function createRecipe(title: string, tags: string[], owner: string, visibility = "public") {
+async function createRecipe(title: string, tags: string[], owner: string, visibility = "public", copiedFrom: number | null = null) {
   const [row] = await q<{ id: number }>(
-    `INSERT INTO recipes (title, ingredients, instructions, photo_key, tags, user_id, visibility)
-     VALUES ($1, '[]'::jsonb, 'Uvařit.', $2, $3::text[], $4, $5) RETURNING id`,
-    [title, `test-dec-${randomUUID()}.webp`, tags, owner, visibility]
+    `INSERT INTO recipes (title, ingredients, instructions, photo_key, tags, user_id, visibility, copied_from)
+     VALUES ($1, '[]'::jsonb, 'Uvařit.', $2, $3::text[], $4, $5, $6) RETURNING id`,
+    [title, `test-dec-${randomUUID()}.webp`, tags, owner, visibility, copiedFrom]
   );
   return row.id;
 }
@@ -310,6 +310,51 @@ async function main() {
     const sun = draw(cSun, 3000, 16, { isSunday: true }).counts.get(R.r5) ?? 0;
     console.log(`       středa ${wed}×, neděle ${sun}× (poměr ${(sun / Math.max(1, wed)).toFixed(2)})`);
     assert(wed > 0 && sun / wed >= 2, "poměr pod 2");
+  });
+
+  await test("17 kopie (E1): originál se tomu, kdo má kopii, nelosuje; kopie přebírá historii vaření originálu", async () => {
+    const copy = await createRecipe("T dec 1 (kopie B)", [TAG], B, "private", R.r1);
+    try {
+      const cb = await getLunchCandidates(B, TAG, WED);
+      assert(!cb.some((x) => x.id === R.r1), "B má kopii, a přesto se mu losuje originál");
+      assert(cb.some((x) => x.id === copy), "B: kopie mezi kandidáty chybí");
+      const ca = await getLunchCandidates(A, TAG, WED);
+      assert(ca.some((x) => x.id === R.r1) && !ca.some((x) => x.id === copy), "A: originál ano, cizí soukromá kopie ne");
+      const { counts } = draw(cb, 300, 17);
+      assert(!counts.has(R.r1), "originál vylosován účtu s kopií");
+
+      // nevařená kopie bez historie originálu: váha jako nikdy nevařené
+      const fresh = cb.find((x) => x.id === copy)!;
+      assert(fresh.days_since_block === null && fresh.cook_count === 0, "kopie bez vaření má historii");
+
+      // originál uvařen (A) před 30 dny → kopie B má 30 dní, ne strop 60
+      await cook(A, R.r1, new Date(WED.getTime() - 30 * DAY));
+      const c30 = (await getLunchCandidates(B, TAG, WED)).find((x) => x.id === copy)!;
+      assert(c30.days_since_block === 30, `kopie: days_since_block ${c30.days_since_block}, čekáno 30`);
+      assert(c30.cook_count === 1 && c30.last_cooked_at !== null, "kopie: cook_count / last_cooked_at z originálu");
+      const info30 = (await getCookingInfo([copy], B, WED)).get(copy)!;
+      assert(info30.cook_count === 1 && info30.last_cooked_by === "t_dec_a" && !info30.in_cooldown, "getCookingInfo kopie: historie originálu");
+
+      // originál uvařen před 5 dny → kopie je v ochranné lhůtě
+      await cook(A, R.r1, new Date(WED.getTime() - 5 * DAY));
+      const c5 = (await getLunchCandidates(B, TAG, WED)).find((x) => x.id === copy)!;
+      assert(inCooldown(c5) && c5.cook_count === 2, `kopie po vaření originálu: days ${c5.days_since_block}, count ${c5.cook_count}`);
+      assert((await getCookingInfo([copy], B, WED)).get(copy)!.in_cooldown, "getCookingInfo kopie: in_cooldown");
+
+      // vlastní vaření kopie se počítá dál; originál (A) se z vaření kopie neblokuje
+      await cook(B, copy, WED);
+      const cc = (await getLunchCandidates(B, TAG, WED)).find((x) => x.id === copy)!;
+      assert(cc.days_since_block === 0 && cc.cook_count === 3, `kopie po vlastním vaření: ${cc.days_since_block} / ${cc.cook_count}`);
+
+      // scope 'user': B nevařil originál → kopie má jen vlastní vaření
+      const cu = (await getLunchCandidates(B, TAG, WED, { scope: "user" })).find((x) => x.id === copy)!;
+      assert(cu.cook_count === 1, `scope user: cook_count ${cu.cook_count}`);
+    } finally {
+      await q(`DELETE FROM recipe_decisions WHERE recipe_id = $1`, [copy]);
+      await q(`DELETE FROM recipes WHERE id = $1`, [copy]);
+    }
+    const after = await getLunchCandidates(B, TAG, WED);
+    assert(after.some((x) => x.id === R.r1), "po smazání kopie se originál B zase losuje");
   });
 
   await test("16 migrace: db:migrate:appka dvakrát po sobě, počty řádků beze změny", async () => {

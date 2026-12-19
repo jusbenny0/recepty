@@ -10,7 +10,7 @@
  */
 import { pool } from "@/db";
 import type { DecisionKind, Ingredient } from "@/db/schema";
-import { visibleRecipeSql } from "@/lib/recipe-access";
+import { notCopiedByUserSql, visibleRecipeSql } from "@/lib/recipe-access";
 
 export const COOKING = {
   COOLDOWN_DAYS: 14, // RA3: 7 nebo 14
@@ -103,7 +103,11 @@ export const EMPTY_COOKING: CookingInfo = {
 
 // ───────────────────────── kandidáti ─────────────────────────
 
-/** Stav všech viditelných receptů se štítkem `tag` (plán 5.4). */
+/**
+ * Stav všech viditelných receptů se štítkem `tag` (plán 5.4).
+ * E1: originál, ke kterému má účet vlastní kopii, se vynechá (losuje se kopie)
+ * a kopie přebírá historii vaření originálu.
+ */
 export async function getLunchCandidates(
   userId: string,
   tag: string,
@@ -118,10 +122,11 @@ export async function getLunchCandidates(
       SELECT ($3::timestamptz AT TIME ZONE 'Europe/Prague')::date AS d
     ),
     vis AS (
-      SELECT r.id, r.tags, r.ingredients
+      SELECT r.id, r.tags, r.ingredients, r.copied_from
       FROM recipes r
       WHERE ${visibleRecipeSql("r", "$1")}
         AND EXISTS (SELECT 1 FROM unnest(r.tags) AS t WHERE lower(t) = lower($2))
+        AND ${notCopiedByUserSql("r", "$1")}
     ),
     block AS (
       SELECT recipe_id, max((created_at AT TIME ZONE 'Europe/Prague')::date) AS last_block_date
@@ -148,17 +153,20 @@ export async function getLunchCandidates(
       ORDER BY recipe_id, created_at DESC, id DESC
     )
     SELECT v.id,
-           (SELECT d FROM today) - b.last_block_date AS days_since_block,
+           (SELECT d FROM today) - greatest(b.last_block_date, bo.last_block_date) AS days_since_block,
            (SELECT d FROM today) - s.last_skip_date  AS days_since_skip,
-           to_char(b.last_block_date, 'YYYY-MM-DD') AS last_block_date,
-           c.last_cooked_at,
-           coalesce(c.cook_count, 0) AS cook_count,
+           to_char(greatest(b.last_block_date, bo.last_block_date), 'YYYY-MM-DD') AS last_block_date,
+           greatest(c.last_cooked_at, co.last_cooked_at) AS last_cooked_at,
+           coalesce(c.cook_count, 0) + coalesce(co.cook_count, 0) AS cook_count,
            p.decision AS preference,
            v.tags,
            v.ingredients
     FROM vis v
     LEFT JOIN block b ON b.recipe_id = v.id
     LEFT JOIN cook  c ON c.recipe_id = v.id
+    -- E1: kopie přebírá historii vaření originálu (lhůta i váha), ať nevařená kopie nemá hned nejvyšší váhu
+    LEFT JOIN block bo ON bo.recipe_id = v.copied_from
+    LEFT JOIN cook  co ON co.recipe_id = v.copied_from
     LEFT JOIN skip  s ON s.recipe_id = v.id
     LEFT JOIN pref  p ON p.recipe_id = v.id
     ORDER BY v.id
@@ -300,24 +308,36 @@ export async function getCookingInfo(
     WITH today AS (
       SELECT ($3::timestamptz AT TIME ZONE 'Europe/Prague')::date AS d
     ),
+    -- E1: kopie přebírá historii vaření originálu
+    src AS (
+      SELECT ids.id, r.copied_from
+      FROM unnest($1::int[]) AS ids(id)
+      LEFT JOIN recipes r ON r.id = ids.id
+    ),
+    dec AS (
+      SELECT s.id AS recipe_id, d.id, d.created_at, d.user_id, d.decision
+      FROM src s
+      JOIN recipe_decisions d ON d.recipe_id = s.id OR d.recipe_id = s.copied_from
+      WHERE true ${scope}
+    ),
     last_cook AS (
       SELECT DISTINCT ON (d.recipe_id) d.recipe_id, d.created_at, d.user_id,
              coalesce(u.display_username, u.username, u.name) AS by_name
-      FROM recipe_decisions d
+      FROM dec d
       JOIN "user" u ON u.id = d.user_id
-      WHERE d.recipe_id = ANY($1::int[]) AND d.decision = 'cook' ${scope}
+      WHERE d.decision = 'cook'
       ORDER BY d.recipe_id, d.created_at DESC, d.id DESC
     ),
     cnt AS (
       SELECT d.recipe_id, count(*)::int AS cook_count
-      FROM recipe_decisions d
-      WHERE d.recipe_id = ANY($1::int[]) AND d.decision = 'cook' ${scope}
+      FROM dec d
+      WHERE d.decision = 'cook'
       GROUP BY d.recipe_id
     ),
     block AS (
       SELECT d.recipe_id, max((d.created_at AT TIME ZONE 'Europe/Prague')::date) AS last_block_date
-      FROM recipe_decisions d
-      WHERE d.recipe_id = ANY($1::int[]) AND d.decision = ANY($4::text[]) ${scope}
+      FROM dec d
+      WHERE d.decision = ANY($4::text[])
       GROUP BY d.recipe_id
     )
     SELECT ids.id AS recipe_id,

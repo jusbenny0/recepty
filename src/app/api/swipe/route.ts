@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import { NO_STORE, badRequest, loadApiRecipes, parseIdList, parseIntParam, requireApiUser, serverError } from "@/lib/appka-api";
-import { visibleRecipeSql } from "@/lib/recipe-access";
+import { notCopiedByUserSql, visibleRecipeSql } from "@/lib/recipe-access";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ const SCOPES = ["new", "nope", "all"] as const;
 /**
  * GET /api/swipe — karty „Líbí se“ (plán 6.7).
  * Parametry: limit (1–50, výchozí 20), scope (new | nope | all), exclude (už načtené).
- * Všechny viditelné recepty včetně polévek, náhodné pořadí.
+ * Všechny viditelné recepty včetně polévek, náhodné pořadí; bez originálů, ke kterým má účet kopii (E1).
  */
 export async function GET(request: Request) {
   const auth = await requireApiUser();
@@ -40,12 +40,13 @@ export async function GET(request: Request) {
       FROM recipes r
       LEFT JOIN pref p ON p.recipe_id = r.id
       WHERE ${visibleRecipeSql("r", "$1")}
+        AND ${notCopiedByUserSql("r", "$1")}
         AND NOT (r.id = ANY($2::int[]))
         ${scopeSql}`;
     const [picked, inScope, total] = await Promise.all([
       pool.query(`${base} ORDER BY random() LIMIT $3`, [user.id, exclude, limit]),
       pool.query(`SELECT count(*)::int AS n FROM (${base}) x`, [user.id, exclude]),
-      pool.query(`SELECT count(*)::int AS n FROM recipes r WHERE ${visibleRecipeSql("r", "$1")}`, [user.id]),
+      pool.query(`SELECT count(*)::int AS n FROM recipes r WHERE ${visibleRecipeSql("r", "$1")} AND ${notCopiedByUserSql("r", "$1")}`, [user.id]),
     ]);
     const ids: number[] = picked.rows.map((r) => r.id);
     const items = await loadApiRecipes(ids, user.id, new Date());

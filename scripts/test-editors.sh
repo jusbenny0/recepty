@@ -171,6 +171,31 @@ jqok "A: my_copy_id null (kopie B se nepočítá)" '.my_copy_id==null'
 check "kopie neexistujícího receptu" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/999999999/copy")" 404
 check "kopie bez přihlášení" "$(req -X POST "$BASE_URL/api/recipes/$SVICKOVA/copy")" 401
 
+echo "== Kopie v losu (E1)"
+SQL "UPDATE recipes SET tags = array_append(tags, 'tedkopie') WHERE id IN ($SVICKOVA, $COPY)" >/dev/null
+check "C: Dnes (random) se štítkem" "$(req "${C[@]}" "$BASE_URL/api/recipes/random?tag=tedkopie&skip_today=1")" 200
+jqok "C: losuje se kopie, ne originál" ".recipe.id==$COPY and .pool.total==1"
+check "C: random s prefer=originál" "$(req "${C[@]}" "$BASE_URL/api/recipes/random?tag=tedkopie&skip_today=1&prefer=$SVICKOVA")" 200
+jqok "C: prefer originálu se ignoruje, vrátí kopii" ".recipe.id==$COPY"
+check "A: Dnes (random) se štítkem" "$(req "${A[@]}" "$BASE_URL/api/recipes/random?tag=tedkopie&skip_today=1")" 200
+jqok "A (bez kopie): originál" ".recipe.id==$SVICKOVA and .pool.total==1"
+check "C: Co máte doma (match)" "$(req "${C[@]}" "$BASE_URL/api/recipes/match?tag=tedkopie")" 200
+jqok "C: v nabídce jen kopie" '.counts.matching==1'
+check "C: Co máte doma se surovinou" "$(req "${C[@]}" "$BASE_URL/api/recipes/match?tag=tedkopie&have=$(jq -rn --arg s "hovězí" '$s|@uri')")" 200
+jqok "C: shoda bez originálu" "([.recipes[].id]|index($SVICKOVA))==null"
+EX=$(SQL "SELECT string_agg(id::text, ',') AS s FROM recipes WHERE id NOT IN ($SVICKOVA, $COPY)" | jq -r '.[0].s')
+check "C: Líbí se (swipe) bez ostatních receptů" "$(req "${C[@]}" "$BASE_URL/api/swipe?scope=all&limit=50&exclude=$EX")" 200
+jqok "C: karta kopie, originál ne" "[.items[].id]==[$COPY]"
+check "A: Líbí se (swipe)" "$(req "${A[@]}" "$BASE_URL/api/swipe?scope=all&limit=50&exclude=$EX")" 200
+jqok "A: karta originálu" "[.items[].id]==[$SVICKOVA]"
+check "C: seznam receptů (API)" "$(req "${C[@]}" "$BASE_URL/api/recipes")" 200
+jqok "C: originál v seznamu zůstává, my_copy_id = kopie" "(.[]|select(.id==$SVICKOVA)|.my_copy_id)==$COPY and (.[]|select(.id==$COPY)|.my_copy_id)==null"
+check "A: seznam receptů (API)" "$(req "${A[@]}" "$BASE_URL/api/recipes")" 200
+jqok "A: originál bez my_copy_id" "(.[]|select(.id==$SVICKOVA)|.my_copy_id)==null"
+check "C: web /recepty" "$(req "${CC[@]}" "$BASE_URL/recepty")" 200
+grep -q "máte kopii" "$TMP/out" && ok "web: originál označený „máte kopii“" || bad "web: chybí „máte kopii“"
+SQL "UPDATE recipes SET tags = array_remove(tags, 'tedkopie') WHERE id IN ($SVICKOVA, $COPY)" >/dev/null
+
 echo "== Smazání originálu"
 check "A smaže originál" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
 check "C: kopie po smazání originálu" "$(req "${C[@]}" "$BASE_URL/api/recipes/$COPY")" 200
