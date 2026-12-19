@@ -613,7 +613,7 @@ Podáváme s bramborem, přelité máslem z pekáče a posypané petrželkou.`,
     tags: ["obed", "klasika", "bezmasa", "rychle"],
     ingredients: `1 svazek čerstvý kopr
 250 ml smetana ke šlehání
-400 ml mléko
+500 ml mléko
 3 lžíce hladká mouka
 2 lžíce máslo
 8 vajec
