@@ -143,7 +143,8 @@ jqok "originál beze změny" '.title=="Test: svíčková cookie"'
 check "C: kopie veřejného receptu (cookie)" "$(req -X POST "${CC[@]}" "$BASE_URL/api/recipes/$GULAS/copy")" 201
 COPY2=$(jq -r .id "$TMP/out")
 check "C: kopie cizího soukromého receptu" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 404
-check "A: kopie soukromého receptu, kde je editor" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 201
+check "A: kopie soukromého receptu, kde je editor (zveřejnil by ho)" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 403
+check "B: kopie vlastního soukromého receptu" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$PRIV_B/copy")" 201
 check "kopie neexistujícího receptu" "$(req -X POST "${C[@]}" "$BASE_URL/api/recipes/999999999/copy")" 404
 check "kopie bez přihlášení" "$(req -X POST "$BASE_URL/api/recipes/$SVICKOVA/copy")" 401
 

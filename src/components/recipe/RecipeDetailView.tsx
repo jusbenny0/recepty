@@ -793,7 +793,7 @@ export function RecipeDetailView({
                 <span>Tisk</span>
               </Button>
               <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />
-              {isLoggedIn && <CopyRecipeButton recipeId={recipe.id} />}
+              {isLoggedIn && (recipe.visibility !== "private" || canDelete) && <CopyRecipeButton recipeId={recipe.id} />}
             </div>
 
             {canEdit && (

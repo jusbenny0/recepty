@@ -90,12 +90,18 @@ export async function getCopiedFrom(
 /**
  * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
  * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
+ * Soukromý recept smí zkopírovat jen vlastník nebo admin ("forbidden"): editor by kopii
+ * mohl zveřejnit a obejít tak, že viditelnost originálu mění jen vlastník.
  */
-export async function copyRecipe(sourceId: number, viewer: AccessViewer): Promise<{ id: number } | null> {
+export async function copyRecipe(
+  sourceId: number,
+  viewer: AccessViewer,
+): Promise<{ id: number } | "forbidden" | null> {
   const [source] = await db.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
   if (!source) return null;
   const access = await getRecipeAccess(source, viewer);
   if (!access.canView) return null;
+  if (source.visibility !== "public" && !access.canChangeVisibility) return "forbidden";
 
   const [owner] = source.user_id
     ? await db
