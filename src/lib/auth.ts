@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
+import { bearer } from "better-auth/plugins/bearer";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
@@ -49,6 +50,9 @@ export const auth = betterAuth({
       usernameNormalization: (u) => u.trim().toLowerCase(),
       displayUsernameNormalization: (u) => u.trim(),
     }),
+    // Mobilní appka: přihlášení tokenem v hlavičce Authorization (token z hlavičky set-auth-token).
+    // requireSignature: nepodepsaný token se odmítne (jinak by si ho plugin podepsal sám).
+    bearer({ requireSignature: true }),
   ],
   user: {
     additionalFields: {

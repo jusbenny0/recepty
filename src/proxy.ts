@@ -13,6 +13,8 @@ import { auth } from "@/lib/auth";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = getSessionCookie(request);
+  // Mobilní appka posílá token v hlavičce Authorization (plugin bearer v auth.ts), ne cookie.
+  const hasBearer = /^Bearer\s+\S+/i.test(request.headers.get("authorization") ?? "");
 
   // 1. Auth endpoints: always allowed
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
@@ -55,7 +57,7 @@ export async function proxy(request: NextRequest) {
 
   // 4. Any API request (/api/* including /api/photos/*, /api/recipes/*, etc.)
   if (pathname.startsWith("/api/")) {
-    if (!sessionCookie) {
+    if (!sessionCookie && !hasBearer) {
       return NextResponse.json(
         { error: "Vyžadováno přihlášení (Unauthorized)" },
         { status: 401 }

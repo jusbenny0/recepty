@@ -1,0 +1,154 @@
+/**
+ * Testovací data pro scripts/test-bearer.sh a scripts/test-api.sh.
+ * Běží jen proti lokální testovací DB (pojistka scripts/test-guard.ts).
+ *
+ *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts setup <sada>   → JSON na stdout
+ *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts cleanup <sada>
+ *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts sql "<SELECT …>" → JSON řádky
+ *
+ * Sada `<sada>` založí účty t_<sada>_a, t_<sada>_b (běžné) a t_<sada>_zmena
+ * (mustChangePassword) a pár receptů (oběd s hovězím, polévka, soukromý recept účtu B).
+ * Úklid smaže právě tyhle účty, jejich recepty (včetně souborů fotek) a vše, co na ně visí.
+ */
+import "./test-guard";
+import { randomUUID, randomBytes } from "crypto";
+import sharp from "sharp";
+import { hashPassword } from "@better-auth/utils/password";
+import { like, inArray } from "drizzle-orm";
+import { db, pool } from "../src/db";
+import * as schema from "../src/db/schema";
+import { processAndSavePhoto, deletePhotoFile } from "../src/lib/photos";
+import { parseIngredientsText } from "../src/lib/ingredients";
+
+type Owner = "a" | "b";
+interface FixtureRecipe {
+  key: string;
+  title: string;
+  tags: string[];
+  owner: Owner;
+  visibility: "public" | "private";
+  ingredients: string;
+}
+
+const RECIPES: FixtureRecipe[] = [
+  { key: "svickova", title: "Svíčková", tags: ["obed", "maso", "nedele"], owner: "a", visibility: "public",
+    ingredients: "1 kg hovězí zadní\n250 ml smetana ke šlehání\n2 ks mrkev\n1 ks cibule" },
+  { key: "gulas", title: "Hovězí guláš", tags: ["obed", "maso"], owner: "a", visibility: "public",
+    ingredients: "800 g hovězí plec\n3 ks cibule\n2 lžíce sladká paprika" },
+  { key: "bramborak", title: "Bramboráky", tags: ["obed", "bezmasa"], owner: "a", visibility: "public",
+    ingredients: "1 kg brambory\n2 ks vejce\n3 stroužky česnek\n3 lžíce hladká mouka" },
+  { key: "kure", title: "Kuře na paprice", tags: ["obed", "maso"], owner: "a", visibility: "public",
+    ingredients: "1 ks kuře\n200 ml smetana\n1 lžíce sladká paprika\n1 ks cibule" },
+  { key: "cesnecka", title: "Česnečka", tags: ["polevka"], owner: "a", visibility: "public",
+    ingredients: "6 stroužky česnek\n4 ks brambory\n1 l voda" },
+  { key: "soukromy_b", title: "Soukromý oběd B", tags: ["obed"], owner: "b", visibility: "private",
+    ingredients: "500 g hovězí zadní\n1 ks cibule" },
+];
+
+async function makePhoto(seed: number): Promise<string> {
+  const buf = await sharp({
+    create: { width: 320, height: 240, channels: 3, background: { r: 120 + (seed * 17) % 120, g: 80, b: 60 } },
+  }).jpeg().toBuffer();
+  return processAndSavePhoto(buf);
+}
+
+async function createUser(uname: string, opts: { mustChangePassword: boolean }) {
+  const id = randomUUID();
+  const password = `t-${randomBytes(9).toString("base64url")}`;
+  const now = new Date();
+  await db.insert(schema.user).values({
+    id,
+    name: uname,
+    email: `${uname}@recepty.local`,
+    emailVerified: true,
+    username: uname,
+    displayUsername: uname,
+    isAdmin: false,
+    mustChangePassword: opts.mustChangePassword,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(schema.account).values({
+    id: randomUUID(),
+    accountId: id,
+    providerId: "credential",
+    userId: id,
+    password: await hashPassword(password),
+    createdAt: now,
+    updatedAt: now,
+  });
+  return { id, username: uname, password };
+}
+
+async function cleanup(set: string) {
+  const users = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(like(schema.user.username, `t_${set}_%`));
+  const ids = users.map((u) => u.id);
+  if (ids.length === 0) return 0;
+  const owned = await db
+    .select({ id: schema.recipes.id, photo_key: schema.recipes.photo_key })
+    .from(schema.recipes)
+    .where(inArray(schema.recipes.user_id, ids));
+  if (owned.length > 0) {
+    await db.delete(schema.recipes).where(inArray(schema.recipes.id, owned.map((r) => r.id)));
+    for (const r of owned) await deletePhotoFile(r.photo_key).catch(() => {});
+  }
+  await db.delete(schema.user).where(inArray(schema.user.id, ids));
+  return ids.length;
+}
+
+async function setup(set: string) {
+  if (!/^[a-z0-9]+$/.test(set)) throw new Error("Jméno sady: jen a-z a 0-9.");
+  await cleanup(set);
+  const a = await createUser(`t_${set}_a`, { mustChangePassword: false });
+  const b = await createUser(`t_${set}_b`, { mustChangePassword: false });
+  const zmena = await createUser(`t_${set}_zmena`, { mustChangePassword: true });
+  const recipes: Record<string, { id: number; photo_key: string }> = {};
+  let i = 0;
+  for (const r of RECIPES) {
+    const photo_key = await makePhoto(i++);
+    const [row] = await db
+      .insert(schema.recipes)
+      .values({
+        title: r.title,
+        description: `Testovací recept (${set})`,
+        ingredients: parseIngredientsText(r.ingredients),
+        instructions: "Uvařit.\nPodávat.",
+        photo_key,
+        tags: r.tags,
+        servings: 4,
+        user_id: r.owner === "a" ? a.id : b.id,
+        visibility: r.visibility,
+      })
+      .returning({ id: schema.recipes.id });
+    recipes[r.key] = { id: row.id, photo_key };
+  }
+  return { users: { a, b, zmena }, recipes };
+}
+
+async function main() {
+  const [cmd, arg] = process.argv.slice(2);
+  try {
+    if (cmd === "setup" && arg) {
+      console.log(JSON.stringify(await setup(arg)));
+    } else if (cmd === "cleanup" && arg) {
+      const n = await cleanup(arg);
+      console.error(`Uklizeno účtů: ${n}`);
+    } else if (cmd === "sql" && arg) {
+      const res = await pool.query(arg);
+      console.log(JSON.stringify(res.rows));
+    } else {
+      console.error("Použití: test-fixtures.ts setup|cleanup <sada> | sql \"<dotaz>\"");
+      process.exitCode = 1;
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

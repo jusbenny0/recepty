@@ -2,13 +2,14 @@
 # Spustí / zastaví `next dev` pro testy na portu 3011; proměnné z .env.test exportuje test-env.sh
 # (Next 16 nedovolí --env-file v NODE_OPTIONS podprocesů).
 #   scripts/test-server.sh start | stop | status
-# PID a log jsou v $TMPDIR nebo /tmp (mimo repozitář).
+# PID je v node_modules/.cache (mimo git, nezávisí na TMPDIR), log v $TMPDIR nebo /tmp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-env.sh
 PORT=3011
-PIDFILE="${TMPDIR:-/tmp}/recepty-test-server-${PORT}.pid"
+PIDFILE="node_modules/.cache/recepty-test-server-${PORT}.pid"
 LOG="${TMPDIR:-/tmp}/recepty-test-server-${PORT}.log"
+mkdir -p node_modules/.cache
 case "${1:-}" in
   start)
     if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
