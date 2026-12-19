@@ -152,7 +152,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             rows={3}
-            className="w-full rounded-sm border border-rule-strong bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
+            className="w-full rounded-sm border-[1.5px] border-line bg-paper p-3.5 text-base text-ink placeholder:text-sm placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-leaf"
             autoFocus
             required
           />

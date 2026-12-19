@@ -116,7 +116,7 @@ export function StickyNote({
           <textarea
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="w-full rounded-sm border border-rule-strong bg-paper p-3.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-leaf"
+            className="w-full rounded-sm border-[1.5px] border-line bg-paper p-3.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-leaf"
             rows={3}
             autoFocus
           />

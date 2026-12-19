@@ -161,7 +161,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
                 <div key={index} className="space-y-2 rounded-sm bg-paper p-3">
                   <div className="flex gap-2">
                     <select
-                      className="h-10 rounded-sm border border-rule-strong px-3"
+                      className="h-10 rounded-sm border-[1.5px] border-line px-3"
                       value={change.type}
                       onChange={(e) => {
                         const type = e.target.value;
@@ -178,7 +178,7 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
                     </button>
                   </div>
                   {change.type !== "add" && (
-                    <select className="h-10 w-full rounded-sm border border-rule-strong px-3" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>
+                    <select className="h-10 w-full rounded-sm border-[1.5px] border-line px-3" value={change.name} onChange={(e) => updateChange(index, { ...change, name: e.target.value })}>
                       {baseIngredients.map((ingredient) => <option key={ingredient.name} value={ingredient.name}>{ingredient.name}</option>)}
                     </select>
                   )}

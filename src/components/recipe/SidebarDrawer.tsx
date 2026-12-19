@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { X, Search, Heart, Globe } from "lucide-react";
+import { tagLabel } from "@/lib/tag-labels";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
@@ -192,16 +193,16 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               placeholder="Hledat v obsahu"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-11 bg-wash border-transparent pl-10 pr-9"
+              className="h-12 bg-wash pl-10 pr-11"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-sm text-ink-3 hover:text-ink cursor-pointer"
+                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-sm text-ink-3 hover:text-ink cursor-pointer"
                 aria-label="Vymazat hledání"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
@@ -212,11 +213,11 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyFav((v) => !v)}
               aria-pressed={onlyFav}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                onlyFav ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+                "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                onlyFav ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
-              <Heart className={cn("h-3 w-3", onlyFav && "fill-white")} />
+              <Heart className={cn("h-4 w-4", onlyFav && "fill-white")} />
               Oblíbené
             </button>
             <button
@@ -224,18 +225,18 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyPublic((v) => !v)}
               aria-pressed={onlyPublic}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                onlyPublic ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+                "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                onlyPublic ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
-              <Globe className="h-3 w-3" />
+              <Globe className="h-4 w-4" />
               Veřejné
             </button>
             {hasFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs font-semibold text-green hover:underline cursor-pointer"
+                className="min-h-[40px] px-1 text-sm font-semibold text-green hover:underline cursor-pointer"
               >
                 Zrušit
               </button>
@@ -254,12 +255,12 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                     onClick={() => setSelectedTag(active ? null : tag)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                      active ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+                      "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                      active ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
                     )}
                   >
-                    #{tag}
-                    <span className={cn("text-[10px]", active ? "text-white/80" : "text-ink-3")}>{count}</span>
+                    {tagLabel(tag)}
+                    <span className={cn("nums text-sm font-normal", active ? "text-white" : "text-ink-3")}>{count}</span>
                   </button>
                 );
               })}
@@ -276,7 +277,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="text-xs font-semibold text-green hover:underline cursor-pointer"
+                  className="min-h-[44px] text-sm font-semibold text-green hover:underline cursor-pointer"
                 >
                   Zrušit filtry
                 </button>
@@ -291,14 +292,14 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                     onClick={onClose}
                     className="group flex min-h-[44px] items-center gap-3 rounded-sm py-2 px-2 -mx-2 hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
                   >
-                    <span className="w-6 shrink-0 text-right text-[13px] tabular-nums text-ink-3">
+                    <span className="w-6 shrink-0 text-right text-sm tabular-nums text-ink-3">
                       {idx + 1}
                     </span>
-                    <span className="min-w-0 flex-1 truncate font-heading text-[15px] font-semibold text-ink group-hover:underline underline-offset-2">
+                    <span className="min-w-0 flex-1 truncate font-heading text-base font-semibold text-ink group-hover:underline underline-offset-2">
                       {r.title}
                     </span>
                     {r.is_favorite && (
-                      <Heart className="h-3.5 w-3.5 shrink-0 fill-heart text-heart" aria-label="Oblíbený" />
+                      <Heart className="h-4 w-4 shrink-0 fill-heart text-heart" aria-label="Oblíbený" />
                     )}
                   </Link>
                 </li>

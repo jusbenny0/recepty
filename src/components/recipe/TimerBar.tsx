@@ -103,7 +103,7 @@ function TimerPill({ timer }: { timer: TimerRecord }) {
   const isPaused = timer.pausedRemaining !== null;
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border border-rule-strong bg-wash pl-4 pr-1.5 text-sm font-semibold text-ink">
+    <div className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border-[1.5px] border-line bg-wash pl-4 pr-1.5 text-sm font-semibold text-ink">
       <span className="max-w-[7rem] truncate">{shortenLabel(timer.label)}</span>
       <span className="nums font-semibold text-green">{mmss}</span>
       <button

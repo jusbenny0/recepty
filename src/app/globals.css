@@ -12,6 +12,8 @@
   --color-ink-3: #6b5243;
   --color-rule: #ead5c4;
   --color-rule-strong: #e4c8b3;
+  /* Rámeček ovládacích prvků (pole, malá tlačítka, zaškrtávátka): 3,6 : 1 na paper, 4,4 : 1 na wash (N10, N13) */
+  --color-line: #8f6f5c;
   --color-green: #9c3b22;
   --color-green-hover: #82301b;
   --color-leaf: #9c3b22;

@@ -294,7 +294,7 @@ export function AdminUserManagement({
               type="checkbox"
               checked={newIsAdmin}
               onChange={(e) => setNewIsAdmin(e.target.checked)}
-              className="h-5 w-5 rounded-sm border-rule-strong text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+              className="h-5 w-5 rounded-sm border-line text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
               disabled={isCreating}
             />
             <Label htmlFor="create-is-admin" className="cursor-pointer font-normal text-ink-2">

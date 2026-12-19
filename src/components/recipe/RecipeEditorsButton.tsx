@@ -162,7 +162,7 @@ export function RecipeEditorsButton({
                   value={selected}
                   onChange={(e) => setSelected(e.target.value)}
                   disabled={users === null || busy || candidates.length === 0}
-                  className="h-11 min-w-0 flex-1 rounded-sm border border-rule-strong bg-wash px-3 text-sm text-ink"
+                  className="h-11 min-w-0 flex-1 rounded-sm border-[1.5px] border-line bg-wash px-3 text-sm text-ink"
                 >
                   <option value="">
                     {users === null ? "Načítám účty…" : candidates.length === 0 ? "Žádný další účet" : "Vyberte účet"}

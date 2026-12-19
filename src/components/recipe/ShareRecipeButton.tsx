@@ -105,7 +105,7 @@ export function ShareRecipeButton({
             value={share.url}
             onFocus={(e) => e.currentTarget.select()}
             aria-label="Odkaz pro sdílení"
-            className="h-11 w-full rounded-sm border border-rule-strong bg-paper px-4 text-sm text-ink"
+            className="h-11 w-full rounded-sm border-[1.5px] border-line bg-paper px-4 text-sm text-ink"
           />
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={copy}>

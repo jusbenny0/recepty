@@ -246,7 +246,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border px-3.5 text-xs font-semibold transition-colors",
                     isFavorite
                       ? "border-heart text-heart"
-                      : "border-rule-strong text-ink-2 hover:bg-rule-strong/40"
+                      : "border-line text-ink-2 hover:bg-rule-strong/40"
                   )}
                   title={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
                 >
@@ -293,7 +293,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             </div>
             <p className="text-sm text-ink-3">JPEG, PNG, WebP do 10 MB</p>
 
-            <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-rule-strong bg-wash p-5">
+            <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-wash p-5">
               {previewUrl ? (
                 <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong">
                   <Image
@@ -314,7 +314,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
 
               <label
                 htmlFor="photo-input"
-                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border border-rule-strong bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border-[1.5px] border-line bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               >
                 <Upload className="h-4 w-4" />
                 <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
@@ -337,7 +337,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             <button
               type="button"
               onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-              className="flex h-11 w-11 items-center justify-center rounded-sm border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+              className="flex h-11 w-11 items-center justify-center rounded-sm border-[1.5px] border-line bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Snížit porce"
             >
               −
@@ -357,7 +357,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             <button
               type="button"
               onClick={() => setServings((prev) => prev + 1)}
-              className="flex h-11 w-11 items-center justify-center rounded-sm border border-rule-strong bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
+              className="flex h-11 w-11 items-center justify-center rounded-sm border-[1.5px] border-line bg-paper text-lg font-semibold text-ink transition-colors hover:bg-rule-strong/30"
               aria-label="Zvýšit porce"
             >
               +
@@ -426,7 +426,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               {tags.map((tag, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1 rounded-sm border border-rule-strong bg-paper px-3 py-1 text-sm text-ink-2"
+                  className="inline-flex items-center gap-1 rounded-sm border-[1.5px] border-line bg-paper px-3 py-1 text-sm text-ink-2"
                 >
                   #{tag}
                   <button
@@ -474,7 +474,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     key={tag}
                     type="button"
                     onClick={() => addTag(tag)}
-                    className="inline-flex min-h-[44px] items-center rounded-sm border border-rule-strong bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
+                    className="inline-flex min-h-[44px] items-center rounded-sm border-[1.5px] border-line bg-paper px-3 text-sm text-ink-2 transition-colors hover:border-green hover:text-green"
                   >
                     #{tag}
                   </button>
