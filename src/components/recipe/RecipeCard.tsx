@@ -8,12 +8,16 @@ import { Heart } from "lucide-react";
 import { getPhotoUrl } from "@/lib/photo-utils";
 import { Ingredient } from "@/db/schema";
 import { cn } from "@/lib/utils";
+import { tagLabel } from "@/lib/tag-labels";
+import { PhotoPlaceholder } from "@/components/recipe/PhotoPlaceholder";
 
 export interface RecipeCardItem {
   id: number;
   title: string;
   description: string | null;
   photo_key: string;
+  /** Recept nemá vlastní fotku: místo vygenerovaného obrázku s názvem hrnec v ploše. */
+  photo_placeholder?: boolean;
   ingredients?: Ingredient[];
   tags?: string[];
   servings?: number;
@@ -63,6 +67,30 @@ export function RecipeCard({
   const myCopyId = recipe.my_copy_id ?? null;
   const hasMeta = Boolean(authorLabel) || (variationCount > 0 && Boolean(recipe.first_variation_id)) || tags.length > 0 || cookedRecently || myCopyId !== null;
 
+  // Meta řádek: autor · kopie · verze · vařeno nedávno · štítky slovy („Oběd · Klasika“, ne „#obed #klasika“)
+  const linkClass = "relative z-20 hover:text-green hover:underline underline-offset-2";
+  const metaItems: React.ReactNode[] = [];
+  if (authorLabel) metaItems.push(<span>{authorLabel}</span>);
+  if (myCopyId !== null)
+    metaItems.push(
+      <Link href={`/recepty/${myCopyId}`} className={linkClass}>
+        máte kopii
+      </Link>
+    );
+  if (variationCount > 0 && recipe.first_variation_id)
+    metaItems.push(
+      <Link href={`/recepty/${recipe.id}?v=${recipe.first_variation_id}#variace`} className={linkClass}>
+        {variationCount + 1} {variationCount + 1 < 5 ? "verze" : "verzí"}
+      </Link>
+    );
+  if (cookedRecently) metaItems.push(<span>vařeno nedávno</span>);
+  for (const tag of tags)
+    metaItems.push(
+      <button type="button" onClick={() => onTagClick?.(tag)} className={linkClass}>
+        {tagLabel(tag)}
+      </button>
+    );
+
   const handleFavoriteClick = async () => {
     if (isUpdatingFav) return;
     if (!currentUserId) {
@@ -100,24 +128,28 @@ export function RecipeCard({
         aria-label={`Otevřít recept ${recipe.title}`}
       />
       <div className="relative aspect-4/3 w-full overflow-hidden bg-rule-strong">
-        <Image
-          src={getPhotoUrl(recipe.photo_key, { thumb: true })}
-          alt={recipe.title}
-          fill
-          sizes={size === "large" ? "280px" : "(max-width: 1024px) 50vw, 25vw"}
-          className="object-cover"
-          unoptimized
-          priority={priority}
-        />
+        {recipe.photo_placeholder ? (
+          <PhotoPlaceholder className="absolute inset-0" />
+        ) : (
+          <Image
+            src={getPhotoUrl(recipe.photo_key, { thumb: true })}
+            alt={recipe.title}
+            fill
+            sizes={size === "large" ? "280px" : "(max-width: 1024px) 50vw, 25vw"}
+            className="object-cover"
+            unoptimized
+            priority={priority}
+          />
+        )}
         <button
           type="button"
           onClick={handleFavoriteClick}
           aria-label={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-          className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-sm bg-paper text-ink-3 border border-rule hover:text-heart cursor-pointer"
+          className="absolute right-1.5 top-1.5 z-20 flex h-11 w-11 items-center justify-center rounded-sm border-[1.5px] border-line bg-paper text-ink-2 hover:text-heart cursor-pointer"
         >
           <Heart
             className={cn(
-              "h-4 w-4",
+              "h-5 w-5",
               isFavorite && "fill-heart text-heart",
               isPopping && "animate-heart-pop"
             )}
@@ -128,43 +160,18 @@ export function RecipeCard({
         <h2
           className={cn(
             "font-heading font-semibold leading-snug text-ink line-clamp-2 break-words [overflow-wrap:anywhere] group-hover:underline underline-offset-2",
-            size === "large" ? "text-lg" : "text-[16px] lg:text-[18px]"
+            size === "large" ? "text-lg" : "text-[17px] lg:text-[18px]"
           )}
         >
           {recipe.title}
         </h2>
         {hasMeta && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
-            {authorLabel && <span>{authorLabel}</span>}
-            {authorLabel && (cookedRecently || variationCount > 0 || tags.length > 0 || myCopyId !== null) && <span aria-hidden>·</span>}
-            {myCopyId !== null && (
-              <Link
-                href={`/recepty/${myCopyId}`}
-                className="relative z-20 hover:text-green hover:underline underline-offset-2"
-              >
-                máte kopii
-              </Link>
-            )}
-            {myCopyId !== null && (cookedRecently || variationCount > 0 || tags.length > 0) && <span aria-hidden>·</span>}
-            {variationCount > 0 && recipe.first_variation_id && (
-              <Link
-                href={`/recepty/${recipe.id}?v=${recipe.first_variation_id}#variace`}
-                className="relative z-20 hover:text-green hover:underline underline-offset-2"
-              >
-                {variationCount + 1} {variationCount + 1 < 5 ? "verze" : "verzí"}
-              </Link>
-            )}
-            {cookedRecently && <span>vařeno nedávno</span>}
-            {cookedRecently && (variationCount > 0 || tags.length > 0) && <span aria-hidden>·</span>}
-            {tags.map((tag) => (
-              <button
-                type="button"
-                key={tag}
-                onClick={() => onTagClick?.(tag)}
-                className="relative z-20 hover:text-green hover:underline underline-offset-2"
-              >
-                #{tag}
-              </button>
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[15px] text-ink-3">
+            {metaItems.map((item, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && <span aria-hidden>·</span>}
+                {item}
+              </React.Fragment>
             ))}
           </div>
         )}

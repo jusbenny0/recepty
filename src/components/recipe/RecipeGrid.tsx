@@ -8,6 +8,7 @@ import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
+import { tagLabel } from "@/lib/tag-labels";
 
 interface RecipeGridProps {
   initialRecipes: RecipeCardItem[];
@@ -167,14 +168,14 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
       <div className="space-y-3">
         <div className="flex gap-2.5">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" />
             <Input
               type="text"
               placeholder="Recept nebo surovina"
               aria-label="Hledat recept, surovinu nebo štítek"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn("h-12 bg-wash pl-11 border-transparent", searchQuery ? "pr-11" : "pr-4")}
+              className={cn("h-12 bg-wash pl-11", searchQuery ? "pr-12" : "pr-4")}
             />
             {searchQuery && (
               <button
@@ -193,11 +194,11 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
             onClick={() => setOnlyFavorites((prev) => !prev)}
             aria-pressed={onlyFavorites}
             className={cn(
-              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm px-4 sm:px-5 text-sm font-semibold transition-colors cursor-pointer",
-              onlyFavorites ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] px-3.5 sm:px-5 text-base font-semibold transition-colors cursor-pointer",
+              onlyFavorites ? "border-green bg-green text-white" : "border-line bg-wash text-ink hover:bg-rule-strong"
             )}
           >
-            <Heart className={cn("h-4 w-4", onlyFavorites && "fill-white")} />
+            <Heart className={cn("h-5 w-5", onlyFavorites && "fill-white")} />
             <span className="sm:hidden">Oblíbené</span>
             <span className="hidden sm:inline">Jen oblíbené</span>
           </button>
@@ -209,9 +210,10 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
+              aria-pressed={selectedTag === null}
               className={cn(
-                "shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
-                selectedTag === null ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+                "min-h-[44px] shrink-0 whitespace-nowrap rounded-sm border-[1.5px] px-4 text-base font-semibold transition-colors cursor-pointer",
+                selectedTag === null ? "border-green bg-green text-white" : "border-line bg-wash text-ink hover:bg-rule-strong"
               )}
             >
               Všechny
@@ -223,12 +225,13 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(isSelected ? null : tag)}
+                  aria-pressed={isSelected}
                   className={cn(
-                    "shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
-                    isSelected ? "bg-green text-white" : "bg-wash text-ink-2 hover:bg-rule-strong"
+                    "min-h-[44px] shrink-0 whitespace-nowrap rounded-sm border-[1.5px] px-4 text-base font-semibold transition-colors cursor-pointer",
+                    isSelected ? "border-green bg-green text-white" : "border-line bg-wash text-ink hover:bg-rule-strong"
                   )}
                 >
-                  #{tag}
+                  {tagLabel(tag)}
                 </button>
               );
             })}
@@ -265,7 +268,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
               {searchQuery
                 ? `Pro „${searchQuery}“ nebyl nalezen žádný recept.`
                 : selectedTag
-                ? `Pod štítkem #${selectedTag} zatím není žádný recept.`
+                ? `Pod štítkem „${tagLabel(selectedTag)}“ zatím není žádný recept.`
                 : onlyFavorites
                 ? !currentUserId
                   ? "Pro zobrazení oblíbených receptů se prosím přihlaste."

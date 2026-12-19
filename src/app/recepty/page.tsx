@@ -38,6 +38,7 @@ export default async function RecipesPage() {
       title: recipes.title,
       description: recipes.description,
       photo_key: recipes.photo_key,
+      photo_placeholder: recipes.photo_placeholder,
       ingredients: recipes.ingredients,
       tags: recipes.tags,
       servings: recipes.servings,
@@ -80,7 +81,7 @@ export default async function RecipesPage() {
           <h1 className="font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink lg:text-[40px]">
             Naše recepty
           </h1>
-          <p className="text-sm text-ink-3">{pluralRecepty(recipeList.length)}</p>
+          <p className="text-base text-ink-3">{pluralRecepty(recipeList.length)}</p>
         </div>
 
         <RecipeGrid initialRecipes={listWithCooking} currentUserId={session.user.id} />
