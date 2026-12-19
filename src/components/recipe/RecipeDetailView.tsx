@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Edit3,
+  Pencil,
   Heart,
   Printer,
   ChefHat,
@@ -15,6 +15,8 @@ import {
   Plus,
   Check,
   Timer,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Navbar, type NavbarUser } from "@/components/Navbar";
 import { IngredientsList } from "@/components/recipe/IngredientsList";
@@ -30,7 +32,11 @@ import { composeIngredients } from "@/lib/variations";
 import { cn } from "@/lib/utils";
 import { findDurations } from "@/lib/timers";
 import { parseInstructionSteps } from "@/lib/steps";
-import { cookingSentence } from "@/lib/cooking-text";
+import { cookedFact, cookingNote, formatPrepMinutes } from "@/lib/cooking-text";
+import { tagLabel } from "@/lib/tag-labels";
+import { ActionList, ActionRow, ActionRowLink } from "@/components/ui/action-list";
+import { PhotoPlaceholder } from "@/components/recipe/PhotoPlaceholder";
+import { RecipeFacts, type RecipeFact } from "@/components/recipe/RecipeFacts";
 import type { CookingInfo } from "@/lib/cooking";
 import { RecipePrintSheet } from "@/components/recipe/RecipePrintSheet";
 import { CookTodayButton } from "@/components/recipe/CookTodayButton";
@@ -96,12 +102,6 @@ interface RecipeDetailViewProps {
   siteHost?: string;
 }
 
-// Česká čísla: "1 porce", "2-4 porce", "5+ porcí" / "1 krok", "2-4 kroky", "5+ kroků"
-function pluralizeServings(n: number): string {
-  if (n === 1) return "porce";
-  if (n >= 2 && n <= 4) return "porce";
-  return "porcí";
-}
 // „pro 1 porci“, „pro 2-4 porce“, „pro 5+ porcí“ (4. pád)
 function servingsAccusative(n: number): string {
   if (n === 1) return "porci";
@@ -462,130 +462,120 @@ export function RecipeDetailView({
   // vůči viewportu, ne vůči animovanému předkovi.
   // ==========================================
   if (isCookingMode) {
+    const stepCount = instructionSteps.length;
+    const currentStep = Math.min(activeStep + 1, Math.max(stepCount, 1));
     return (
       <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper">
         <div className="sticky top-0 z-20 bg-paper">
-        <header className="border-b border-rule bg-paper px-4 py-3 sm:px-8">
-          <div className="flex items-center gap-3 sm:justify-between">
+        <header className="border-b border-rule bg-paper px-4 pt-3 pb-3 sm:px-8">
+          <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-heading text-lg font-semibold text-ink sm:text-xl">
+              <h1 className="line-clamp-2 font-heading text-lg font-semibold leading-snug text-ink sm:text-xl">
                 {recipe.title}
                 {selectedVariation ? ` · ${selectedVariation.name}` : ""}
               </h1>
               {wakeLockActive && (
-                <p className="truncate text-xs text-ink-3">Obrazovka zůstane rozsvícená</p>
+                <p className="truncate text-sm text-ink-3">Obrazovka zůstane rozsvícená</p>
               )}
             </div>
-
-            <div className="hidden shrink-0 items-center gap-2 sm:flex">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowTimerPanel((v) => !v)}
-                aria-pressed={showTimerPanel}
-                className="gap-1.5"
-              >
-                <Timer className="h-4 w-4" />
-                <span>Minutka</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-                aria-label="Snížit porce"
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-              <span className="nums w-6 shrink-0 text-center text-base font-semibold text-ink">
-                {servings}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setServings((prev) => prev + 1)}
-                aria-label="Zvýšit porce"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
               onClick={() => setIsCookingMode(false)}
-              aria-label="Zavřít režim vaření"
-              className="shrink-0 sm:ml-1"
+              className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-2 text-base font-semibold text-ink hover:bg-wash"
             >
               <X className="h-5 w-5" />
-            </Button>
+              <span>Zavřít</span>
+            </button>
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-3 sm:hidden">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowTimerPanel((v) => !v)}
-              aria-pressed={showTimerPanel}
-              className="gap-1.5"
+          {/* Ukazatel kroků a „Krok 1 z 5“ (vzorek appky; vzor Recime) */}
+          <div className="mx-auto mt-3 w-full max-w-3xl">
+            <div
+              className="flex gap-1.5"
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={Math.max(stepCount, 1)}
+              aria-valuenow={currentStep}
+              aria-label={`Krok ${currentStep} z ${stepCount}`}
             >
-              <Timer className="h-4 w-4" />
-              <span>+ Minutka</span>
-            </Button>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-                aria-label="Snížit porce"
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-              <span className="nums w-6 shrink-0 text-center text-base font-semibold text-ink">
-                {servings}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setServings((prev) => prev + 1)}
-                aria-label="Zvýšit porce"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
+              {instructionSteps.map((_, idx) => (
+                <span
+                  key={idx}
+                  className={cn("h-1.5 flex-1 rounded-sm", idx <= activeStep ? "bg-ink" : "bg-rule-strong")}
+                />
+              ))}
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="nums text-ink-2" aria-hidden="true">
+                <span className="font-heading text-[26px] font-semibold text-ink">Krok {currentStep}</span>{" "}
+                <span className="text-lg">z {stepCount}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowTimerPanel((v) => !v)}
+                  aria-pressed={showTimerPanel}
+                  className="gap-1.5 px-3"
+                >
+                  <Timer />
+                  <span>Minutka</span>
+                </Button>
+                <span id="vareni-porce" className="ml-1 text-base text-ink-2">Porce</span>
+                <div className="flex items-center gap-1" role="group" aria-labelledby="vareni-porce">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+                    aria-label="Snížit porce"
+                  >
+                    <Minus />
+                  </Button>
+                  <span className="nums w-8 shrink-0 text-center text-lg font-semibold text-ink">
+                    {servings}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setServings((prev) => prev + 1)}
+                    aria-label="Zvýšit porce"
+                  >
+                    <Plus />
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         </header>
 
         {showTimerPanel && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-rule bg-wash px-4 py-3 sm:px-8">
-            <span className="text-sm font-semibold text-ink">+ Minutka:</span>
-            {[5, 10, 15, 30].map((m) => (
-              <Button
-                key={m}
+          <div className="border-b border-rule bg-wash px-4 py-3 sm:px-8">
+            <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2">
+              <span className="text-base font-semibold text-ink">Minutka:</span>
+              {[5, 10, 15, 30].map((m) => (
+                <Button
+                  key={m}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    startTimer(recipe.id, `Minutka ${m} min`, m * 60);
+                    setShowTimerPanel(false);
+                  }}
+                >
+                  {m} min
+                </Button>
+              ))}
+              <button
                 type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  startTimer(recipe.id, `Minutka ${m} min`, m * 60);
-                  setShowTimerPanel(false);
-                }}
+                onClick={() => setShowTimerPanel(false)}
+                className="min-h-[44px] cursor-pointer px-2 text-base font-semibold text-ink-2 hover:text-ink"
               >
-                {m} min
-              </Button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setShowTimerPanel(false)}
-              className="min-h-[44px] cursor-pointer px-2 text-sm font-semibold text-ink-3 hover:text-ink"
-            >
-              Zavřít
-            </button>
+                Zavřít
+              </button>
+            </div>
           </div>
         )}
         </div>
@@ -597,7 +587,7 @@ export function RecipeDetailView({
             recipeTimers.some((t) => t.doneAck) ? "pb-56" : "pb-40"
           )}
         >
-          <div className="rounded-sm bg-wash p-5 sm:p-6">
+          <div className="rounded-sm border border-rule bg-wash p-5 sm:p-6">
             <IngredientsList
               key={`cooking-${variationKey}-${ingredientsResetSignal}`}
               recipeId={recipe.id}
@@ -607,26 +597,27 @@ export function RecipeDetailView({
             />
           </div>
 
-          <div className="space-y-3">
+          <ol className="space-y-3">
             {instructionSteps.map((step, idx) => {
               const isDimmed = dimmedSteps.has(idx);
               const isActive = idx === activeStep && !isDimmed;
               const durations = findDurations(step);
               return (
-                <div
+                <li
                   key={idx}
                   onClick={() => toggleStepDim(idx)}
                   data-cooking-step={idx}
+                  aria-current={idx === activeStep ? "step" : undefined}
                   className={cn(
-                    "flex cursor-pointer items-start gap-4 rounded-sm px-4 py-5 select-none",
-                    isActive ? "animate-step-in bg-wash" : "bg-transparent",
-                    isDimmed && "opacity-50"
+                    "flex cursor-pointer items-start gap-4 rounded-sm border-[1.5px] px-4 py-5 select-none",
+                    isActive ? "animate-step-in border-line bg-wash" : "border-transparent bg-transparent",
+                    isDimmed && "opacity-60"
                   )}
                 >
                   <span
                     className={cn(
-                      "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-sm font-heading text-xl font-semibold",
-                      isDimmed || isActive ? "bg-green text-white" : "bg-wash text-green"
+                      "nums flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border-[1.5px] font-heading text-xl font-semibold",
+                      isDimmed || isActive ? "border-green bg-green text-white" : "border-line bg-paper text-ink"
                     )}
                   >
                     {isDimmed ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
@@ -634,14 +625,14 @@ export function RecipeDetailView({
                   <div className="max-w-[65ch] flex-1 space-y-3 pt-1.5">
                     <p
                       className={cn(
-                        "text-[20px] leading-relaxed sm:text-[24px]",
-                        isDimmed ? "text-ink-3 line-through" : "text-ink"
+                        "text-[22px] leading-relaxed sm:text-[24px]",
+                        isDimmed ? "text-ink-2 line-through" : "text-ink"
                       )}
                     >
                       {step}
                     </p>
                     {durations.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {durations.map((d, dIdx) => (
                           <StepTimerButton
                             key={dIdx}
@@ -652,18 +643,19 @@ export function RecipeDetailView({
                             timer={recipeTimers.find(
                               (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
                             )}
+                            large
                           />
                         ))}
                       </div>
                     )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
 
           {recipeTimers.length > 0 && (
-            <p className="text-xs text-ink-3">
+            <p className="text-base text-ink-2">
               Nechte appku otevřenou, jinak se ozve až po návratu.
             </p>
           )}
@@ -674,7 +666,7 @@ export function RecipeDetailView({
         </main>
 
 
-        {/* Sticky lišta pro jednu ruku: minutky + Předchozí / Krok X z Y / Další krok */}
+        {/* Lišta pro jednu ruku: minutky + Předchozí krok / Další krok (2 : 1) */}
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8">
           <div className="mx-auto w-full max-w-3xl">
             {recipeTimers.length > 0 && (
@@ -686,15 +678,14 @@ export function RecipeDetailView({
                 variant="outline"
                 onClick={goToPrevStep}
                 disabled={activeStep <= 0}
-                className="flex-1"
+                className="flex-1 gap-1 px-3"
               >
-                Předchozí
+                <ChevronLeft />
+                <span>Předchozí krok</span>
               </Button>
-              <span className="nums shrink-0 text-sm font-semibold text-ink-3">
-                Krok {Math.min(activeStep + 1, Math.max(instructionSteps.length, 1))} z {instructionSteps.length}
-              </span>
-              <Button type="button" onClick={goToNextStep} className="flex-1">
-                Další krok
+              <Button type="button" onClick={goToNextStep} className="flex-[2] gap-1">
+                <span>Další krok</span>
+                <ChevronRight />
               </Button>
             </div>
           </div>
@@ -707,26 +698,79 @@ export function RecipeDetailView({
   // ==========================================
   // NORMAL RECIPE DETAIL VIEW
   // ==========================================
+  // Fakta pod názvem (vzorek appky): Doba · Vařeno. Porce jsou přímo u Surovin.
+  const prepText = formatPrepMinutes(recipe.prep_minutes ?? null);
+  const facts: RecipeFact[] = [];
+  if (prepText) facts.push({ label: "Doba", value: prepText });
+  facts.push({ label: "Vařeno", value: cookedFact(cooking) });
+  // Zbytek dřívějšího meta řádku zůstává jako tichý řádek pod fakty.
   const metaParts: string[] = [];
   if (ownerName && !canDelete) metaParts.push(`Recept od ${ownerName}`);
-  metaParts.push(`${baseServings} ${pluralizeServings(baseServings)}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
   metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
-  const cookingLine = cookingSentence(cooking);
+  const note = cookingNote(cooking);
+  if (note) metaParts.push(note);
+  const tagText = (recipe.tags ?? []).filter((t) => t.trim()).map(tagLabel).join(" · ");
+  const showPhotoPlaceholder = Boolean(recipe.photo_placeholder) && !selectedVariation?.photo_key;
+  const canCopy = isLoggedIn && !isOwner && Boolean(myCopyId || recipe.visibility !== "private" || canDelete);
+  const showShare = Boolean(share) || canShare;
+
+  const servingsControl = (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-rule py-2">
+      <div className="flex items-baseline gap-3">
+        <span id="porce-label" className="text-base text-ink-2">Porce</span>
+        {servings !== baseServings && (
+          <button
+            type="button"
+            onClick={() => setServings(baseServings)}
+            className="min-h-[44px] cursor-pointer text-base font-semibold text-green hover:underline underline-offset-4"
+          >
+            Původní ({baseServings})
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-2" role="group" aria-labelledby="porce-label">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+          aria-label="Snížit porce"
+        >
+          <Minus />
+        </Button>
+        <span
+          className={cn("nums w-10 text-center text-2xl font-semibold", servings !== baseServings ? "text-green" : "text-ink")}
+          aria-live="polite"
+        >
+          {servings}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={() => setServings((prev) => prev + 1)}
+          aria-label="Zvýšit porce"
+        >
+          <Plus />
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <>
     <div className="print-hide flex min-h-screen flex-col bg-paper">
       <Navbar showAddButton={false} user={user} />
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-10 px-5 py-6 pb-28 lg:px-10 lg:py-10 lg:pb-16">
-        {/* Back Link & Desktop Favorite */}
+      <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-10 px-5 py-6 pb-32 lg:px-10 lg:py-10 lg:pb-16">
+        {/* Zpět a (desktop) oblíbené */}
         <div className="flex items-center justify-between gap-4">
           <Link
             href="/recepty"
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-3 transition-colors hover:text-ink"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-base font-semibold text-ink-2 transition-colors hover:text-ink"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
             <span>Zpět na přehled</span>
           </Link>
 
@@ -736,36 +780,36 @@ export function RecipeDetailView({
               variant="ghost"
               onClick={handleToggleFavorite}
               aria-label={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-              className="gap-2 text-ink-3 hover:text-heart"
+              className="gap-2 text-ink-2 hover:text-heart"
             >
               <Heart
                 className={cn(
-                  "h-4 w-4 transition-colors",
-                  isFavorite ? "fill-heart text-heart" : "text-ink-3",
+                  "h-5 w-5 transition-colors",
+                  isFavorite ? "fill-heart text-heart" : "text-ink-2",
                   isPopping && "animate-heart-pop"
                 )}
               />
-              <span>{isFavorite ? "Oblíbené" : "Do oblíbených"}</span>
+              <span>{isFavorite ? "Oblíbený" : "Do oblíbených"}</span>
             </Button>
           </div>
         </div>
 
-        {/* Hero: fotka + název, meta, popis, štítky */}
-        <div className="grid grid-cols-1 gap-8 pb-2 lg:grid-cols-2 lg:items-end lg:gap-12">
+        {/* Hero: fotka (nebo hrnec) + název, fakta, popis, štítky */}
+        <div className="grid grid-cols-1 gap-6 pb-2 lg:grid-cols-2 lg:items-start lg:gap-12">
           <div className="order-2 flex flex-col gap-4 lg:order-1">
-            <div>
-              <h1 className="font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink break-words [overflow-wrap:anywhere] lg:text-[40px]">
+            <div className="space-y-3">
+              <h1 className="font-heading text-[30px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink break-words [overflow-wrap:anywhere] lg:text-[42px]">
                 {recipe.title}
               </h1>
-              <p className="mt-2 text-sm text-ink-3">{metaParts.join(" · ")}</p>
-              {cookingLine && <p className="mt-1 text-sm text-ink-3">{cookingLine}</p>}
+              <RecipeFacts items={facts} />
+              <p className="text-base text-ink-3">{metaParts.join(" · ")}</p>
               {copiedFrom && (
-                <p className="mt-1 text-sm text-ink-3 break-words [overflow-wrap:anywhere]">
+                <p className="text-base text-ink-3 break-words [overflow-wrap:anywhere]">
                   Podle receptu{" "}
                   {copiedFrom.id !== null ? (
                     <Link
                       href={`/recepty/${copiedFrom.id}`}
-                      className="font-semibold text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink hover:decoration-green"
+                      className="font-semibold text-ink-2 underline decoration-line underline-offset-4 hover:text-ink hover:decoration-green"
                     >
                       {copiedFrom.title}
                     </Link>
@@ -776,71 +820,46 @@ export function RecipeDetailView({
                 </p>
               )}
               {editors.length > 0 && (
-                <p className="mt-1 text-sm text-ink-3 break-words [overflow-wrap:anywhere]">
+                <p className="text-base text-ink-3 break-words [overflow-wrap:anywhere]">
                   Upravují také: {editors.map((e) => e.displayUsername || e.username).filter(Boolean).join(", ")}
                 </p>
               )}
             </div>
 
             {recipe.description && (
-              <p className="break-words text-[16px] leading-relaxed text-ink-2 [overflow-wrap:anywhere] sm:text-[17px]">
+              <p className="max-w-[65ch] break-words text-[17px] leading-relaxed text-ink-2 [overflow-wrap:anywhere] sm:text-lg">
                 {recipe.description}
               </p>
             )}
 
-            {recipe.tags && recipe.tags.length > 0 && (
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                {recipe.tags.map((tag, idx) => (
-                  <span key={idx} className="text-sm text-ink-2">
-                    #{tag}
-                  </span>
-                ))}
-              </div>
-            )}
+            {tagText && <p className="text-base text-ink-2">{tagText}</p>}
 
             <div className="flex flex-wrap items-start gap-2 pt-1">
               <CookTodayButton recipeId={recipe.id} todayDecisionId={todayDecisionId} />
-              <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
-                <Printer className="h-4 w-4" />
-                <span>Tisk</span>
+              <Button type="button" onClick={() => setIsCookingMode(true)} className="hidden gap-2 lg:inline-flex">
+                <ChefHat className="stroke-[2.25]" />
+                <span>Začít vařit</span>
               </Button>
-              <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />
-              {isLoggedIn && !isOwner && (myCopyId || recipe.visibility !== "private" || canDelete) && (
-                <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />
-              )}
             </div>
-
-            {canEdit && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Link href={`/recepty/${recipe.id}/upravit`}>
-                  <Button type="button" variant="outline" size="sm">
-                    <Edit3 className="h-4 w-4" />
-                    <span>Upravit</span>
-                  </Button>
-                </Link>
-                {canManageEditors && (
-                  <RecipeEditorsButton recipeId={recipe.id} ownerId={recipe.user_id ?? null} initialEditors={editors} />
-                )}
-                {canDelete && (
-                  <DeleteRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} variant="desktop" />
-                )}
-              </div>
-            )}
           </div>
 
           <div className="order-1 lg:order-2">
-            <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-wash">
-              <Image
-                src={photoUrl}
-                alt={recipe.title}
-                fill
-                priority
-                className="object-cover"
-                unoptimized
-              />
-            </div>
+            {showPhotoPlaceholder ? (
+              <PhotoPlaceholder className="aspect-[16/7] w-full rounded-sm lg:aspect-4/3" iconClassName="h-12 w-12 lg:h-16 lg:w-16" />
+            ) : (
+              <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-wash">
+                <Image
+                  src={photoUrl}
+                  alt={recipe.title}
+                  fill
+                  priority
+                  className="object-cover"
+                  unoptimized
+                />
+              </div>
+            )}
             {selectedVariation && (
-              <p className="mt-2 text-xs text-ink-3">
+              <p className="mt-2 text-sm text-ink-3">
                 {selectedVariation.photo_key
                   ? `Fotka: ${selectedVariation.name}`
                   : `${selectedVariation.name} · základní fotka`}
@@ -862,167 +881,143 @@ export function RecipeDetailView({
           />
         )}
 
-        {/* Recipe Body: Ingredients & Instructions + Notes */}
+        {/* Suroviny (s porcemi) a postup + akce + lístečky */}
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* Left Column: Servings Stepper + Ingredients (lg:col-span-4) */}
-          <div className="space-y-6 rounded-sm bg-wash p-6 lg:sticky lg:top-24 lg:col-span-4 lg:p-8">
-            {/* Servings Stepper */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-ink">Počet porcí</span>
-                {servings !== baseServings && (
-                  <button
-                    type="button"
-                    onClick={() => setServings(baseServings)}
-                    className="min-h-[44px] cursor-pointer text-xs font-semibold text-green hover:underline"
-                  >
-                    Původní ({baseServings})
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setServings((prev) => Math.max(1, prev - 1))}
-                  aria-label="Snížit porce"
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <span
-                  className={cn(
-                    "nums w-10 text-center text-xl font-semibold",
-                    servings !== baseServings ? "text-green" : "text-ink"
-                  )}
-                >
-                  {servings}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setServings((prev) => prev + 1)}
-                  aria-label="Zvýšit porce"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-                <span className="text-sm text-ink-3">{pluralizeServings(servings)}</span>
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <IngredientsList
-                key={`detail-${variationKey}-${ingredientsResetSignal}`}
-                recipeId={recipe.id}
-                storageKey={`recepty_cooking_${recipe.id}_${variationKey}_checked`}
-                ingredients={displayIngredients}
-              />
-            </div>
+          <div className="rounded-sm border border-rule bg-wash p-5 lg:sticky lg:top-24 lg:col-span-5 lg:p-7 xl:col-span-4">
+            <IngredientsList
+              key={`detail-${variationKey}-${ingredientsResetSignal}`}
+              recipeId={recipe.id}
+              storageKey={`recepty_cooking_${recipe.id}_${variationKey}_checked`}
+              ingredients={displayIngredients}
+              servingsControl={servingsControl}
+            />
           </div>
 
-          {/* Right Column: Instructions & Notes (lg:col-span-8) */}
-          <div className="space-y-10 lg:col-span-8">
-            {/* Instructions */}
-            <section className="space-y-5">
+          <div className="space-y-10 lg:col-span-7 xl:col-span-8">
+            <section className="space-y-5" aria-labelledby="postup-nadpis">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-heading text-[20px] font-semibold text-ink lg:text-[22px]">
-                  {selectedVariation?.instructions_override ? "Postup podle variace" : "Postup přípravy"}
+                <h2 id="postup-nadpis" className="font-heading text-[22px] font-semibold text-ink lg:text-[24px]">
+                  {selectedVariation?.instructions_override ? "Postup podle variace" : "Postup"}
                 </h2>
-                <div className="flex items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={resetEverything}
-                    className="min-h-[44px] cursor-pointer text-sm font-semibold text-ink-3 hover:text-ink hover:underline underline-offset-4"
-                  >
-                    Začít znovu
-                  </button>
-                  <Button
-                    type="button"
-                    onClick={() => setIsCookingMode(true)}
-                    className="hidden gap-2 lg:inline-flex"
-                  >
-                    <ChefHat className="h-4 w-4 stroke-[2.5]" />
-                    <span>Začít vařit</span>
-                  </Button>
-                </div>
+                <button
+                  type="button"
+                  onClick={resetEverything}
+                  className="min-h-[44px] cursor-pointer px-1 text-base font-semibold text-ink-2 hover:text-ink hover:underline underline-offset-4"
+                >
+                  Začít znovu
+                </button>
               </div>
 
               {/* F5: množství v textu kroků se nepřepočítává */}
               {servings !== baseServings && (
-                <p className="text-sm text-ink-3">
+                <p className="text-base text-ink-2">
                   Množství v postupu platí pro {baseServings} {servingsAccusative(baseServings)}.
                 </p>
               )}
 
-              {/* Numbered Steps — odškrtnutelné i mimo režim vaření */}
-              <div className="space-y-2">
+              {/* Kroky: číslo ve čtverečku a linka mezi kroky (vzorek appky; vzor Crouton) */}
+              <ol>
                 {instructionSteps.map((step, idx) => {
                   const isDone = detailStepsDone.has(idx);
+                  const isLast = idx === instructionSteps.length - 1;
                   const durations = findDurations(step);
                   return (
-                    <div
-                      key={idx}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => toggleDetailStep(idx)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          toggleDetailStep(idx);
-                        }
-                      }}
-                      aria-pressed={isDone}
-                      className={cn(
-                        "flex min-h-[44px] w-full cursor-pointer items-start gap-4 rounded-sm px-3 py-3 text-left select-none transition-colors",
-                        isDone ? "bg-transparent" : "hover:bg-wash"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-sm font-heading text-xl font-semibold",
-                          isDone ? "bg-green text-white" : "bg-wash text-green"
-                        )}
+                    <li key={idx}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleDetailStep(idx)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggleDetailStep(idx);
+                          }
+                        }}
+                        aria-pressed={isDone}
+                        className="group flex w-full cursor-pointer gap-4 rounded-sm text-left select-none"
                       >
-                        {isDone ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
-                      </span>
-                      <div className="max-w-[65ch] flex-1 space-y-3 pt-1.5">
-                        <p
-                          className={cn(
-                            "text-[16px] leading-relaxed lg:text-[17px]",
-                            isDone ? "text-ink-3 line-through" : "text-ink"
+                        <div className="flex shrink-0 flex-col items-center">
+                          <span
+                            className={cn(
+                              "nums flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border-[1.5px] font-heading text-lg font-semibold transition-colors",
+                              isDone ? "border-green bg-green text-white" : "border-line bg-paper text-ink group-hover:bg-wash"
+                            )}
+                          >
+                            {isDone ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
+                          </span>
+                          {!isLast && <span className="my-1.5 w-[1.5px] flex-1 bg-rule-strong" aria-hidden="true" />}
+                        </div>
+                        <div className={cn("max-w-[65ch] flex-1 space-y-3 pt-1.5", isLast ? "pb-2" : "pb-7")}>
+                          <p
+                            className={cn(
+                              "text-[17px] leading-relaxed lg:text-lg",
+                              isDone ? "text-ink-3 line-through" : "text-ink"
+                            )}
+                          >
+                            {step}
+                          </p>
+                          {durations.length > 0 && (
+                            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                              {durations.map((d, dIdx) => (
+                                <StepTimerButton
+                                  key={dIdx}
+                                  recipeId={recipe.id}
+                                  sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
+                                  label={`Krok ${idx + 1} · ${d.label}`}
+                                  seconds={d.seconds}
+                                  timer={recipeTimers.find(
+                                    (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
+                                  )}
+                                />
+                              ))}
+                            </div>
                           )}
-                        >
-                          {step}
-                        </p>
-                        {durations.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {durations.map((d, dIdx) => (
-                              <StepTimerButton
-                                key={dIdx}
-                                recipeId={recipe.id}
-                                sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
-                                label={`Krok ${idx + 1} · ${d.label}`}
-                                seconds={d.seconds}
-                                timer={recipeTimers.find(
-                                  (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
-                                )}
-                              />
-                            ))}
-                          </div>
-                        )}
+                        </div>
                       </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
-              <p className="text-xs text-ink-3">
+              </ol>
+              <p className="text-sm text-ink-3">
                 Klepnutím na krok si ho odškrtnete. Hodí se i při vaření bez režimu vaření.
               </p>
             </section>
 
-            {/* Sticky Notes & Variations — čitelné pro všechny, kdo recept vidí; spravuje jen autor/admin */}
+            {/* Vedlejší akce jako seznam řádků ve skupinách (vzorek appky; vzor Starling). Smazat zvlášť. */}
+            <section className="max-w-[560px] space-y-3" aria-label="Další akce s receptem">
+              <ActionList label="Recept">
+                <ActionRow onClick={handleToggleFavorite} aria-pressed={isFavorite}>
+                  <Heart className={cn(isFavorite && "fill-heart text-heart", isPopping && "animate-heart-pop")} />
+                  <span>{isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}</span>
+                </ActionRow>
+                {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
+                <ActionRow onClick={() => window.print()}>
+                  <Printer />
+                  <span>Vytisknout</span>
+                </ActionRow>
+                {canCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
+              </ActionList>
+
+              {canEdit && (
+                <ActionList label="Úpravy">
+                  <ActionRowLink href={`/recepty/${recipe.id}/upravit`}>
+                    <Pencil />
+                    <span>Upravit recept</span>
+                  </ActionRowLink>
+                  {canManageEditors && (
+                    <RecipeEditorsButton recipeId={recipe.id} ownerId={recipe.user_id ?? null} initialEditors={editors} />
+                  )}
+                </ActionList>
+              )}
+
+              {canDelete && (
+                <ActionList label="Smazání">
+                  <DeleteRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} />
+                </ActionList>
+              )}
+            </section>
+
+            {/* Lístečky: čitelné pro všechny, kdo recept vidí; spravuje jen autor/admin */}
             {(canManageNotes || notes.length > 0) && (
               <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
             )}
@@ -1032,37 +1027,33 @@ export function RecipeDetailView({
 
       {/* Pruh běžících minutek nad spodní lištou (mobil i desktop) */}
       {recipeTimers.length > 0 && (
-        <div className="fixed inset-x-0 bottom-[64px] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
+        <div className="fixed inset-x-0 bottom-[73px] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
           <TimerBar recipeId={recipe.id} className="mx-auto max-w-[1200px]" />
         </div>
       )}
 
-      {/* Mobile Sticky Bottom Action Bar: jediné CTA vaření + srdce */}
+      {/* Spodní lišta na mobilu: Začít vařit + oblíbené (ikona s textem) */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-rule bg-paper p-3 pb-safe lg:hidden">
-        <Button
-          type="button"
-          onClick={() => setIsCookingMode(true)}
-          className="flex-1 gap-2"
-        >
-          <ChefHat className="h-4 w-4 stroke-[2.5]" />
+        <Button type="button" onClick={() => setIsCookingMode(true)} className="flex-1 gap-2">
+          <ChefHat className="stroke-[2.25]" />
           <span>Začít vařit</span>
         </Button>
 
-        <Button
+        <button
           type="button"
-          variant="outline"
-          size="icon"
           onClick={handleToggleFavorite}
-          aria-label={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
+          aria-pressed={isFavorite}
+          className="flex h-12 min-w-[76px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-sm border-[1.5px] border-line bg-paper px-2 text-[13px] font-semibold leading-none text-ink-2"
         >
           <Heart
             className={cn(
               "h-5 w-5 transition-colors",
-              isFavorite ? "fill-heart text-heart" : "text-ink-3",
+              isFavorite ? "fill-heart text-heart" : "text-ink-2",
               isPopping && "animate-heart-pop"
             )}
           />
-        </Button>
+          <span>{isFavorite ? "Oblíbený" : "Oblíbit"}</span>
+        </button>
       </div>
     </div>
     <RecipePrintSheet
@@ -1080,34 +1071,40 @@ export function RecipeDetailView({
   );
 }
 
-// Velké tlačítko pod krokem postupu: "Spustit minutku 20 min". Když pro
-// tento krok už minutka běží, ukazuje zbývající čas místo spouštění nové.
-// stopPropagation, ať klik na tlačítko nezaklikne i celý krok jako hotový.
+// Minutka u kroku jako ohraničený řádek (vzorek appky; vzor HelloFresh): ikona, „Spustit minutku“
+// a pod tím čas. Když pro krok už minutka běží, ukazuje zbývající čas.
+// stopPropagation, ať klik na minutku nezaklikne i celý krok jako hotový.
 function StepTimerButton({
   recipeId,
   sourceKey,
   label,
   seconds,
   timer,
+  large = false,
 }: {
   recipeId: number;
   sourceKey: string;
   label: string;
   seconds: number;
   timer?: TimerRecord;
+  large?: boolean;
 }) {
-  const minutesLabel = formatDurationLabel(seconds);
+  const running = Boolean(timer && !timer.doneAck);
+  const rowClass = cn(
+    "flex w-full min-h-[60px] items-center gap-3.5 rounded-sm border-[1.5px] px-4 py-2.5 text-left transition-colors sm:w-auto sm:min-w-[260px]",
+    running ? "border-green bg-wash" : "border-line bg-paper hover:bg-wash cursor-pointer",
+    large && "min-h-[68px]"
+  );
 
-  if (timer && !timer.doneAck) {
+  if (running && timer) {
     const remaining = getRemainingMs(timer);
     return (
-      <button
-        type="button"
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-12 min-h-[48px] items-center gap-2 rounded-sm bg-wash px-5 text-[15px] font-semibold text-green"
-      >
-        <Timer className="h-5 w-5 shrink-0" />
-        <span className="nums">Minutka běží · {formatRemaining(remaining)}</span>
+      <button type="button" onClick={(e) => e.stopPropagation()} className={rowClass}>
+        <Timer className="h-6 w-6 shrink-0 text-green" />
+        <span className="flex flex-col">
+          <span className={cn("font-semibold text-ink", large ? "text-lg" : "text-base")}>Minutka běží</span>
+          <span className="nums text-base text-ink-2">zbývá {formatRemaining(remaining)}</span>
+        </span>
       </button>
     );
   }
@@ -1119,22 +1116,25 @@ function StepTimerButton({
         e.stopPropagation();
         startTimer(recipeId, label, seconds, sourceKey);
       }}
-      className="flex h-12 min-h-[48px] items-center gap-2 rounded-sm bg-wash px-5 text-[15px] font-semibold text-green transition-colors hover:bg-rule-strong"
+      className={rowClass}
     >
-      <Timer className="h-5 w-5 shrink-0" />
-      <span>Spustit minutku {minutesLabel}</span>
+      <Timer className="h-6 w-6 shrink-0 text-ink" />
+      <span className="flex flex-col">
+        <span className={cn("font-semibold text-ink", large ? "text-lg" : "text-base")}>Spustit minutku</span>
+        <span className="nums text-base text-ink-2">{formatDurationLabel(seconds)}</span>
+      </span>
     </button>
   );
 }
 
 function formatDurationLabel(seconds: number): string {
-  if (seconds % 3600 === 0 && seconds >= 3600) {
-    const hours = seconds / 3600;
-    return `${hours} ${hours === 1 ? "hod" : "hod"}`;
-  }
-  if (seconds >= 60) {
-    const minutes = Math.round(seconds / 60);
-    return `${minutes} min`;
-  }
-  return `${seconds} s`;
+  const total = Math.round(seconds / 60);
+  if (seconds < 60) return `${seconds} s`;
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  const h = hours === 1 ? "1 hodina" : hours >= 2 && hours <= 4 ? `${hours} hodiny` : `${hours} hodin`;
+  const m = minutes === 1 ? "1 minuta" : minutes >= 2 && minutes <= 4 ? `${minutes} minuty` : `${minutes} minut`;
+  if (hours === 0) return m;
+  if (minutes === 0) return h;
+  return `${h} ${m}`;
 }

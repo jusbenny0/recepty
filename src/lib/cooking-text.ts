@@ -56,3 +56,22 @@ export function formatPrepMinutes(minutes: number | null | undefined): string | 
 export function servingsText(n: number): string {
   return `${n} ${plural(n, "porce", "porce", "porcí")}`;
 }
+
+/**
+ * Hodnota faktu „Vařeno“ pod názvem detailu: „12. 12. (vy)“, „12. 12. (máma)“, nebo „ještě ne“.
+ */
+export function cookedFact(info: CookingInfo | null | undefined): string {
+  if (!info || !info.last_cooked_at) return "ještě ne";
+  const who = info.last_cooked_by_me ? "vy" : (info.last_cooked_by ?? "");
+  return `${shortCzDate(info.last_cooked_at)}${who ? ` (${who})` : ""}`;
+}
+
+/**
+ * Doplněk k faktu „Vařeno“ do tichého řádku: „V losování znovu od 26. 12.“ (v lhůtě)
+ * nebo „Vařeno celkem 3×“; null, když se recept nevařil.
+ */
+export function cookingNote(info: CookingInfo | null | undefined): string | null {
+  if (!info || !info.last_cooked_at) return null;
+  if (info.in_cooldown && info.cooldown_until) return `V losování znovu od ${shortCzDate(info.cooldown_until)}`;
+  return info.cook_count > 0 ? `Vařeno celkem ${info.cook_count}×` : null;
+}

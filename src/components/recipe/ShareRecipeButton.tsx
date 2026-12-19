@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Link2, Share2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ActionNote, ActionRow } from "@/components/ui/action-list";
 
 export interface ShareState {
   url: string;
@@ -89,15 +90,15 @@ export function ShareRecipeButton({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <Button type="button" variant="secondary" size="sm" onClick={openPanel} disabled={busy} aria-expanded={open}>
-        <Share2 className="h-4 w-4" />
-        <span>Sdílet</span>
-      </Button>
+    <>
+      <ActionRow onClick={openPanel} disabled={busy} aria-expanded={open}>
+        <Share2 />
+        <span>Sdílet recept</span>
+      </ActionRow>
       {open && share && (
-        <div className="flex w-full max-w-[420px] flex-col gap-3 rounded-sm bg-wash p-4">
-          <p className="flex items-center gap-2 text-sm text-ink-2">
-            <Link2 className="h-4 w-4 text-ink-3" />
+        <div className="flex w-full flex-col gap-3 bg-paper p-4">
+          <p className="flex items-start gap-2 text-base text-ink-2">
+            <Link2 className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" />
             <span>Odkaz otevře každý, kdo ho dostane, i bez přihlášení.</span>
           </p>
           <input
@@ -105,7 +106,7 @@ export function ShareRecipeButton({
             value={share.url}
             onFocus={(e) => e.currentTarget.select()}
             aria-label="Odkaz pro sdílení"
-            className="h-11 w-full rounded-sm border-[1.5px] border-line bg-paper px-4 text-sm text-ink"
+            className="h-12 w-full rounded-sm border-[1.5px] border-line bg-paper px-4 text-base text-ink"
           />
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={copy}>
@@ -121,7 +122,7 @@ export function ShareRecipeButton({
           </div>
         </div>
       )}
-      {error && <p className="text-sm text-danger">{error}</p>}
-    </div>
+      {error && <ActionNote tone="danger">{error}</ActionNote>}
+    </>
   );
 }

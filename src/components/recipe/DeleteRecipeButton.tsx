@@ -4,17 +4,16 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Loader2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ActionRow } from "@/components/ui/action-list";
 
 interface DeleteRecipeButtonProps {
   recipeId: number;
   recipeTitle: string;
-  variant?: "desktop" | "mobile";
 }
 
 export function DeleteRecipeButton({
   recipeId,
   recipeTitle,
-  variant = "desktop",
 }: DeleteRecipeButtonProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -45,18 +44,10 @@ export function DeleteRecipeButton({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size={variant === "mobile" ? "icon" : "sm"}
-        onClick={() => setIsOpen(true)}
-        className="text-ink-3 hover:text-danger"
-        title="Smazat recept"
-        aria-label="Smazat recept"
-      >
-        <Trash2 className="h-4 w-4" />
-        {variant === "desktop" && <span>Smazat</span>}
-      </Button>
+      <ActionRow onClick={() => setIsOpen(true)}>
+        <Trash2 />
+        <span>Smazat recept</span>
+      </ActionRow>
 
       {/* Overlay mimo prvky s backdrop-blur/transform — fixed se musí vztahovat k viewportu */}
       {isOpen && (
@@ -70,11 +61,11 @@ export function DeleteRecipeButton({
                 <h3 className="font-heading text-lg font-semibold text-ink">
                   Smazat recept?
                 </h3>
-                <p className="text-xs text-ink-3">Tato akce je nevratná.</p>
+                <p className="text-base text-ink-2">Tato akce je nevratná.</p>
               </div>
             </div>
 
-            <p className="text-sm leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
+            <p className="text-base leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
               Opravdu chcete smazat recept{" "}
               <strong className="font-semibold text-ink break-words [overflow-wrap:anywhere]">
                 „{recipeTitle}“
@@ -82,7 +73,7 @@ export function DeleteRecipeButton({
               ? Spolu s receptem budou smazány i všechny variace, poznámky a fotografie.
             </p>
 
-            {error && <p className="text-xs font-medium text-danger">{error}</p>}
+            {error && <p className="text-base font-medium text-danger">{error}</p>}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button

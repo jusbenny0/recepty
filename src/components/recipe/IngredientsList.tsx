@@ -10,6 +10,8 @@ interface IngredientsListProps {
   ingredients: Ingredient[];
   large?: boolean;
   storageKey?: string;
+  /** Přepínač porcí přímo pod nadpisem Suroviny (vzorek appky; vzor Kitchen Stories). */
+  servingsControl?: React.ReactNode;
 }
 
 export function IngredientsList({
@@ -17,6 +19,7 @@ export function IngredientsList({
   ingredients,
   large = false,
   storageKey,
+  servingsControl,
 }: IngredientsListProps) {
   const persistenceKey = storageKey ?? (recipeId ? `recepty_cooking_${recipeId}_checked` : null);
 
@@ -92,7 +95,7 @@ export function IngredientsList({
         >
           Suroviny
           {hasChecked && (
-            <span className="nums ml-2 align-middle text-xs font-semibold text-ink-3">
+            <span className="nums ml-2 align-middle text-base font-semibold text-ink-3">
               {checkedCount}/{total}
             </span>
           )}
@@ -102,7 +105,7 @@ export function IngredientsList({
             <button
               type="button"
               onClick={checkAll}
-              className="min-h-[44px] cursor-pointer text-sm font-semibold text-green hover:underline underline-offset-4"
+              className="min-h-[44px] cursor-pointer px-1 text-base font-semibold text-green hover:underline underline-offset-4"
             >
               {large ? "Odškrtnout vše" : "Vše"}
             </button>
@@ -111,13 +114,15 @@ export function IngredientsList({
             <button
               type="button"
               onClick={resetChecked}
-              className="min-h-[44px] cursor-pointer text-sm font-semibold text-ink-3 hover:text-ink hover:underline underline-offset-4"
+              className="min-h-[44px] cursor-pointer px-1 text-base font-semibold text-ink-2 hover:text-ink hover:underline underline-offset-4"
             >
               {large ? "Zrušit odškrtnutí" : "Zrušit"}
             </button>
           )}
         </div>
       </div>
+
+      {servingsControl}
 
       <ul>
         {ingredients.map((ing, idx) => {
@@ -145,8 +150,8 @@ export function IngredientsList({
               </span>
               <span
                 className={cn(
-                  "nums w-16 shrink-0 font-semibold",
-                  large ? "text-base" : "text-sm",
+                  "nums w-[5.5rem] shrink-0 font-semibold",
+                  large ? "text-lg" : "text-base",
                   isChecked ? "text-ink-3" : "text-ink"
                 )}
               >
@@ -155,7 +160,7 @@ export function IngredientsList({
               <span
                 className={cn(
                   "flex-1",
-                  large ? "text-base sm:text-lg" : "text-sm sm:text-base",
+                  large ? "text-lg sm:text-xl" : "text-base sm:text-[17px]",
                   isChecked ? "text-ink-3 line-through" : "text-ink"
                 )}
               >
@@ -165,7 +170,7 @@ export function IngredientsList({
           );
         })}
       </ul>
-      <p className="text-xs text-ink-3">
+      <p className="text-sm text-ink-3">
         Kliknutím na surovinu si ji při vaření odškrtnete. Stav zůstává uložený.
       </p>
     </div>

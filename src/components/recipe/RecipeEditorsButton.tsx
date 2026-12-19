@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UserPlus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ActionRow } from "@/components/ui/action-list";
 
 export interface EditorInfo {
   id: string;
@@ -91,10 +92,10 @@ export function RecipeEditorsButton({
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Users className="h-4 w-4" />
+      <ActionRow onClick={() => setOpen(true)}>
+        <Users />
         <span>Kdo smí upravovat</span>
-      </Button>
+      </ActionRow>
 
       {open && (
         <div
@@ -114,7 +115,7 @@ export function RecipeEditorsButton({
                 <h3 id="editors-title" className="font-heading text-lg font-semibold text-ink">
                   Kdo může recept upravovat
                 </h3>
-                <p className="mt-1 text-sm text-ink-3">
+                <p className="mt-1 text-base text-ink-2">
                   Editoři mohou měnit obsah receptu a uvidí i vaše lístečky. Smazat ho, změnit viditelnost a měnit editory můžete jen vy.
                 </p>
               </div>
@@ -131,12 +132,12 @@ export function RecipeEditorsButton({
             </div>
 
             {editors.length === 0 ? (
-              <p className="rounded-sm bg-wash px-4 py-3 text-sm text-ink-2">Zatím recept upravujete jen vy</p>
+              <p className="rounded-sm bg-wash px-4 py-3 text-base text-ink-2">Zatím recept upravujete jen vy</p>
             ) : (
-              <ul className="divide-y divide-rule rounded-sm bg-wash">
+              <ul className="divide-y divide-rule rounded-sm border border-rule bg-wash">
                 {editors.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-1.5">
-                    <span className="min-w-0 truncate text-sm font-semibold text-ink">{nameOf(e)}</span>
+                    <span className="min-w-0 truncate text-base font-semibold text-ink">{nameOf(e)}</span>
                     <Button
                       type="button"
                       variant="ghost"
@@ -153,7 +154,7 @@ export function RecipeEditorsButton({
             )}
 
             <div className="space-y-2">
-              <label htmlFor="editor-select" className="text-sm font-semibold text-ink">
+              <label htmlFor="editor-select" className="block text-base font-semibold text-ink">
                 Přidat editora
               </label>
               <div className="flex gap-2">
@@ -162,7 +163,7 @@ export function RecipeEditorsButton({
                   value={selected}
                   onChange={(e) => setSelected(e.target.value)}
                   disabled={users === null || busy || candidates.length === 0}
-                  className="h-11 min-w-0 flex-1 rounded-sm border-[1.5px] border-line bg-wash px-3 text-sm text-ink"
+                  className="h-12 min-w-0 flex-1 rounded-sm border-[1.5px] border-line bg-paper px-3 text-base text-ink"
                 >
                   <option value="">
                     {users === null ? "Načítám účty…" : candidates.length === 0 ? "Žádný další účet" : "Vyberte účet"}
@@ -180,7 +181,7 @@ export function RecipeEditorsButton({
               </div>
             </div>
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p className="text-base text-danger">{error}</p>}
           </div>
         </div>
       )}

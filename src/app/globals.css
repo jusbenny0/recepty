@@ -83,6 +83,11 @@
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
+/* Seznam vedlejších akcí (ui/action-list.tsx): linka mezi řádky, ne nad dialogem (position: fixed) */
+.action-list > * + *:not(.fixed) {
+  border-top: 1px solid var(--color-rule);
+}
+
 /* Množství v surovinách a čísla kroků */
 .nums {
   font-variant-numeric: tabular-nums lining-nums;

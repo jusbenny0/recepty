@@ -5,10 +5,10 @@
  * Když už divák kopii má (myCopyId), místo tlačítka je odkaz „Vaše kopie“ (E3).
  */
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CopyCheck, CopyPlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ActionRow, ActionRowLink } from "@/components/ui/action-list";
 
 export function CopyRecipeButton({
   recipeId,
@@ -35,12 +35,10 @@ export function CopyRecipeButton({
 
   if (myCopyId) {
     return (
-      <Link href={`/recepty/${myCopyId}`}>
-        <Button type="button" variant="secondary" size="sm">
-          <CopyCheck className="h-4 w-4" />
-          <span>Vaše kopie</span>
-        </Button>
-      </Link>
+      <ActionRowLink href={`/recepty/${myCopyId}`}>
+        <CopyCheck />
+        <span>Otevřít vaši kopii</span>
+      </ActionRowLink>
     );
   }
 
@@ -61,18 +59,15 @@ export function CopyRecipeButton({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
+      <ActionRow
         onClick={() => {
           setError(null);
           setOpen(true);
         }}
       >
-        <CopyPlus className="h-4 w-4" />
+        <CopyPlus />
         <span>Uložit kopii</span>
-      </Button>
+      </ActionRow>
 
       {open && (
         <div
@@ -90,13 +85,13 @@ export function CopyRecipeButton({
             <h3 id="copy-title" className="font-heading text-lg font-semibold text-ink">
               Uložit kopii receptu?
             </h3>
-            <p className="text-sm leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
+            <p className="text-base leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
               Uloží se vám vlastní kopie receptu{" "}
               <strong className="font-semibold text-ink break-words [overflow-wrap:anywhere]">„{recipeTitle}“</strong>.
               Uvidíte ji jen vy a můžete ji upravovat. Původní recept se nezmění.
             </p>
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p className="text-base text-danger">{error}</p>}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
