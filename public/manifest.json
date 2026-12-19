@@ -5,8 +5,8 @@
   "start_url": "/recepty",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#23784a",
+  "background_color": "#f3e1d3",
+  "theme_color": "#2a1a12",
   "icons": [
     {
       "src": "/icons/icon-192.png",

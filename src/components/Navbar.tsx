@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChefHat, Plus, LogOut, Shield } from "lucide-react";
+import { CookingPot, Plus, LogOut, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
 
   const logoMark = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green">
-      <ChefHat className="h-5 w-5 text-white" strokeWidth={2.25} />
+      <CookingPot className="h-5 w-5 text-white" strokeWidth={1.75} />
     </span>
   );
 

@@ -5,7 +5,7 @@ import { setUserPassword } from "@/app/actions/users";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
-import { ChefHat, Check, X, Loader2 } from "lucide-react";
+import { CookingPot, Check, X, Loader2 } from "lucide-react";
 
 interface SetPasswordFormProps {
   username?: string;
@@ -82,7 +82,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
       <div className="w-full max-w-sm rounded-sm bg-wash p-7 sm:p-9">
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm bg-green">
-            <ChefHat className="h-6 w-6 text-white" strokeWidth={2.25} />
+            <CookingPot className="h-6 w-6 text-white" strokeWidth={1.75} />
           </span>
           <h1 className="font-heading text-[26px] font-semibold leading-tight text-ink">
             Nové heslo
