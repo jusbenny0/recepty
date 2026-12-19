@@ -46,6 +46,10 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
   const logoClassName =
     "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-semibold text-ink transition-opacity hover:opacity-80 sm:text-xl";
 
+  // Malé akce v liště: ikona vždy s textem (N14). Na úzkém mobilu text pod ikonou, jinak vedle.
+  const navActionClassName =
+    "flex min-h-[48px] min-w-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-sm px-1.5 text-[13px] font-semibold leading-none text-ink-2 transition-colors hover:bg-paper hover:text-ink sm:flex-row sm:gap-2 sm:px-3 sm:text-base";
+
   const logoMark = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green">
       <CookingPot className="h-5 w-5 text-white" strokeWidth={1.75} />
@@ -55,7 +59,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-rule bg-wash">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 lg:px-10">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-5 lg:px-10">
           {sidebarRecipes && sidebarRecipes.length > 0 ? (
             <button
               type="button"
@@ -65,50 +69,39 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
               title="Obsah kuchařky"
             >
               {logoMark}
-              Receptář
+              <span className="max-[379px]:sr-only">Receptář</span>
             </button>
           ) : (
             <Link href="/recepty" className={logoClassName}>
               {logoMark}
-              Receptář
+              <span className="max-[379px]:sr-only">Receptář</span>
             </Link>
           )}
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-2">
             {user ? (
               <>
                 {user.isAdmin && (
-                  <Link href="/admin">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Administrace"
-                      title="Administrace"
-                    >
-                      <Shield className="h-4 w-4" />
-                    </Button>
+                  <Link href="/admin" className={navActionClassName}>
+                    <Shield className="h-5 w-5 shrink-0" />
+                    <span>Správa</span>
                   </Link>
                 )}
 
                 {showAddButton && (
                   <Link href="/recepty/novy">
-                    <Button size="default" className="gap-1.5">
-                      <Plus className="h-4 w-4 stroke-[2.5]" />
+                    <Button size="default" className="gap-1.5 px-3 sm:px-5">
+                      <Plus className="h-5 w-5 stroke-[2.5]" />
                       <span className="hidden sm:inline">Přidat recept</span>
                       <span className="sm:hidden">Přidat</span>
                     </Button>
                   </Link>
                 )}
 
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleSignOut}
-                  aria-label="Odhlásit se"
-                  title="Odhlásit se"
-                >
-                  <LogOut className="h-4 w-4" />
-                </Button>
+                <button type="button" onClick={handleSignOut} className={navActionClassName}>
+                  <LogOut className="h-5 w-5 shrink-0" />
+                  <span>Odhlásit</span>
+                </button>
               </>
             ) : (
               <Link href="/login">

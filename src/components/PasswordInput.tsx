@@ -22,14 +22,14 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
         <button
           type="button"
           onClick={() => setShowPassword((prev) => !prev)}
-          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-sm text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+          className="absolute right-0 top-0 flex h-12 w-12 items-center justify-center rounded-sm text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
           tabIndex={-1}
           aria-label={showPassword ? "Skrýt heslo" : "Zobrazit heslo"}
         >
           {showPassword ? (
-            <EyeOff className="h-4 w-4" />
+            <EyeOff className="h-5 w-5" />
           ) : (
-            <Eye className="h-4 w-4" />
+            <Eye className="h-5 w-5" />
           )}
         </button>
       </div>

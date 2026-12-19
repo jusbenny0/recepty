@@ -66,7 +66,7 @@ export function LoginForm() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">
-      <div className="w-full max-w-sm rounded-sm bg-wash p-7 sm:p-9">
+      <div className="w-full max-w-[400px] rounded-sm border border-rule bg-wash p-6 sm:p-9">
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm bg-green">
             <CookingPot className="h-6 w-6 text-white" strokeWidth={1.75} />
@@ -74,7 +74,7 @@ export function LoginForm() {
           <h1 className="font-heading text-[26px] font-semibold leading-tight text-ink">
             Receptář
           </h1>
-          <p className="max-w-[26ch] text-sm text-ink-2">
+          <p className="max-w-[28ch] text-base text-ink-2">
             Rodinná kuchařka. Účty zakládá správce.
           </p>
         </div>
@@ -89,7 +89,6 @@ export function LoginForm() {
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="např. martin"
               disabled={loading}
               className="bg-paper"
             />
@@ -103,7 +102,6 @@ export function LoginForm() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
               disabled={loading}
               className="bg-paper"
             />
@@ -121,7 +119,7 @@ export function LoginForm() {
           </Button>
 
           {error && (
-            <p className="text-sm text-danger" role="alert">
+            <p className="text-base text-danger" role="alert">
               {error}
             </p>
           )}

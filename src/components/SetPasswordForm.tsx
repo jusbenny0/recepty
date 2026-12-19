@@ -79,7 +79,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">
-      <div className="w-full max-w-sm rounded-sm bg-wash p-7 sm:p-9">
+      <div className="w-full max-w-[400px] rounded-sm border border-rule bg-wash p-6 sm:p-9">
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm bg-green">
             <CookingPot className="h-6 w-6 text-white" strokeWidth={1.75} />
@@ -87,7 +87,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
           <h1 className="font-heading text-[26px] font-semibold leading-tight text-ink">
             Nové heslo
           </h1>
-          <p className="max-w-[28ch] text-sm text-ink-2">
+          <p className="max-w-[28ch] text-base text-ink-2">
             {username ? `Vítejte, ${username}. ` : "Vítejte. "}
             Při prvním přihlášení si prosím zvolte své nové heslo.
           </p>
@@ -126,7 +126,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
             />
             {hasConfirmStarted && (
               <div
-                className={`flex items-center gap-1.5 pt-1 text-sm ${
+                className={`flex items-center gap-1.5 pt-1 text-base ${
                   passwordsMatch ? "text-green" : "text-danger"
                 }`}
               >
@@ -149,14 +149,14 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
 
           {error && (
             <div className="space-y-2">
-              <p className="text-sm text-danger" role="alert">
+              <p className="text-base text-danger" role="alert">
                 {error}
               </p>
               {staleReload && (
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="min-h-[44px] text-sm font-semibold text-green underline underline-offset-4"
+                  className="min-h-[44px] text-base font-semibold text-green underline underline-offset-4"
                 >
                   Zkusit znovu
                 </button>
