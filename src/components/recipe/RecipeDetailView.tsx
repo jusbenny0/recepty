@@ -985,11 +985,8 @@ export function RecipeDetailView({
 
             {/* Vedlejší akce jako seznam řádků ve skupinách (vzorek appky; vzor Starling). Smazat zvlášť. */}
             <section className="max-w-[560px] space-y-3" aria-label="Další akce s receptem">
+              {/* Oblíbené jen jako srdce ve spodní liště (mobil) a nahoře (desktop), Adam 19. 12. */}
               <ActionList label="Recept">
-                <ActionRow onClick={handleToggleFavorite} aria-pressed={isFavorite}>
-                  <Heart className={cn(isFavorite && "fill-heart text-heart", isPopping && "animate-heart-pop")} />
-                  <span>{isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}</span>
-                </ActionRow>
                 {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
                 <ActionRow onClick={() => window.print()}>
                   <Printer />
