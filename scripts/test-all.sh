@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# S7: všechny serverové testy po sobě proti lokální testovací DB a `next dev` na 3011.
+#   scripts/test-all.sh            # spustí server, testy, server zase zastaví
+# Čistou DB (plán S7) založit předem: smazat a znovu vytvořit kontejner recepty-test-db,
+# pak drizzle-kit push, migrate.ts, seed-admin.ts (postup v docs plánu, kap. 8 S0).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+source scripts/test-env.sh
+set +e
+FAILED=()
+run() { local name="$1"; shift; echo "=== $name"; "$@" 2>&1 | tail -3; [[ ${PIPESTATUS[0]} -eq 0 ]] || FAILED+=("$name"); }
+NODE=(node --env-file=.env.test --import tsx)
+run "seed: kontrola bez DB" npx tsx scripts/seed-obedy.ts
+run "seed: zápis" "${NODE[@]}" scripts/seed-obedy.ts --zapsat --vlastnik "${ADMIN_USERNAME:-admin}"
+run "test-decisions" "${NODE[@]}" scripts/test-decisions.ts
+run "test-decisions (TZ=UTC)" env TZ=UTC "${NODE[@]}" scripts/test-decisions.ts
+run "test-ingredients" npx tsx scripts/test-ingredients.ts
+STARTED=0
+if ! bash scripts/test-server.sh status | grep -q '^běží'; then bash scripts/test-server.sh start && STARTED=1; fi
+run "test-bearer" bash scripts/test-bearer.sh
+run "test-api" bash scripts/test-api.sh
+run "test-share" bash scripts/test-share.sh
+[[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
+echo
+if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi
