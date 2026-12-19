@@ -102,6 +102,12 @@ function pluralizeServings(n: number): string {
   if (n >= 2 && n <= 4) return "porce";
   return "porcí";
 }
+// „pro 1 porci“, „pro 2-4 porce“, „pro 5+ porcí“ (4. pád)
+function servingsAccusative(n: number): string {
+  if (n === 1) return "porci";
+  if (n >= 2 && n <= 4) return "porce";
+  return "porcí";
+}
 function pluralizeSteps(n: number): string {
   if (n === 1) return "krok";
   if (n >= 2 && n <= 4) return "kroky";
@@ -942,6 +948,13 @@ export function RecipeDetailView({
                   </Button>
                 </div>
               </div>
+
+              {/* F5: množství v textu kroků se nepřepočítává */}
+              {servings !== baseServings && (
+                <p className="text-sm text-ink-3">
+                  Množství v postupu platí pro {baseServings} {servingsAccusative(baseServings)}.
+                </p>
+              )}
 
               {/* Numbered Steps — odškrtnutelné i mimo režim vaření */}
               <div className="space-y-2">
