@@ -28,9 +28,12 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       const el = innerRef.current;
       if (!autoGrow || !el) return;
       const fit = () => {
+        // „auto“ pole na okamžik zkrátí a prohlížeč by posunul stránku: pozici vrátit
+        const scrollY = window.scrollY;
         el.style.height = "auto";
         const borders = el.offsetHeight - el.clientHeight;
         el.style.height = `${el.scrollHeight + borders}px`;
+        if (window.scrollY !== scrollY) window.scrollTo({ top: scrollY, behavior: "instant" });
       };
       fit();
       // šířka (otočení telefonu, okno) mění zalomení řádků
