@@ -123,3 +123,104 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================
+   Tisk receptu (plán 3.8): na obrazovce skrytý tiskový list, při tisku jen on.
+   Černá na bílé, A4, okraje 15 mm, systémové bezpatkové písmo.
+   ========================================== */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .print-hide {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block;
+    color: #000;
+    background: #fff;
+    font-family: ui-sans-serif, system-ui, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13pt;
+    line-height: 1.35;
+  }
+  .print-sheet__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8mm;
+    margin-bottom: 6mm;
+  }
+  .print-sheet__title {
+    font-family: inherit;
+    font-size: 26pt;
+    font-weight: 700;
+    line-height: 1.1;
+    margin: 0;
+    letter-spacing: 0;
+  }
+  .print-sheet__meta {
+    font-size: 13pt;
+    margin: 2mm 0 0;
+  }
+  .print-sheet__photo {
+    width: 45mm;
+    height: auto;
+    flex: none;
+  }
+  .print-sheet__h2 {
+    font-family: inherit;
+    font-size: 15pt;
+    font-weight: 700;
+    margin: 5mm 0 2mm;
+    letter-spacing: 0;
+    break-after: avoid;
+  }
+  .print-sheet__ingredients {
+    columns: 2;
+    column-gap: 10mm;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .print-sheet__ingredients li {
+    break-inside: avoid;
+    padding: 0.6mm 0;
+  }
+  .print-sheet__steps {
+    list-style: decimal;
+    margin: 0;
+    padding-left: 7mm;
+    line-height: 1.45;
+  }
+  .print-sheet__steps li {
+    break-inside: avoid;
+    margin-bottom: 2mm;
+  }
+  .print-sheet__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 6mm;
+    margin-top: 8mm;
+    font-size: 10pt;
+    break-inside: avoid;
+  }
+  .print-sheet__qr {
+    display: block;
+    width: 25mm;
+    height: 25mm;
+  }
+  .print-sheet__qr svg {
+    width: 100%;
+    height: 100%;
+  }
+}

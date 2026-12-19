@@ -21,6 +21,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 1b. Veřejné sdílené recepty (plán 5.8): /s/<token> a /s/<token>/foto bez přihlášení.
+  // Nic jiného se neotevírá; API dál vyžaduje přihlášení.
+  if (pathname.startsWith("/s/")) {
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
+  }
+
   // 2. Login page
   if (pathname === "/login") {
     if (sessionCookie) {

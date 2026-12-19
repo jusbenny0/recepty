@@ -6,6 +6,11 @@ import { eq, and, asc } from "drizzle-orm";
 import { RecipeDetailView } from "@/components/recipe/RecipeDetailView";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getPhotoUrl } from "@/lib/photo-utils";
+import { getCookingInfo, pragueDate } from "@/lib/cooking";
+import { getShareInfo } from "@/lib/shares";
+import { qrSvg } from "@/lib/qr";
+import { resolveAuthBaseUrl } from "@/lib/auth-origins";
+import { pool } from "@/db";
 
 export const dynamic = "force-dynamic";
 
@@ -149,6 +154,22 @@ export default async function RecipeDetailPage({
     ownerName = owner?.displayUsername || owner?.username || null;
   }
 
+  // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
+  const now = new Date();
+  const [cookingMap, todayRes, shareInfo] = await Promise.all([
+    getCookingInfo([id], session.user.id, now),
+    pool.query(
+      `SELECT id FROM recipe_decisions
+       WHERE user_id = $1 AND recipe_id = $2 AND decision = 'cook'
+         AND (created_at AT TIME ZONE 'Europe/Prague')::date = $3::date
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [session.user.id, id, pragueDate(now)]
+    ),
+    getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+  ]);
+  const share = shareInfo ? { ...shareInfo, qr_svg: await qrSvg(shareInfo.url) } : null;
+  const siteHost = new URL(resolveAuthBaseUrl()).host;
+
   return (
     <RecipeDetailView
       recipe={{
@@ -163,6 +184,11 @@ export default async function RecipeDetailPage({
       canEdit={canEdit}
       canManageNotes={canManageNotes}
       isLoggedIn={Boolean(session?.user)}
+      cooking={cookingMap.get(id) ?? null}
+      todayDecisionId={todayRes.rows[0]?.id ?? null}
+      share={share}
+      canShare={true}
+      siteHost={siteHost}
     />
   );
 }

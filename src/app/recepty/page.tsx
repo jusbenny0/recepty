@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
 import { eq, sql, desc, or, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { getCookingInfo } from "@/lib/cooking";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,10 @@ export default async function RecipesPage() {
     .groupBy(recipes.id, userFavorites.id, userTable.displayUsername, userTable.username)
     .orderBy(desc(isFavOrderExpr), desc(recipes.created_at));
 
+  // „vařeno nedávno“ u receptů v ochranné lhůtě (plán 5.5)
+  const cooking = await getCookingInfo(recipeList.map((r) => r.id), session.user.id, new Date());
+  const listWithCooking = recipeList.map((r) => ({ ...r, cooked_recently: cooking.get(r.id)?.in_cooldown ?? false }));
+
   const sidebarRecipes = recipeList.map((r) => ({
     id: r.id,
     title: r.title,
@@ -78,7 +83,7 @@ export default async function RecipesPage() {
           <p className="text-sm text-ink-3">{pluralRecepty(recipeList.length)}</p>
         </div>
 
-        <RecipeGrid initialRecipes={recipeList} currentUserId={session.user.id} />
+        <RecipeGrid initialRecipes={listWithCooking} currentUserId={session.user.id} />
       </main>
     </div>
   );

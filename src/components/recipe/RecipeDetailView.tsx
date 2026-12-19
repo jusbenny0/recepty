@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Edit3,
   Heart,
+  Printer,
   ChefHat,
   X,
   Minus,
@@ -29,6 +30,11 @@ import { composeIngredients } from "@/lib/variations";
 import { cn } from "@/lib/utils";
 import { findDurations } from "@/lib/timers";
 import { parseInstructionSteps } from "@/lib/steps";
+import { cookingSentence } from "@/lib/cooking-text";
+import type { CookingInfo } from "@/lib/cooking";
+import { RecipePrintSheet } from "@/components/recipe/RecipePrintSheet";
+import { CookTodayButton } from "@/components/recipe/CookTodayButton";
+import { ShareRecipeButton, type ShareState } from "@/components/recipe/ShareRecipeButton";
 import {
   startTimer,
   useTimersForRecipe,
@@ -51,6 +57,8 @@ interface RecipeData {
   visibility?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
+  prep_minutes?: number | null;
+  photo_placeholder?: boolean;
 }
 
 interface RecipeDetailViewProps {
@@ -63,6 +71,15 @@ interface RecipeDetailViewProps {
   canEdit?: boolean;
   canManageNotes?: boolean;
   isLoggedIn?: boolean;
+  /** Údaje o vaření (plán 5.5) */
+  cooking?: CookingInfo | null;
+  /** Můj dnešní záznam „Vařím“ u tohoto receptu (pro „Dnes vaříte · vrátit“) */
+  todayDecisionId?: number | null;
+  /** Sdílecí odkaz (plán 5.8): null = žádný; canShare = smí vytvořit */
+  share?: ShareState | null;
+  canShare?: boolean;
+  /** host webu pro patičku tisku, např. recepty.bmq.cz */
+  siteHost?: string;
 }
 
 // Česká čísla: "1 porce", "2-4 porce", "5+ porcí" / "1 krok", "2-4 kroky", "5+ kroků"
@@ -87,6 +104,11 @@ export function RecipeDetailView({
   canEdit = true,
   canManageNotes = true,
   isLoggedIn = false,
+  cooking = null,
+  todayDecisionId = null,
+  share = null,
+  canShare = false,
+  siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
@@ -664,9 +686,11 @@ export function RecipeDetailView({
   metaParts.push(`${baseServings} ${pluralizeServings(baseServings)}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
   metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
+  const cookingLine = cookingSentence(cooking);
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper">
+    <>
+    <div className="print-hide flex min-h-screen flex-col bg-paper">
       <Navbar showAddButton={false} user={user} />
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-10 px-5 py-6 pb-28 lg:px-10 lg:py-10 lg:pb-16">
@@ -708,6 +732,7 @@ export function RecipeDetailView({
                 {recipe.title}
               </h1>
               <p className="mt-2 text-sm text-ink-3">{metaParts.join(" · ")}</p>
+              {cookingLine && <p className="mt-1 text-sm text-ink-3">{cookingLine}</p>}
             </div>
 
             {recipe.description && (
@@ -725,6 +750,15 @@ export function RecipeDetailView({
                 ))}
               </div>
             )}
+
+            <div className="flex flex-wrap items-start gap-2 pt-1">
+              <CookTodayButton recipeId={recipe.id} todayDecisionId={todayDecisionId} />
+              <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
+                <Printer className="h-4 w-4" />
+                <span>Tisk</span>
+              </Button>
+              <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />
+            </div>
 
             {canEdit && (
               <div className="flex items-center gap-2 pt-1">
@@ -969,6 +1003,18 @@ export function RecipeDetailView({
         </Button>
       </div>
     </div>
+    <RecipePrintSheet
+      title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
+      servings={servings}
+      prepMinutes={recipe.prep_minutes ?? null}
+      ingredients={displayIngredients}
+      steps={instructionSteps}
+      photoUrl={recipe.photo_placeholder ? null : getPhotoUrl(selectedVariation?.photo_key || recipe.photo_key, { thumb: true })}
+      shareUrl={share?.url ?? null}
+      qrSvg={share?.qr_svg ?? null}
+      siteHost={siteHost}
+    />
+    </>
   );
 }
 
