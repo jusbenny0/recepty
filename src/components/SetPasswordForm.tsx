@@ -64,11 +64,11 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
 
       if (isNetworkError) {
         setError(
-          "Nepodařilo se spojit se serverem. Zkontroluj připojení k internetu a zkus to znovu, heslo se nezměnilo."
+          "Nepodařilo se spojit se serverem. Zkontrolujte připojení k internetu a zkuste to znovu, heslo se nezměnilo."
         );
         setStaleReload(true);
       } else if (isStaleAction) {
-        setError("Aplikace byla mezitím aktualizována. Obnov prosím stránku a zadej heslo znovu.");
+        setError("Aplikace byla mezitím aktualizována. Obnovte prosím stránku a zadejte heslo znovu.");
         setStaleReload(true);
       } else {
         setError(message || "Něco se nepovedlo. Zkuste to znovu.");
