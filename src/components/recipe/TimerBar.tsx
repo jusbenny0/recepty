@@ -49,7 +49,7 @@ export function TimerBar({ recipeId, compact = false, className }: TimerBarProps
         href={`/recepty/${target.recipeId}`}
         className={cn(
           "nums inline-flex h-11 shrink-0 items-center gap-2 rounded-sm px-4 text-base font-semibold transition-colors",
-          done ? "animate-pulse bg-heart text-white" : "bg-wash text-green hover:bg-rule-strong",
+          done ? "animate-pulse border-[1.5px] border-heart bg-heart text-white" : "border-[1.5px] border-line bg-wash text-green hover:bg-rule-strong",
           className
         )}
       >
@@ -103,24 +103,24 @@ function TimerPill({ timer }: { timer: TimerRecord }) {
   const isPaused = timer.pausedRemaining !== null;
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border-[1.5px] border-line bg-wash pl-4 pr-1.5 text-base font-semibold text-ink">
+    <div className="flex h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border-[1.5px] border-line bg-wash pl-3 pr-0.5 text-base font-semibold text-ink">
       <span className="max-w-[7rem] truncate">{shortenLabel(timer.label)}</span>
       <span className="nums font-semibold text-green">{mmss}</span>
       <button
         type="button"
         onClick={() => (isPaused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
         aria-label={isPaused ? "Pokračovat v minutce" : "Pozastavit minutku"}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-ink-3 hover:bg-rule-strong hover:text-ink"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-2 hover:bg-rule-strong hover:text-ink"
       >
-        {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        {isPaused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
       </button>
       <button
         type="button"
         onClick={() => cancelTimer(timer.id)}
         aria-label="Zrušit minutku"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-ink-3 hover:bg-rule-strong hover:text-ink"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-2 hover:bg-rule-strong hover:text-ink"
       >
-        <X className="h-4 w-4" />
+        <X className="h-5 w-5" />
       </button>
     </div>
   );

@@ -52,9 +52,9 @@ function PasswordSuccessBanner({ message, password, onDismiss }: PasswordSuccess
       <div className="flex min-w-0 items-start gap-3">
         <CheckCircle2 className="h-5 w-5 shrink-0 text-green" />
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-semibold text-ink">{message}</p>
+          <p className="text-base font-semibold text-ink">{message}</p>
           {password && (
-            <p className="text-sm text-ink-2">
+            <p className="text-base text-ink-2">
               Dočasné heslo:{" "}
               <code className="nums rounded-sm border border-rule-strong bg-paper px-2.5 py-0.5 font-semibold text-ink select-all">
                 {password}
@@ -218,7 +218,7 @@ export function AdminUserManagement({
   return (
     <div className="space-y-10">
       {deleteError && (
-        <p className="text-sm text-danger" role="alert">
+        <p className="text-base text-danger" role="alert">
           {deleteError}
         </p>
       )}
@@ -229,13 +229,13 @@ export function AdminUserManagement({
           <h2 className="font-heading text-[18px] font-semibold text-ink">
             Vytvořit nového uživatele
           </h2>
-          <p className="mt-1 text-sm text-ink-3">
+          <p className="mt-1 text-base text-ink-3">
             Uživateli bude při prvním přihlášení vynucena změna dočasného hesla.
           </p>
         </div>
 
         {createError && (
-          <p className="text-sm text-danger" role="alert">
+          <p className="text-base text-danger" role="alert">
             {createError}
           </p>
         )}
@@ -270,7 +270,7 @@ export function AdminUserManagement({
                 <button
                   type="button"
                   onClick={() => setNewPassword(generateRandomPassword())}
-                  className="min-h-[44px] text-sm font-semibold text-green hover:underline"
+                  className="min-h-[44px] text-base font-semibold text-green hover:underline"
                 >
                   Vygenerovat
                 </button>
@@ -339,7 +339,7 @@ export function AdminUserManagement({
           </div>
 
           {resetError && (
-            <p className="text-sm text-danger" role="alert">
+            <p className="text-base text-danger" role="alert">
               {resetError}
             </p>
           )}
@@ -351,7 +351,7 @@ export function AdminUserManagement({
                 <button
                   type="button"
                   onClick={() => setResetPasswordVal(generateRandomPassword())}
-                  className="min-h-[44px] text-sm font-semibold text-green hover:underline"
+                  className="min-h-[44px] text-base font-semibold text-green hover:underline"
                 >
                   Vygenerovat
                 </button>
@@ -392,7 +392,7 @@ export function AdminUserManagement({
             <h2 className="font-heading text-[18px] font-semibold text-ink">
               Seznam uživatelských účtů ({users.length})
             </h2>
-            <p className="mt-1 text-sm text-ink-3">
+            <p className="mt-1 text-base text-ink-3">
               Přehled všech registrovaných účtů v aplikaci.
             </p>
           </div>
@@ -426,20 +426,20 @@ export function AdminUserManagement({
                     <span className="font-heading text-lg font-semibold text-ink">
                       {displayTitle}
                     </span>
-                    {isSelf && <span className="text-sm text-ink-3">Vy</span>}
+                    {isSelf && <span className="text-base text-ink-3">Vy</span>}
                     {u.isAdmin ? (
-                      <span className="inline-flex items-center gap-1 text-sm text-green">
+                      <span className="inline-flex items-center gap-1 text-base text-green">
                         <ShieldCheck className="h-3.5 w-3.5" />
                         Admin
                       </span>
                     ) : (
-                      <span className="text-sm text-ink-3">Uživatel</span>
+                      <span className="text-base text-ink-3">Uživatel</span>
                     )}
                     {u.mustChangePassword && (
-                      <span className="text-sm text-ink-3">Čeká na změnu hesla</span>
+                      <span className="text-base text-ink-3">Čeká na změnu hesla</span>
                     )}
                   </div>
-                  <div className="text-sm text-ink-3">
+                  <div className="text-base text-ink-3">
                     Vytvořen {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
                     {" · "}
                     poslední přihlášení{" "}

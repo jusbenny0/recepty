@@ -199,7 +199,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-sm text-ink-3 hover:text-ink cursor-pointer"
+                className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-sm text-ink-3 hover:text-ink cursor-pointer"
                 aria-label="Vymazat hledání"
               >
                 <X className="h-4 w-4" />
@@ -213,7 +213,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyFav((v) => !v)}
               aria-pressed={onlyFav}
               className={cn(
-                "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
                 onlyFav ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
@@ -225,7 +225,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               onClick={() => setOnlyPublic((v) => !v)}
               aria-pressed={onlyPublic}
               className={cn(
-                "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
                 onlyPublic ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
@@ -236,7 +236,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[40px] px-1 text-sm font-semibold text-green hover:underline cursor-pointer"
+                className="min-h-[44px] px-1 text-sm font-semibold text-green hover:underline cursor-pointer"
               >
                 Zrušit
               </button>
@@ -255,7 +255,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                     onClick={() => setSelectedTag(active ? null : tag)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
+                      "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
                       active ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
                     )}
                   >

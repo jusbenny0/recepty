@@ -1027,7 +1027,7 @@ export function RecipeDetailView({
 
       {/* Pruh běžících minutek nad spodní lištou (mobil i desktop) */}
       {recipeTimers.length > 0 && (
-        <div className="fixed inset-x-0 bottom-[73px] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
+        <div className="fixed inset-x-0 bottom-[calc(61px+max(1rem,env(safe-area-inset-bottom)))] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
           <TimerBar recipeId={recipe.id} className="mx-auto max-w-[1200px]" />
         </div>
       )}

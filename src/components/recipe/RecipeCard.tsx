@@ -156,11 +156,11 @@ export function RecipeCard({
           />
         </button>
       </div>
-      <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
+      <div className="flex flex-1 flex-col px-3 pb-4 pt-3 sm:px-4">
         <h2
           className={cn(
-            "font-heading font-semibold leading-snug text-ink line-clamp-2 break-words [overflow-wrap:anywhere] group-hover:underline underline-offset-2",
-            size === "large" ? "text-lg" : "text-[17px] lg:text-[18px]"
+            "font-heading font-semibold leading-snug text-ink line-clamp-2 break-words hyphens-auto group-hover:underline underline-offset-2",
+            size === "large" ? "text-lg" : "text-base sm:text-[17px] lg:text-[18px]"
           )}
         >
           {recipe.title}

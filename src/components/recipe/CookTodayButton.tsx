@@ -45,7 +45,7 @@ export function CookTodayButton({ recipeId, todayDecisionId }: { recipeId: numbe
         {todayDecisionId ? <Undo2 className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}
         <span>{todayDecisionId ? "Dnes vaříte · vrátit" : "Dnes vařím"}</span>
       </Button>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-base text-danger">{error}</p>}
     </div>
   );
 }

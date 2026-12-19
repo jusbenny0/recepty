@@ -56,7 +56,7 @@ export default async function AdminPage() {
       <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-8 sm:px-10 md:py-12 space-y-8">
         <Link
           href="/recepty"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 transition-colors hover:text-green"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-base font-semibold text-ink-2 transition-colors hover:text-green"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Zpět na přehled</span>
