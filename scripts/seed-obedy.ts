@@ -1,5 +1,6 @@
 /**
- * Seed: klasické české obědy a polévky (data v scripts/data/obedy.ts).
+ * Seed: klasické české obědy a polévky (data v scripts/data/obedy.ts
+ * a scripts/data/stare-ceske.ts).
  *
  * Bez přepínačů jen kontrola: rozparsuje suroviny a vypíše, co by vložil.
  * Do databáze nic nezapíše, ani se k ní nepřipojí.
@@ -13,8 +14,11 @@
  * nestahuje z webu. Do ostré databáze jen s Adamovým OK.
  */
 import { OBEDY } from "./data/obedy";
+import { STARE_CESKE } from "./data/stare-ceske";
 import { parseIngredientsText } from "../src/lib/ingredients";
 import { placeholderPhoto } from "../src/lib/placeholder-photo";
+
+const VSE = [...OBEDY, ...STARE_CESKE];
 
 const args = process.argv.slice(2);
 const zapsat = args.includes("--zapsat");
@@ -24,7 +28,7 @@ const vlastnik = vlastnikIdx >= 0 ? args[vlastnikIdx + 1] : undefined;
 function kontrola() {
   const nazvy = new Set<string>();
   let chyby = 0;
-  for (const r of OBEDY) {
+  for (const r of VSE) {
     const key = r.title.toLowerCase();
     if (nazvy.has(key)) {
       console.error(`! duplicitní název: ${r.title}`);
@@ -44,8 +48,8 @@ function kontrola() {
     const sMnozstvim = ing.filter((i) => i.amount).length;
     console.log(`${r.tags.includes("polevka") ? "polévka" : "oběd   "}  ${r.title}  (${ing.length} surovin, ${sMnozstvim} s množstvím, ${kroky.length} kroků, ${r.servings} porce)`);
   }
-  const obedu = OBEDY.filter((r) => r.tags.includes("obed")).length;
-  console.log(`\nCelkem ${OBEDY.length} receptů: ${obedu} obědů, ${OBEDY.length - obedu} polévek. Chyb: ${chyby}.`);
+  const obedu = VSE.filter((r) => r.tags.includes("obed")).length;
+  console.log(`\nCelkem ${VSE.length} receptů: ${obedu} obědů, ${VSE.length - obedu} polévek. Chyb: ${chyby}.`);
   return chyby;
 }
 
@@ -67,8 +71,8 @@ async function zapis() {
   }
 
   let vlozeno = 0;
-  for (let i = 0; i < OBEDY.length; i++) {
-    const r = OBEDY[i];
+  for (let i = 0; i < VSE.length; i++) {
+    const r = VSE[i];
     const [existing] = await db
       .select({ id: recipes.id })
       .from(recipes)
@@ -89,6 +93,7 @@ async function zapis() {
         photo_key: photoKey,
         tags: r.tags,
         servings: r.servings,
+        // minutes: až přibude sloupec (viz docs/PLAN.md)
         is_favorite: false,
         user_id: owner.id,
         visibility: "public",
@@ -97,7 +102,7 @@ async function zapis() {
     vlozeno++;
     console.log(`+ #${row.id} ${r.title}`);
   }
-  console.log(`Hotovo: ${vlozeno} vloženo, ${OBEDY.length - vlozeno} přeskočeno.`);
+  console.log(`Hotovo: ${vlozeno} vloženo, ${VSE.length - vlozeno} přeskočeno.`);
 }
 
 const chyby = kontrola();

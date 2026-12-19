@@ -1,10 +1,11 @@
 /**
  * Zástupná fotka receptu bez vlastní fotky: barevná plocha 1200×900 s názvem.
  * Generuje se lokálně (sharp + SVG), nic se nestahuje.
+ * Barvy z palety „Cihlová“ (stejná jako web a appka), krémové písmo.
  */
 import sharp from "sharp";
 
-const BARVY = ["#1b1c1e", "#7a2e1f", "#2f4a2a", "#5b4a1e", "#1f3550", "#4a2a4a"];
+const BARVY = ["#9c3b22", "#2a1a12", "#5c4436", "#7a4a26", "#6e2a18", "#4a3326"];
 
 function escapeXml(s: string) {
   return s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);
@@ -25,8 +26,8 @@ export async function placeholderPhoto(title: string, index: number): Promise<Bu
   }
   if (line.trim()) lines.push(line.trim());
   const text = lines
-    .map((l, i) => `<text x="80" y="${560 + (i - lines.length + 1) * 110}" font-family="sans-serif" font-weight="900" font-size="96" fill="#eef0ec">${escapeXml(l)}</text>`)
+    .map((l, i) => `<text x="80" y="${560 + (i - lines.length + 1) * 110}" font-family="Atkinson Hyperlegible Next, Atkinson Hyperlegible, sans-serif" font-weight="600" font-size="92" fill="#fffaf4">${escapeXml(l)}</text>`)
     .join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="${bg}"/>${text}<text x="80" y="800" font-family="monospace" font-size="40" fill="#8d908c">RECEPTÁŘ · OBĚD</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="${bg}"/>${text}<g transform="translate(80 700) scale(4)" fill="none" stroke="#f3e1d3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-6"/></g></svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
 }

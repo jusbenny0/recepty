@@ -12,6 +12,8 @@ export interface SeedRecipe {
   title: string;
   description: string;
   servings: number;
+  /** Celkový čas přípravy v minutách včetně kynutí a pečení, bez namáčení přes noc. */
+  minutes?: number;
   tags: string[];
   ingredients: string;
   instructions: string;
@@ -23,6 +25,7 @@ export const OBEDY: SeedRecipe[] = [
     title: "Svíčková na smetaně",
     description: "Nedělní hovězí v zeleninové omáčce se smetanou, k tomu knedlík, brusinky a šlehačka.",
     servings: 6,
+    minutes: 210,
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 kg hovězí zadní (válec nebo svíčková)
 100 g slanina
@@ -53,6 +56,7 @@ Maso nakrájej na plátky a podávej s knedlíkem, omáčkou, plátkem citronu, 
     title: "Hovězí guláš",
     description: "Hodně cibule, sladká paprika a čas. K tomu knedlík nebo chleba.",
     servings: 6,
+    minutes: 150,
     tags: ["obed", "klasika", "maso"],
     ingredients: `1 kg hovězí kližka
 800 g cibule
@@ -77,6 +81,7 @@ Na konci přidej prolisovaný česnek a majoránku. Když je guláš řídký, z
     title: "Španělský ptáček",
     description: "Hovězí závitky s vejcem, okurkou, párkem a slaninou v cibulové omáčce.",
     servings: 4,
+    minutes: 120,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí kýta (4 plátky)
 4 plátky anglická slanina
@@ -100,6 +105,7 @@ Závitky vyndej, omáčku zapraš moukou, provař 5 minut a případně propasí
     title: "Rajská omáčka s hovězím",
     description: "Sladkokyselá rajská z vařeného hovězího, ke knedlíku nebo těstovinám.",
     servings: 4,
+    minutes: 150,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí plec
 2 plechovky loupaná rajčata
@@ -126,6 +132,7 @@ Maso nakrájej na plátky, prohřej v omáčce a podávej s knedlíkem.`,
     title: "Znojemská pečeně",
     description: "Hovězí plátky v omáčce s kyselými okurkami. K tomu rýže.",
     servings: 4,
+    minutes: 110,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g hovězí kýta (4 plátky)
 1 ks cibule
@@ -146,6 +153,7 @@ Přidej okurky nakrájené na nudličky, hořčici a trochu nálevu, ať je omá
     title: "Hovězí s křenovou omáčkou",
     description: "Vařené hovězí s jemnou smetanovou omáčkou s křenem.",
     servings: 4,
+    minutes: 150,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g hovězí hrudí
 1 ks mrkev
@@ -170,6 +178,7 @@ Podávej s plátky masa a knedlíkem nebo bramborem.`,
     title: "Vepřo knedlo zelo",
     description: "Pečený vepřový bůček nebo plec s kmínem, dušené zelí a houskový knedlík.",
     servings: 6,
+    minutes: 150,
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 kg vepřová plec nebo bůček
 2 ks cibule
@@ -192,6 +201,7 @@ Maso nakrájej a podávej se zelím, knedlíkem a výpekem.`,
     title: "Vepřový řízek s bramborovým salátem",
     description: "Tenký smažený řízek a salát s majonézou, jak se dělá k Vánocům i v neděli.",
     servings: 4,
+    minutes: 120,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g vepřová kotleta bez kosti
 2 ks vejce
@@ -217,6 +227,7 @@ Podávej se salátem a plátkem citronu.`,
     title: "Segedínský guláš",
     description: "Vepřové s kysaným zelím, paprikou a smetanou. K tomu knedlík.",
     servings: 4,
+    minutes: 100,
     tags: ["obed", "klasika", "maso"],
     ingredients: `600 g vepřová plec
 500 g kysané zelí
@@ -238,6 +249,7 @@ Podávej s knedlíkem.`,
     title: "Vepřová pečeně se špenátem a knedlíkem",
     description: "Pečená krkovice, krémový špenát a bramborový knedlík.",
     servings: 4,
+    minutes: 120,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g vepřová krkovice
 1 ks cibule
@@ -259,6 +271,7 @@ Maso nakrájej a podávej se špenátem, knedlíkem a výpekem.`,
     title: "Krkovice na pivu",
     description: "Pečená krkovice s cibulí a tmavým pivem, k tomu brambory nebo chleba.",
     servings: 4,
+    minutes: 120,
     tags: ["obed", "maso"],
     ingredients: `1 kg vepřová krkovice v kuse
 3 ks cibule
@@ -278,6 +291,7 @@ Nakrájej na plátky a podávej s bramborem a cibulovou šťávou.`,
     title: "Vepřové na žampionech",
     description: "Rychlé vepřové nudličky se žampiony a smetanou. K rýži.",
     servings: 4,
+    minutes: 30,
     tags: ["obed", "maso", "rychle"],
     ingredients: `500 g vepřová kýta
 300 g žampiony
@@ -299,6 +313,7 @@ Přilij smetanu, provař a dochuť. Posyp petrželkou a podávej s rýží.`,
     title: "Sekaná s bramborovou kaší",
     description: "Pečená sekaná z mletého masa s vejcem uprostřed a máslová kaše.",
     servings: 6,
+    minutes: 90,
     tags: ["obed", "klasika", "maso"],
     ingredients: `800 g mleté maso (půl vepřové, půl hovězí)
 2 ks rohlík
@@ -324,6 +339,7 @@ Sekanou nakrájej a podávej s kaší a okurkou.`,
     title: "Karbanátky s bramborovou kaší",
     description: "Smažené placičky z mletého masa. Teplé k obědu, studené na cestu.",
     servings: 4,
+    minutes: 50,
     tags: ["obed", "klasika", "maso"],
     ingredients: `500 g mleté vepřové maso
 1 ks rohlík
@@ -347,6 +363,7 @@ Brambory uvař, sceď a rozmačkej s máslem a teplým mlékem. Podávej s okurk
     title: "Plněné papriky v rajské omáčce",
     description: "Papriky plněné masem s rýží, vařené v rajské. Ke knedlíku nebo brambor.",
     servings: 4,
+    minutes: 90,
     tags: ["obed", "klasika", "maso"],
     ingredients: `8 ks zelená paprika
 500 g mleté maso
@@ -372,7 +389,8 @@ Omáčku dochuť cukrem, octem a solí. Podávej s knedlíkem.`,
     title: "Šunkofleky",
     description: "Zapečené těstoviny s uzeným masem a vejci. Rychlý oběd ze spíže.",
     servings: 4,
-    tags: ["obed", "klasika", "maso", "rychle"],
+    minutes: 45,
+    tags: ["obed", "klasika", "maso"],
     ingredients: `400 g fleky nebo kolínka
 300 g uzené maso nebo šunka
 1 ks cibule
@@ -391,6 +409,7 @@ Peč na 190 °C asi 25 minut, až vejce ztuhnou a vršek zezlátne. Podávej s o
     title: "Francouzské brambory",
     description: "Vrstvy brambor, uzeného a vajec zapečené pod smetanou.",
     servings: 4,
+    minutes: 75,
     tags: ["obed", "klasika", "maso"],
     ingredients: `1 kg brambory
 300 g uzené maso
@@ -411,7 +430,8 @@ Posyp sýrem a peč na 190 °C asi 30 minut dozlatova. Podávej s kyselou okurko
     title: "Bramborový guláš s klobásou",
     description: "Hustý guláš z brambor s cibulí, paprikou a klobásou.",
     servings: 4,
-    tags: ["obed", "klasika", "maso", "rychle"],
+    minutes: 40,
+    tags: ["obed", "klasika", "maso"],
     ingredients: `1 kg brambory
 2 ks cibule
 200 g klobása
@@ -431,6 +451,7 @@ Zalij vodou, aby byly brambory skoro ponořené, přidej kmín a sůl a vař asi
     title: "Játra na cibulce s rýží",
     description: "Rychlá vepřová játra na cibuli. Solí se až na konci, jinak ztvrdnou.",
     servings: 4,
+    minutes: 25,
     tags: ["obed", "maso", "rychle"],
     ingredients: `500 g vepřová játra
 2 ks cibule
@@ -451,6 +472,7 @@ Až na konci osol, opepři a přidej majoránku. Podávej s rýží.`,
     title: "Kuře na paprice",
     description: "Kuřecí stehna v paprikové omáčce se smetanou. K tomu těstoviny nebo knedlík.",
     servings: 4,
+    minutes: 70,
     tags: ["obed", "klasika", "maso"],
     ingredients: `4 ks kuřecí stehna
 2 ks cibule
@@ -471,6 +493,7 @@ Omáčku dochuť a vrať do ní maso. Podávej s těstovinami nebo knedlíkem.`,
     title: "Pečené kuře s nádivkou",
     description: "Celé kuře s bylinkovou nádivkou z rohlíků, k tomu brambory.",
     servings: 4,
+    minutes: 120,
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 ks kuře (asi 1,5 kg)
 4 ks rohlík
@@ -493,6 +516,7 @@ Kuře rozporcuj a podávej s nádivkou a bramborem.`,
     title: "Pečená kachna se zelím a knedlíkem",
     description: "Sváteční kachna s kmínem, červené zelí a knedlík.",
     servings: 6,
+    minutes: 210,
     tags: ["obed", "klasika", "maso", "nedele"],
     ingredients: `1 ks kachna (asi 2,5 kg)
 1 lžíce kmín
@@ -517,6 +541,7 @@ Kachnu porcuj a podávej se zelím, knedlíkem a výpekem.`,
     title: "Smažený kapr s bramborovým salátem",
     description: "Kapr v trojobalu a bramborový salát. Nejen na Štědrý den.",
     servings: 4,
+    minutes: 50,
     tags: ["obed", "klasika", "ryba"],
     ingredients: `4 ks porce kapra
 2 ks vejce
@@ -536,6 +561,7 @@ Nech okapat na papíře a podávej s citronem a bramborovým salátem.`,
     title: "Pstruh na másle s bramborem",
     description: "Celý pstruh pečený s máslem a petrželkou. Hotovo do půl hodiny.",
     servings: 4,
+    minutes: 30,
     tags: ["obed", "ryba", "rychle"],
     ingredients: `4 ks pstruh
 80 g máslo
@@ -556,6 +582,7 @@ Podávej s bramborem, přelité máslem z pekáče a posypané petrželkou.`,
     title: "Koprová omáčka s vejcem",
     description: "Hustá smetanová omáčka s čerstvým koprem, k ní vejce natvrdo a knedlík nebo brambory.",
     servings: 4,
+    minutes: 30,
     tags: ["obed", "klasika", "bezmasa", "rychle"],
     ingredients: `1 svazek čerstvý kopr
 250 ml smetana ke šlehání
@@ -578,6 +605,7 @@ Podávej s vejci rozpůlenými a brambory nebo knedlíkem.`,
     title: "Smažený sýr s hranolky",
     description: "Eidam v trojobalu, tatarka a hranolky nebo vařené brambory.",
     servings: 4,
+    minutes: 30,
     tags: ["obed", "klasika", "bezmasa", "rychle"],
     ingredients: `4 plátky eidam (1,5 cm silné)
 2 ks vejce
@@ -595,6 +623,7 @@ Nech okapat a podávej hned s tatarkou a hranolky.`,
     title: "Bramboráky",
     description: "Placky ze syrových brambor s česnekem a majoránkou, smažené na sádle.",
     servings: 4,
+    minutes: 45,
     tags: ["obed", "klasika", "bezmasa"],
     ingredients: `1 kg brambory
 2 ks vejce
@@ -614,6 +643,7 @@ Nech okapat na papíře a podávej hned, třeba s kysaným zelím.`,
     title: "Houbový kuba",
     description: "Kroupy se sušenými houbami, česnekem a majoránkou. Zapečené na sádle.",
     servings: 4,
+    minutes: 90,
     tags: ["obed", "klasika", "bezmasa"],
     ingredients: `300 g kroupy
 30 g sušené houby
@@ -633,7 +663,8 @@ Dej do vymazaného pekáčku a peč na 190 °C asi 20 minut, ať se vršek opeč
     title: "Čočka na kyselo s vejcem",
     description: "Čočka s cibulí a octem, sázené vejce a kyselá okurka.",
     servings: 4,
-    tags: ["obed", "klasika", "bezmasa", "rychle"],
+    minutes: 45,
+    tags: ["obed", "klasika", "bezmasa"],
     ingredients: `400 g hnědá čočka
 1 ks cibule
 2 lžíce máslo
@@ -654,6 +685,7 @@ Na pánvi usmaž volská oka a podávej je na čočce s okurkou a chlebem.`,
     title: "Hrachová kaše s cibulkou",
     description: "Hustá kaše ze žlutého hrachu, osmažená cibulka a okurka.",
     servings: 4,
+    minutes: 80,
     tags: ["obed", "klasika", "bezmasa"],
     ingredients: `500 g loupaný žlutý hrách
 2 ks cibule
@@ -672,6 +704,7 @@ Kaši rozdej na talíře, přelij cibulkou se sádlem a podávej s okurkou a chl
     title: "Lečo s vejci",
     description: "Paprika, rajčata a cibule podušené dohromady, na konci vejce.",
     servings: 4,
+    minutes: 30,
     tags: ["obed", "bezmasa", "rychle"],
     ingredients: `6 ks paprika (barevná)
 4 ks rajče
@@ -691,6 +724,7 @@ Podávej s chlebem nebo bramborem.`,
     title: "Kapustové karbanátky",
     description: "Placičky z kapusty a brambor s česnekem. Levné a dobré i druhý den.",
     servings: 4,
+    minutes: 60,
     tags: ["obed", "bezmasa"],
     ingredients: `1/2 ks kapusta
 500 g brambory
@@ -712,6 +746,7 @@ Smaž na oleji asi 3 minuty z každé strany. Podávej s bramborovou kaší nebo
     title: "Švestkové knedlíky",
     description: "Tvarohové těsto, celé švestky, tvaroh, cukr a rozpuštěné máslo.",
     servings: 4,
+    minutes: 50,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
     ingredients: `250 g tučný tvaroh
 1 ks vejce
@@ -731,6 +766,7 @@ Podávej posypané tvarohem a cukrem a přelité rozpuštěným máslem.`,
     title: "Žemlovka s jablky",
     description: "Rohlíky namočené v mléce, jablka se skořicí, nahoře sníh.",
     servings: 4,
+    minutes: 60,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
     ingredients: `6 ks rohlík (starší)
 500 ml mléko
@@ -751,6 +787,7 @@ Z bílků a zbytku cukru ušlehej sníh, rozetři ho navrch a peč ještě 10 mi
     title: "Buchtičky se šodó",
     description: "Malé kynuté buchtičky zalité vanilkovým krémem. Jako ve školní jídelně.",
     servings: 4,
+    minutes: 150,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
     ingredients: `500 g polohrubá mouka
 250 ml mléko
@@ -774,6 +811,7 @@ Na krém rozmíchej pudink, cukr a žloutky v části mléka, vlij do vařícíh
     title: "Škubánky s mákem",
     description: "Bramborové těsto s moukou, mák, cukr a rozpuštěné máslo.",
     servings: 4,
+    minutes: 50,
     tags: ["obed", "klasika", "bezmasa", "sladke"],
     ingredients: `1 kg brambory
 250 g hrubá mouka
@@ -793,6 +831,7 @@ Posyp mákem s cukrem a přelij rozpuštěným máslem.`,
     title: "Bramboračka",
     description: "Hustá polévka z brambor, kořenové zeleniny a sušených hub s majoránkou.",
     servings: 6,
+    minutes: 60,
     tags: ["polevka", "klasika", "bezmasa"],
     ingredients: `500 g brambory
 2 ks mrkev
@@ -816,6 +855,7 @@ Na konci přidej prolisovaný česnek a majoránku a dochuť pepřem.`,
     title: "Česnečka",
     description: "Rychlá česneková polévka s bramborem, sýrem a krutony.",
     servings: 4,
+    minutes: 25,
     tags: ["polevka", "klasika", "bezmasa", "rychle"],
     ingredients: `4 ks brambory
 8 stroužky česnek
@@ -834,6 +874,7 @@ Do talířů dej sýr a krutony a zalij horkou polévkou.`,
     title: "Kulajda",
     description: "Smetanová polévka s houbami, brambory, koprem a ztraceným vejcem.",
     servings: 4,
+    minutes: 40,
     tags: ["polevka", "klasika", "bezmasa"],
     ingredients: `400 g brambory
 200 g houby (čerstvé nebo 20 g sušených)
@@ -855,6 +896,7 @@ Do vroucí vody s octem vyklepni vejce a vař 3 minuty. Do každého talíře de
     title: "Hovězí vývar s nudlemi",
     description: "Čistý vývar z hovězích kostí a masa se zeleninou a nudlemi.",
     servings: 6,
+    minutes: 210,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `500 g hovězí kosti
 400 g hovězí hrudí
@@ -877,6 +919,7 @@ Nudle uvař zvlášť a dej je do talířů, zalij vývarem a posyp petrželkou.
     title: "Gulášová polévka",
     description: "Hovězí na kostičky, brambory, cibule a paprika. Skoro jako guláš, jen řidší.",
     servings: 6,
+    minutes: 100,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `400 g hovězí plec
 400 g brambory
@@ -898,6 +941,7 @@ Na konci přidej česnek a majoránku a dochuť pepřem.`,
     title: "Čočková polévka",
     description: "Hustá polévka z čočky s mrkví a uzeným, s octem na konci.",
     servings: 6,
+    minutes: 50,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `250 g hnědá čočka
 150 g uzené maso
@@ -919,6 +963,7 @@ Dochuť česnekem, majoránkou, octem, solí a pepřem.`,
     title: "Zelňačka",
     description: "Kyselá polévka z kysaného zelí s bramborem, klobásou a smetanou.",
     servings: 6,
+    minutes: 45,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `400 g kysané zelí
 300 g brambory
@@ -940,6 +985,7 @@ Dochuť solí a pepřem.`,
     title: "Fazolová polévka",
     description: "Polévka z bílých fazolí s uzeným, majoránkou a česnekem.",
     servings: 6,
+    minutes: 90,
     tags: ["polevka", "klasika", "maso"],
     ingredients: `250 g bílé fazole
 150 g uzené maso
