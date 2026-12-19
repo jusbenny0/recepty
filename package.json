@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:migrate": "node --env-file=.env --import tsx src/scripts/migrate.ts",
+    "db:migrate:appka": "node --env-file=.env --import tsx src/scripts/migrate-appka.ts",
     "db:seed": "node --env-file=.env --import tsx src/scripts/seed-admin.ts"
   },
   "dependencies": {

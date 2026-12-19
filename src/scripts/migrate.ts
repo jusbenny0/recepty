@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { migrateAppka } from "./migrate-appka";
 
 async function runMigration() {
   const client = await pool.connect();
@@ -110,6 +111,9 @@ async function runMigration() {
       WHERE is_favorite = true AND user_id IS NOT NULL
       ON CONFLICT (user_id, recipe_id) DO NOTHING;
     `);
+
+    // 9. Mobilní appka: recipe_decisions, recipes.prep_minutes/photo_placeholder, recipe_shares
+    await migrateAppka(client);
 
     await client.query("COMMIT");
     console.log("[MIGRATE] DB migration completed successfully!");

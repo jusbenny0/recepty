@@ -1,0 +1,93 @@
+/**
+ * Aditivní migrace pro mobilní appku (plán kap. 5.2, 5.6, 5.8):
+ * - tabulka recipe_decisions (log rozhodnutí cook / skip / like / nope),
+ * - sloupce recipes.prep_minutes a recipes.photo_placeholder,
+ * - tabulka recipe_shares (sdílecí odkazy).
+ *
+ * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
+ * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
+ *
+ * `migrateAppka(client)` transakci neotevírá: volá ji migrate.ts uvnitř své
+ * transakce (krok 9); samostatné spuštění si transakci otevře samo.
+ */
+import type { PoolClient } from "pg";
+
+export async function migrateAppka(client: PoolClient): Promise<void> {
+  // recipe_decisions
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS recipe_decisions (
+      id serial PRIMARY KEY,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      recipe_id integer NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+      decision text NOT NULL,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      CONSTRAINT recipe_decisions_decision_check CHECK (decision IN ('cook', 'skip', 'like', 'nope'))
+    );
+  `);
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS idx_recipe_decisions_user_recipe_created
+      ON recipe_decisions (user_id, recipe_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_recipe_decisions_recipe_created
+      ON recipe_decisions (recipe_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_recipe_decisions_cook_created
+      ON recipe_decisions (created_at DESC) WHERE decision = 'cook';
+  `);
+
+  // recipes: dva nové sloupce
+  await client.query(`
+    ALTER TABLE recipes
+      ADD COLUMN IF NOT EXISTS prep_minutes integer,
+      ADD COLUMN IF NOT EXISTS photo_placeholder boolean NOT NULL DEFAULT false;
+  `);
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipes_prep_minutes_check') THEN
+        ALTER TABLE recipes ADD CONSTRAINT recipes_prep_minutes_check
+          CHECK (prep_minutes IS NULL OR (prep_minutes BETWEEN 1 AND 1440));
+      END IF;
+    END $$;
+  `);
+
+  // recipe_shares
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS recipe_shares (
+      id serial PRIMARY KEY,
+      recipe_id integer NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+      token text NOT NULL UNIQUE,
+      created_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      revoked_at timestamp with time zone
+    );
+  `);
+  await client.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_recipe_shares_active
+      ON recipe_shares (recipe_id) WHERE revoked_at IS NULL;
+  `);
+}
+
+async function runStandalone() {
+  const { pool } = await import("../db");
+  const client = await pool.connect();
+  try {
+    console.log("[MIGRATE-APPKA] Migrace pro mobilní appku…");
+    await client.query("BEGIN");
+    await migrateAppka(client);
+    await client.query("COMMIT");
+    console.log("[MIGRATE-APPKA] Hotovo.");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("[MIGRATE-APPKA] Chyba, nic se nezměnilo:", err);
+    throw err;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+// Spustit jen při přímém volání (`node --import tsx src/scripts/migrate-appka.ts`), ne při importu z migrate.ts.
+if (/migrate-appka\.(ts|js|mjs)$/.test(process.argv[1] ?? "")) {
+  runStandalone().catch(() => {
+    process.exit(1);
+  });
+}

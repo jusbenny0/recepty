@@ -98,8 +98,13 @@ export const recipes = pgTable('recipes', {
   visibility: text('visibility').notNull().default('private'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  // Mobilní appka (migrace src/scripts/migrate-appka.ts): doba přípravy v minutách (NULL = neznámá)
+  prep_minutes: integer('prep_minutes'),
+  // true = recept nemá vlastní fotku, photo_key je vygenerovaná zástupná
+  photo_placeholder: boolean('photo_placeholder').notNull().default(false),
 }, (table) => [
   check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
+  check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
   index('idx_recipes_user_id').on(table.user_id),
   index('idx_recipes_visibility').on(table.visibility),
 ]);
@@ -149,6 +154,45 @@ export const userFavorites = pgTable('user_favorites', {
   uniqueIndex('user_favorites_user_recipe_idx').on(table.userId, table.recipeId),
 ]);
 
+// ==========================================
+// Mobilní appka (SQL v src/scripts/migrate-appka.ts)
+// ==========================================
+
+export const DECISION_KINDS = ['cook', 'skip', 'like', 'nope'] as const;
+export type DecisionKind = (typeof DECISION_KINDS)[number];
+
+/** Log rozhodnutí: „Vařím“ (cook), „Jiný recept“ (skip), Líbí se (like / nope). */
+export const recipeDecisions = pgTable('recipe_decisions', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  recipeId: integer('recipe_id')
+    .notNull()
+    .references(() => recipes.id, { onDelete: 'cascade' }),
+  decision: text('decision').$type<DecisionKind>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check('recipe_decisions_decision_check', sql`${table.decision} IN ('cook', 'skip', 'like', 'nope')`),
+  index('idx_recipe_decisions_user_recipe_created').on(table.userId, table.recipeId, table.createdAt.desc()),
+  index('idx_recipe_decisions_recipe_created').on(table.recipeId, table.createdAt.desc()),
+  index('idx_recipe_decisions_cook_created').on(table.createdAt.desc()).where(sql`${table.decision} = 'cook'`),
+]);
+
+/** Sdílecí odkazy /s/<token>; zrušení = revoked_at, nic se nemaže. */
+export const recipeShares = pgTable('recipe_shares', {
+  id: serial('id').primaryKey(),
+  recipeId: integer('recipe_id')
+    .notNull()
+    .references(() => recipes.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('idx_recipe_shares_active').on(table.recipeId).where(sql`${table.revokedAt} IS NULL`),
+]);
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Recipe = typeof recipes.$inferSelect;
@@ -159,3 +203,7 @@ export type StickyNote = typeof stickyNotes.$inferSelect;
 export type NewStickyNote = typeof stickyNotes.$inferInsert;
 export type UserFavorite = typeof userFavorites.$inferSelect;
 export type NewUserFavorite = typeof userFavorites.$inferInsert;
+export type RecipeDecision = typeof recipeDecisions.$inferSelect;
+export type NewRecipeDecision = typeof recipeDecisions.$inferInsert;
+export type RecipeShare = typeof recipeShares.$inferSelect;
+export type NewRecipeShare = typeof recipeShares.$inferInsert;
