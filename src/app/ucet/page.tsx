@@ -5,6 +5,7 @@ import { Navbar } from "@/components/Navbar";
 import { UcetForm } from "@/components/UcetForm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { emailyZapnute, maSkutecnyEmail } from "@/lib/email";
+import { listMyGroups } from "@/lib/skupiny";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 
@@ -43,6 +44,7 @@ export default async function UcetPage() {
           prihlasovaciJmeno={u.username}
           email={maSkutecnyEmail(u.email) ? u.email : null}
           emailyZapnute={emailyZapnute()}
+          skupiny={(await listMyGroups(session.user.id)).map((g) => g.name)}
         />
       </main>
     </div>

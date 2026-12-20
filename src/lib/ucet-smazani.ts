@@ -8,11 +8,14 @@
  * - Žádný převod receptů na admina (dřív deleteUser v src/app/actions/users.ts).
  * - Kaskády účtu: session, account, user_favorites, recipe_decisions, recipe_editors, group_members.
  *
- * Zatím neřeší (D6): předání vlastnictví skupiny (smazaný owner nechá skupinu bez ownera) a snímek jména autora
- * u skupinových receptů (sloupec zatím není, recept bez autora ukazuje jen skupinu).
+ * - D5: skupiny, které účet vlastní, nejdřív předá nejstaršímu správci, jinak nejstaršímu členovi; skupinu, kde je sám, smaže
+ *   (handOverGroupsBeforeDelete v src/lib/skupiny.ts, PRODUKCE.md 6.1 krok 1). Recepty takové skupiny jsou pak soukromé a smažou se.
+ *
+ * Zatím neřeší (D6): snímek jména autora u skupinových receptů (sloupec zatím není, recept bez autora ukazuje jen skupinu).
  */
 import { pool } from "@/db";
 import { deleteUnreferencedPhotos } from "@/lib/trash";
+import { handOverGroupsBeforeDelete } from "@/lib/skupiny";
 
 export interface DeleteAccountStats {
   smazanoReceptu: number;
@@ -25,6 +28,7 @@ export async function deleteAccountWithRecipes(userId: string): Promise<DeleteAc
   let stats: DeleteAccountStats = { smazanoReceptu: 0, ponechanoSkupine: 0 };
   try {
     await client.query("BEGIN");
+    await handOverGroupsBeforeDelete(client, userId);
     const own = await client.query<{ id: number; keep: boolean }>(
       `SELECT id, (visibility IN ('group', 'public') AND group_id IS NOT NULL) AS keep
        FROM recipes WHERE user_id = $1 FOR UPDATE`,

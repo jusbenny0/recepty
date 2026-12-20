@@ -8,6 +8,7 @@ import type { Ingredient } from "@/db/schema";
 import { requireAuthorizedSession } from "@/lib/auth-access";
 import { visibleRecipeSql } from "@/lib/recipe-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING, type CookingInfo } from "@/lib/cooking";
+import { SkupinaChyba } from "@/lib/skupiny";
 
 export const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -153,4 +154,23 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
 
 export async function loadApiRecipe(id: number, userId: string, now: Date): Promise<ApiRecipe | null> {
   return (await loadApiRecipes([id], userId, now))[0] ?? null;
+}
+
+// ───────────────────────── skupiny (D5) ─────────────────────────
+
+/** Chyba ze src/lib/skupiny.ts → `{ error, code }` se správným stavem; cokoli jiného → 500 (zaloguje se). */
+export function skupinaErrorResponse(err: unknown, kde: string) {
+  if (err instanceof SkupinaChyba) return apiError(err.status, err.code, err.message);
+  console.error(`${kde} error:`, err);
+  return serverError();
+}
+
+/** Tělo požadavku jako JSON objekt (nevalidní / chybějící → {}). */
+export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = await request.json();
+    return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }

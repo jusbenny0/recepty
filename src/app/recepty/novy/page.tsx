@@ -4,7 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { visibleRecipeCondition } from "@/lib/recipe-access";
-import { defaultGroupIdFor, groupName } from "@/lib/skupiny";
+import { groupChoicesFor } from "@/lib/skupiny";
 import { db } from "@/db";
 import { recipes, user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -49,14 +49,14 @@ export default async function NewRecipePage() {
     }
   }
   const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
-  // D2: přepínač „Jen já / <skupina>“ podle skupiny autora (bez skupiny jen soukromý)
-  const myGroupName = await groupName(await defaultGroupIdFor(session.user.id));
+  // D2/D5: „Jen já / <skupina>“ podle skupin autora (bez skupiny jen soukromý); výchozí skupina = poslední použitá, jinak Rodina
+  const myGroups = await groupChoicesFor(session.user.id);
 
   return (
     <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} showRandom={false} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
-        <RecipeForm existingTags={existingTags} groupName={myGroupName} />
+        <RecipeForm existingTags={existingTags} groups={myGroups} initialGroupId={myGroups[0]?.id ?? null} />
       </main>
     </div>
   );

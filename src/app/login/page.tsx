@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/LoginForm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { bezpecnyNavrat } from "@/lib/navrat";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   title: "Přihlášení",
 };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ navrat?: string | string[] }> }) {
   const { session } = await getSessionAccess();
 
   if (session?.user) {
@@ -34,7 +35,9 @@ export default async function LoginPage() {
       console.error("Nepodařilo se ověřit stav uživatele:", e);
     }
 
-    redirect(mustChangePassword ? "/set-password" : "/recepty");
+    const sp = await searchParams;
+    const navrat = bezpecnyNavrat(typeof sp.navrat === "string" ? sp.navrat : null);
+    redirect(mustChangePassword ? "/set-password" : navrat ?? "/recepty");
   }
 
   return (

@@ -6,6 +6,7 @@ import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTabl
 import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
+import { groupChoicesFor } from "@/lib/skupiny";
 import { countTrash } from "@/lib/trash";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
@@ -70,6 +71,9 @@ export default async function RecipesPage() {
   const cooking = await getCookingInfo(recipeList.map((r) => r.id), session.user.id, new Date());
   const listWithCooking = recipeList.map((r) => ({ ...r, cooked_recently: cooking.get(r.id)?.in_cooldown ?? false }));
 
+  // D5: filtr „ze skupin“ nese název jediné skupiny (Rodina), při víc skupinách obecně „Skupiny“
+  const myGroups = await groupChoicesFor(session.user.id);
+  const groupFilterLabel = myGroups.length === 1 ? myGroups[0].name : "Skupiny";
   const sidebarRecipes = recipeList.map((r) => ({
     id: r.id,
     title: r.title,
@@ -81,7 +85,7 @@ export default async function RecipesPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} showRandom={false} />
+      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} groupFilterLabel={groupFilterLabel} showRandom={false} />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
         <RecipeGrid
           initialRecipes={listWithCooking}

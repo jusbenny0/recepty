@@ -1,4 +1,4 @@
-# Receptář pro kohokoli: návrh a stav (D1–D4 jsou implementované ve větvi `produkce`, zbytek je návrh)
+# Receptář pro kohokoli: návrh a stav (D1–D5 jsou implementované ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
@@ -7,6 +7,8 @@ Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v 
 `deploy/hermes/INSTALACE.md`). Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
 **Doplněk 20. 12. večer:** podle zadání jsou D1, D2 a D3 na produkci nasazené (`origin/master` 357bff7, z vývojového stroje neověřeno).
 D4 (e-maily zatím jen do logu, profil `/ucet`) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 3.5).
+**Doplněk 20. 12. noc:** podle zadání jsou D1–D4 na produkci nasazené (`origin/master` 3e817a3, z vývojového stroje neověřeno).
+D5 (skupiny a pozvánky) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 4.1).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
 
@@ -543,6 +545,85 @@ Bez téhle zkoušky je odesílání **neověřené**.
   vaří, píše si oblíbené. (Dnes „veřejný“ recept ostatní také jen čtou.)
 - **Lístečky** (`sticky_notes`) nemají autora: upravuje je, kdo smí upravovat recept (beze změny).
 
+### 4.1 D5: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+**Co je v kódu.**
+- **Logika** `src/lib/skupiny.ts` (role, chyby `SkupinaChyba` → `{ error, code }`), **API** přesně podle tabulky výše + `GET /api/skupiny/[id]`
+  (název, moje role, členové) a `GET /api/skupiny/[id]/pozvanky` (aktivní pozvánky, jen owner/admin, bez odkazu). Nečlen dostane u všeho 404 jako u neexistující skupiny.
+- **Pozvánka:** token 32 B base64url jen v odkazu, v DB `sha256`; 7 dní; `max_uses` 1–20 (s e-mailem vždy 1). Odkaz se vrací jen při vytvoření
+  (pak jde jen zrušit a vytvořit nový). Roli `admin` smí dát jen owner. E-mailem přes `posliEmail` + šablona `pozvanka`; bez `RESEND_API_KEY` jen log,
+  proto UI vždy ukáže odkaz ke zkopírování. **V produkci bez klíče se e-mailová pozvánka vůbec nevytvoří** (400 `emaily_vypnute`, pole v UI skryté):
+  nikdo nemá ověřený skutečný e-mail, nešla by přijmout.
+- **Přijetí** (`POST /api/pozvanky/[token]/prijmout`, jen POST; stránka GET nic nemění kvůli náhledům odkazů): pozvánka `FOR UPDATE`,
+  pořadí: existuje (404) → nezrušená / neprošlá (410 `zrusena`, `vyprsela`) → už člen = 200 `uzClenem` bez spotřebování → nevyčerpaná (410 `vycerpana`)
+  → e-mail sedí na ověřený e-mail účtu (403 `jiny_email`, adresu neprozradí) → účet má `email_verified` (stávající účty ano).
+- **Odchod / odebrání** (jedna funkce, transakce, skupina zamčená): recepty toho člena ve skupině **i v Koši** → `private` a `group_id = NULL`;
+  `last_group_id` vynulovat; zrušit `recipe_editors` mezi ním a lidmi, se kterými už nesdílí žádnou skupinu (oběma směry). Oblíbené a vaření zůstávají.
+  Owner neodejde, dokud jsou ve skupině další (409 `owner`); sám = smazání skupiny. Owner odebere kohokoli, admin kohokoli kromě ownera.
+- **Předání vlastnictví:** `PATCH …/clenove/[userId] { role: "owner" }` jen owner: starý owner → admin, nový owner (dva příkazy kvůli `group_members_one_owner`).
+- **Smazání skupiny** (owner): recepty skupiny (i v Koši) → `private` u autorů, recepty bez autora (O2) dostane jako soukromé **ten, kdo maže**,
+  členové a pozvánky kaskádou, editoři uklizeni. **Rodinu (`legacy_family`) smazat nejde** (409 `rodina`), ani odchodem posledního člena.
+- **Smazání účtu** (`ucet-smazani.ts`, kap. 6.1 krok 1 už teď): vlastněné skupiny předá nejstaršímu správci, jinak nejstaršímu členovi; skupinu, kde je sám,
+  smaže (její recepty jsou pak soukromé a smažou se s účtem). Riziko z 2.7 „smazání Lenky nechá Rodinu bez ownera“ tím odpadá.
+- **Výchozí skupina** (`defaultGroupIdFor`): `user.last_group_id` (když v ní účet pořád je) → Rodina → nejstarší členství. `last_group_id` se zapíše
+  při uložení skupinového receptu s výslovnou skupinou (POST, PATCH vlastníkem). `POST /api/recipes` a PATCH berou `group_id` (musí to být skupina
+  **autora**, jinak 400); přesun do jiné skupiny je změna viditelnosti (jen vlastník a admin aplikace). `public` ze staré APK → výchozí skupina.
+- **Formulář receptu:** jedna skupina = beze změny „Jen já / Rodina“ (group_id se neposílá); víc skupin = svislý výběr „Jen já / Skupina X / Skupina Y“
+  (výchozí vybraná = poslední použitá). Výchozí viditelnost nového receptu na webu zůstává „Jen já“ jako dosud.
+- **Stránky:** `/skupiny` (moje skupiny, Nová skupina), `/skupiny/[id]` (členové s Upravit: správce / předat / odebrat; Pozvat; Platné pozvánky se Zrušit;
+  Přejmenovat; Odejít / Smazat), `/pozvanka/[token]` (výjimka v `src/proxy.ts` jen pro tvar `/pozvanka/<token>`, `no-referrer`, `no-store`, `noindex`):
+  nepřihlášený „Přihlásit se a přijmout“ (+ věta, že účet zakládá správce, registrace do D7 vypnutá), přihlášený „Přidat se ke skupině X“, už člen,
+  `must_change_password` → nejdřív heslo, neplatná pozvánka bez názvu skupiny. `/login?navrat=/pozvanka/<token>` vrací po přihlášení zpět
+  (jiný cíl se ignoruje, `src/lib/navrat.ts`). Můj účet: karta „Skupiny“ s odkazem. Filtr v postranním panelu nese název jediné skupiny, při víc skupinách „Skupiny“.
+- **Limity** `src/lib/limit.ts` (paměť procesu): pozvánky 20 / den / účet, s e-mailem 10 / den; přijetí 10 pokusů / h / účet (i neúspěšných);
+  zakládání: nejvýš 10 **vlastněných** skupin (členství neomezená).
+- **Migrace** (`migrateD5`): jen `ALTER TABLE "user" ADD COLUMN IF NOT EXISTS last_group_id integer` (bez FK, NULL = výchozí pravidlo). Data se nemění.
+
+**Odchylky od plánu (rozhodnuté při implementaci):**
+- Rodinu nejde smazat (plán to neřeší; jeden klik by zesoukromil 164 receptů). Přejmenovat ji jde.
+- Admin skupiny nesmí pozvat správce (jen owner) a nemění role; plán říká jen „owner, admin“ u pozvánek.
+- „Admin skupiny smí recept jen odebrat ze skupiny“ (2.3) není v UI ani API; admin skupiny recepty skupiny dál upravuje jako v D2.
+- Recepty bez autora při smazání skupiny dostane mazající owner (jinak by je neviděl nikdo). Editorská práva se při odchodu ruší.
+- Nový účet založený adminem má `must_change_password`: po nastavení hesla se na pozvánku nevrací, odkaz musí otevřít znovu (stránka to říká).
+- Turnstile na přijetí není (plán ho tam nechce), Origin kontrola vlastních API až v D7 (5.4).
+
+**Testy (lokálně 20. 12., `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-skupiny.ts` (nový, v `test-all.sh`) 159 ok:
+migrace D5 v transakci s ROLLBACK ve stavu jako produkce (Rodina: vlastník receptů owner, admin aplikace admin, 164 receptů `group`): 2 běhy, md5 receptů,
+členů, skupin a `app_migrations` beze změny, oba vidí 164 přes `visibleRecipeSql`, cizí 0, bývalého člena migrace do Rodiny nevrátí;
+Rodina v testovací DB nejde smazat ani opustit; přes API se stavem jako produkce v obyčejné skupině (fixtura, ne kopie produkce): vytvoření, limit 10,
+pozvánka (sha256 v DB, náhled stránky nic nespotřebuje, už člen, vyčerpaná, max 2, prošlá, zrušená, neplatná), e-mailová (jiný e-mail 403, správný přijme,
+šablona escapuje), role a oprávnění member/admin/owner, recepty ve víc skupinách (`group_id`, cizí 400, `last_group_id`, APK `public`, PATCH přesun, formulář
+přepínač vs. výběr), odchod (recepty i v Koši → private, editor zrušen, nevidí), odebrání správcem, předání vlastnictví, cizí účet 404 na všech 10 cestách
++ cizí pozvánka přes vlastní skupinu, poslední člen, smazání (recept bez autora), limity 20/10/10, stránky a návrat z přihlášení (open redirect ne),
+smazání účtu předá skupinu; na konci Lenka i Adam vidí 164. Celý `scripts/test-all.sh` prošel (včetně `test-skupiny-pristup`, `test-email`), `tsc`, `eslint`,
+`npm run build` OK. Snímky 390 px v poznámkách session (`recepty-app/d5/`), na 320 a 390 px nic nepřetéká (scrollWidth = šířka).
+
+**Nasazení** (provede hlavní session po Adamově „ano“: merge `produkce` → `master`, na Hermesovi `scripts/nasadit.sh`). Nové proměnné nejsou.
+Před nasazením jen čtení:
+```sql
+SELECT g.name, g.legacy_family, m.role, count(*) FROM group_members m JOIN groups g ON g.id = m.group_id GROUP BY 1, 2, 3 ORDER BY 1, 3;
+-- čekáno: Rodina | t | admin | 1 a Rodina | t | owner | 1 (jiné skupiny zatím nejsou)
+SELECT visibility, count(*) FROM recipes WHERE deleted_at IS NULL GROUP BY 1;   -- group | 164 (nebo kolik receptů je), private jen nové soukromé
+```
+Krok 5 `nasadit.sh` vypíše navíc „D5: sloupec "user".last_group_id přidán.“ (jen poprvé). Po nasazení jen čtení:
+```sql
+SELECT count(*) FROM information_schema.columns WHERE table_name = 'user' AND column_name = 'last_group_id';  -- 1
+SELECT count(*) FROM "user" WHERE last_group_id IS NOT NULL;                                                  -- 0
+SELECT count(*) FROM groups;  SELECT count(*) FROM group_members;  SELECT count(*) FROM group_invites;        -- 1, 2, 0
+SELECT count(*) FROM recipes WHERE group_id = (SELECT id FROM groups WHERE legacy_family) AND visibility = 'group';  -- 164 (stejně jako před)
+```
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/pozvanka/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx   # 200 (stránka „Pozvánka neplatí“)
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/api/skupiny                                         # 401
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/skupiny                                             # 307 (na /login)
+```
+**Kontrola po nasazení (2 min, Adam a Lenka):** oba vidí všech 164 receptů na webu i v appce; Můj účet → karta „Skupiny: Jste ve skupině Rodina“ →
+Moje skupiny → Rodina se 2 členy (Lenka Vlastník, Adam Správce skupiny); u nového receptu je dál „Jen já / Rodina“; v postranním panelu filtr „Rodina“.
+Volitelně Adam: Nová skupina „Zkouška“ → Vytvořit odkaz → odkaz otevřít v anonymním okně (ukáže „Přihlásit se a přijmout“) → skupinu Smazat.
+
+**Návrat:** jen build (návrat v `nasadit.sh`). Sloupec `last_group_id` starému buildu nevadí (Drizzle ho nevybírá, Better Auth ho nezná).
+Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (viditelnost přes `group_members`), jen je neumí spravovat. Úplné odstranění sloupce
+(jen když je build před D5): `ALTER TABLE "user" DROP COLUMN IF EXISTS last_group_id;`. Skupiny vytvořené uživateli se nemažou (byla by to ztráta dat).
+
 ---
 
 ## 5. Ochrana
@@ -722,7 +803,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | **D2 přístup** (po D1; **hotovo v kódu 20. 12.**, ověřeno na testovací DB, kap. 2.7; nasazení čeká) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.7 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
 | **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
 | **D4 e-mail** (po D2; hotovo v kódu 20. 12., kap. 3.5) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
-| **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
+| **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám; **hotovo v kódu 20. 12.**, kap. 4.1; nasazení čeká) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
 | **D6 GDPR + stránky** (po D4) | smazání účtu, export, `/podminky` (osnova k obsahu uživatelů v 6.3), `/soukromi`, `terms_accepted_at`, věta o právech k fotce u nahrání | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty (O2, O3, O6 rozhodnuté) |
 | **D7 registrace = spuštění** (po D2–D6) | `/registrace`, Turnstile, hook „po chybách“, limity a kvóty (5.2–5.3), CSP, Origin kontrola v proxy, `REGISTRACE=zapnuta` | `src/lib/auth.ts`, `src/lib/prihlaseni-limit.ts`, `src/app/registrace/page.tsx`, `src/app/login/…`, `next.config.ts`, `src/proxy.ts`, `src/app/api/recipes/**` | `scripts/test-registrace.ts`: registrace → e-mail → ověření → přihlášení; duplicitní e-mail stejná odpověď; bez captcha 403; 6. chybné přihlášení chce captcha; kvóta 413; nový účet nevidí Rodinu | **vysoké** (otevření světu). Vypínač `REGISTRACE` | Turnstile site + secret klíč do `.env`; ruční zkouška registrace cizím e-mailem; „ano“ ke spuštění |
 | **D8 appka** (po D4, plně po D7) | přihlášení e-mailem, chyby, odkazy na registraci a reset, výběr skupiny, profil | `../app/src/app/login.tsx`, `src/lib/auth.ts`, `src/app/ucet.tsx`, editor receptu, `src/lib/texty.ts` | ruční na zařízení; stará verze appky proti novému serveru (mapování `public`) | nízké | nainstalovat novou APK |
@@ -774,7 +855,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 ## 12. Rizika
 - **Únik rodinných receptů** při otevření registrace, pokud D2 nebude hotová a ověřená. Proto D7 až po D2 a test „nový účet nevidí Rodinu“ v D7.
 - **Návrat po D2** vrací jen build, DB zůstává s `group`; bez návratového SQL (2.7) přestane druhý člen vidět recepty.
-- **Smazání vlastníka skupiny** ve Správě (do D6): skupina zůstane bez `owner`. Účet Lenky (vlastník Rodiny) nemazat.
+- **Smazání vlastníka skupiny** ve Správě: od D5 se skupina předá nejstaršímu správci / členovi (kap. 4.1). Rodina by po smazání Lenky patřila Adamovi.
 - **Starší appka** posílá `public`: bez mapování na serveru by uložila neplatnou hodnotu nebo (dnešní PATCH) přepsala na `private`.
 - **E-maily ve spamu** (nová doména bez reputace): DKIM/SPF/DMARC, žádné odkazy na cizí domény, nízké objemy.
 - **Spam registrace a zneužití úložiště:** Turnstile + limity + kvóty; nahrané fotky se přes `sharp` vždy překódují, nic se neservíruje tak, jak přišlo.

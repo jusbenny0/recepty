@@ -7,7 +7,7 @@ import { recipes, user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
-import { groupIdForRecipe, groupName } from "@/lib/skupiny";
+import { groupChoicesFor, groupIdForRecipe } from "@/lib/skupiny";
 import { compareRecipeTitles } from "@/lib/utils";
 import { tagKey } from "@/lib/tag-labels";
 
@@ -84,10 +84,9 @@ export default async function EditRecipePage({
     }
   }
   const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
-  // D2: skupina autora receptu (ne toho, kdo upravuje: admin může upravovat cizí recept)
-  const recipeGroupName = access.canChangeVisibility
-    ? await groupName(await groupIdForRecipe(recipe.user_id, recipe.group_id))
-    : null;
+  // D2/D5: skupiny autora receptu (ne toho, kdo upravuje: admin může upravovat cizí recept); vybraná = skupina receptu
+  const ownerGroups = access.canChangeVisibility ? await groupChoicesFor(recipe.user_id) : [];
+  const recipeGroupId = ownerGroups.length > 0 ? await groupIdForRecipe(recipe.user_id, recipe.group_id) : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper">
@@ -97,7 +96,8 @@ export default async function EditRecipePage({
           initialData={recipe}
           existingTags={existingTags}
           canChangeVisibility={access.canChangeVisibility}
-          groupName={recipeGroupName}
+          groups={ownerGroups}
+          initialGroupId={recipeGroupId}
         />
       </main>
     </div>

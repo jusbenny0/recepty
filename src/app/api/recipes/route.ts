@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { defaultGroupIdFor, parseVisibilityInput } from "@/lib/skupiny";
+import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
@@ -127,8 +127,20 @@ export async function POST(request: Request) {
     const rawFavorite = formData.get("is_favorite");
     // D2 (PRODUKCE.md kap. 9): 'group' i 'public' (dnešní APK posílá vždy 'public') → skupina autora;
     // autor bez skupiny → soukromý. Chybějící pole → soukromý (jako dřív).
+    // D5: s 'group' lze poslat i group_id (výběr ve formuláři, když je autor ve víc skupinách); musí to být autorova skupina.
+    // Bez group_id výchozí skupina autora (poslední použitá, jinak Rodina, jinak nejstarší členství).
     const wantedVisibility = parseVisibilityInput(formData.get("visibility")) ?? "private";
-    const groupId = await defaultGroupIdFor(user.id);
+    const wantedGroupId = parseGroupIdInput(formData.get("group_id"));
+    if (wantedGroupId === undefined) {
+      return NextResponse.json({ error: "Neplatná skupina" }, { status: 400 });
+    }
+    let groupId = await defaultGroupIdFor(user.id);
+    if (wantedVisibility === "group" && wantedGroupId !== null) {
+      if (!(await isGroupMember(wantedGroupId, user.id))) {
+        return NextResponse.json({ error: "Do vybrané skupiny nepatříte" }, { status: 400 });
+      }
+      groupId = wantedGroupId;
+    }
     const visibility = wantedVisibility === "group" && groupId !== null ? "group" : "private";
 
     if (!title) {
@@ -240,6 +252,8 @@ export async function POST(request: Request) {
         group_id: groupId,
       })
       .returning();
+
+    if (visibility === "group" && groupId !== null) await rememberLastGroup(user.id, groupId);
 
     if (is_favorite) {
       await db
