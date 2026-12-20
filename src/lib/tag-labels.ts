@@ -18,6 +18,8 @@ const STITKY: Record<string, string> = {
   snidane: "Snídaně",
   priloha: "Příloha",
   dezert: "Dezert",
+  peceni: "Pečení",
+  vanoce: "Vánoce",
 };
 
 /** Jiné zápisy známých štítků (po odstranění diakritiky, mezer a pomlček) → klíč. */
