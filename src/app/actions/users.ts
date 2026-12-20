@@ -6,6 +6,7 @@ import { eq, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { requireAdmin, requireAuthorizedSession } from "@/lib/auth-access";
+import { applyTemporaryPassword, countPasswordResetRequests } from "@/lib/password-reset";
 
 function handleUniqueConstraintError(err: unknown): never {
   const errorObj = err as {
@@ -55,12 +56,21 @@ export async function getUsers() {
       displayUsername: userTable.displayUsername,
       isAdmin: userTable.isAdmin,
       mustChangePassword: userTable.mustChangePassword,
+      passwordResetRequestedAt: userTable.passwordResetRequestedAt,
       createdAt: userTable.createdAt,
       updatedAt: userTable.updatedAt,
       lastLoginAt: sql<Date | null>`(SELECT max(${sessionTable.createdAt}) FROM ${sessionTable} WHERE ${sessionTable.userId} = ${userTable.id})`,
     })
     .from(userTable)
     .orderBy(userTable.createdAt);
+}
+
+/**
+ * Počet otevřených žádostí o nové heslo (admin only); pro značku u odkazu Správa v hlavičce.
+ */
+export async function getPasswordResetRequestCount() {
+  await requireAdmin();
+  return await countPasswordResetRequests();
 }
 
 /**
@@ -161,27 +171,8 @@ export async function resetUserPassword(userId: string, tempPassword: string) {
   }
 
   const hash = await hashPassword(tempPassword);
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    const updated = await tx
-      .update(accountTable)
-      .set({ password: hash, updatedAt: now })
-      .where(and(eq(accountTable.userId, userId), eq(accountTable.providerId, "credential")))
-      .returning({ id: accountTable.id });
-
-    if (updated.length === 0) {
-      throw new Error("Credential účet nenalezen.");
-    }
-
-    await tx
-      .update(userTable)
-      .set({ mustChangePassword: true, updatedAt: now })
-      .where(eq(userTable.id, userId));
-
-    // Revoke all existing sessions for this user
-    await tx.delete(sessionTable).where(eq(sessionTable.userId, userId));
-  });
+  // heslo + mustChangePassword + smazání relací + vynulování žádosti o nové heslo
+  await applyTemporaryPassword(userId, hash);
 
   return { success: true };
 }

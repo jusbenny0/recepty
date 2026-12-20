@@ -31,6 +31,11 @@ export async function proxy(request: NextRequest) {
     return res;
   }
 
+  // 1c. Zapomenuté heslo: stránka a její jediný endpoint bez přihlášení (přesná shoda cest).
+  if (pathname === "/zapomenute-heslo" || pathname === "/api/zapomenute-heslo") {
+    return NextResponse.next();
+  }
+
   // 2. Login page
   if (pathname === "/login") {
     if (sessionCookie) {

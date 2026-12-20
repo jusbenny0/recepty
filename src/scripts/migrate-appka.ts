@@ -4,6 +4,7 @@
  * - sloupce recipes.prep_minutes a recipes.photo_placeholder,
  * - tabulka recipe_shares (sdílecí odkazy),
  * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
+ * - sloupec "user".password_reset_requested_at (žádost „Zapomněla jste heslo?“).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -98,6 +99,12 @@ export async function migrateAppka(client: PoolClient): Promise<void> {
           FOREIGN KEY (copied_from) REFERENCES recipes(id) ON DELETE SET NULL;
       END IF;
     END $$;
+  `);
+
+  // "user": čas žádosti o nové heslo (zapomenuté heslo, správce nastaví dočasné)
+  await client.query(`
+    ALTER TABLE "user"
+      ADD COLUMN IF NOT EXISTS password_reset_requested_at timestamp;
   `);
 }
 

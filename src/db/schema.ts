@@ -34,6 +34,8 @@ export const user = pgTable('user', {
   displayUsername: text('display_username'),
   isAdmin: boolean('is_admin').notNull().default(false),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
+  // „Zapomněla jste heslo?“: čas poslední žádosti o dočasné heslo; reset správcem ji vynuluje.
+  passwordResetRequestedAt: timestamp('password_reset_requested_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

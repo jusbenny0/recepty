@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CookingPot, Plus, LogOut, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
+import { getPasswordResetRequestCount } from "@/app/actions/users";
 
 export interface NavbarUser {
   username?: string | null;
@@ -23,6 +24,22 @@ interface NavbarProps {
 
 export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Správce: počet žádostí „Zapomněla jste heslo?“ jako značka u odkazu Správa.
+  const [resetRequests, setResetRequests] = useState(0);
+  const isAdmin = Boolean(user?.isAdmin);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    getPasswordResetRequestCount()
+      .then((count) => {
+        if (!cancelled) setResetRequests(count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   const handleSignOut = async () => {
     try {
@@ -82,9 +99,18 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
             {user ? (
               <>
                 {user.isAdmin && (
-                  <Link href="/admin" className={navActionClassName}>
+                  <Link href="/admin" className={cn(navActionClassName, "relative")}>
                     <Shield className="h-5 w-5 shrink-0" />
                     <span>Správa</span>
+                    {resetRequests > 0 && (
+                      <span
+                        className="nums absolute right-0 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-sm bg-green px-1 text-[13px] font-semibold leading-none text-white sm:static sm:ml-0.5"
+                        title="Žádosti o nové heslo"
+                      >
+                        {resetRequests}
+                        <span className="sr-only"> žádostí o nové heslo</span>
+                      </span>
+                    )}
                   </Link>
                 )}
 

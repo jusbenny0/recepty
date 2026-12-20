@@ -1,0 +1,105 @@
+/**
+ * „Zapomněla jste heslo?“ bez e-mailů: žádost jen zapíše čas do "user".password_reset_requested_at,
+ * správce ve Správě uživatelů nastaví dočasné heslo (resetUserPassword) a tím žádost vynuluje.
+ *
+ * Záměrně mimo soubor s "use server": každá exportovaná funkce tam je veřejně volatelná akce,
+ * a tady nejsou žádné kontroly přihlášení.
+ */
+import { and, eq, isNull, lt, or, isNotNull, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
+
+/** Jediná odpověď na žádost, ať účet existuje, nebo ne. */
+export const FORGOT_PASSWORD_MESSAGE =
+  "Správce dostal žádost. Nastaví vám dočasné heslo, které si po přihlášení změníte.";
+
+/** Novější žádost téhož účtu než tohle se ignoruje (nepřepíše čas). */
+export const REQUEST_COOLDOWN_MS = 10 * 60 * 1000;
+
+/** Limit žádostí z jedné IP adresy (v paměti procesu, po restartu se nuluje). */
+const IP_WINDOW_MS = 15 * 60 * 1000;
+const IP_MAX_REQUESTS = 10;
+const ipHits = new Map<string, number[]>();
+
+/** Vrátí true, když IP ještě smí poslat žádost (a započítá ji). */
+export function allowRequestFromIp(ip: string, now = Date.now()): boolean {
+  const recent = (ipHits.get(ip) ?? []).filter((t) => now - t < IP_WINDOW_MS);
+  if (recent.length >= IP_MAX_REQUESTS) {
+    ipHits.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  ipHits.set(ip, recent);
+  // úklid, ať mapa neroste donekonečna
+  if (ipHits.size > 5000) {
+    for (const [key, hits] of ipHits) {
+      if (hits.every((t) => now - t >= IP_WINDOW_MS)) ipHits.delete(key);
+    }
+  }
+  return true;
+}
+
+/** IP klienta z hlaviček reverzní proxy (první hodnota X-Forwarded-For, jinak X-Real-IP). */
+export function clientIpFromHeaders(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || headers.get("x-real-ip")?.trim() || "neznámá";
+}
+
+/**
+ * Zapíše žádost o nové heslo. Nic nevrací: volající nesmí podle výsledku poznat, zda účet existuje.
+ * Jméno se normalizuje stejně jako při přihlášení (trim + malá písmena).
+ * Jedna podmíněná UPDATE pro existující i neexistující účet; mladší žádost než 10 min se nepřepisuje.
+ */
+export async function recordPasswordResetRequest(rawUsername: unknown): Promise<void> {
+  if (typeof rawUsername !== "string") return;
+  const username = rawUsername.trim().toLowerCase();
+  if (!username || username.length > 100) return;
+
+  const now = new Date();
+  const threshold = new Date(now.getTime() - REQUEST_COOLDOWN_MS);
+  await db
+    .update(userTable)
+    .set({ passwordResetRequestedAt: now })
+    .where(
+      and(
+        eq(userTable.username, username),
+        or(isNull(userTable.passwordResetRequestedAt), lt(userTable.passwordResetRequestedAt, threshold))
+      )
+    );
+}
+
+/** Počet účtů s otevřenou žádostí o nové heslo (pro Správu a značku v hlavičce). */
+export async function countPasswordResetRequests(): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(userTable)
+    .where(isNotNull(userTable.passwordResetRequestedAt));
+  return row?.count ?? 0;
+}
+
+/**
+ * Nastaví účtu dočasné heslo (už zahashované), vynutí jeho změnu, smaže relace a vynuluje žádost.
+ * Oprávnění kontroluje volající (resetUserPassword → requireAdmin).
+ */
+export async function applyTemporaryPassword(userId: string, passwordHash: string): Promise<void> {
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(accountTable)
+      .set({ password: passwordHash, updatedAt: now })
+      .where(and(eq(accountTable.userId, userId), eq(accountTable.providerId, "credential")))
+      .returning({ id: accountTable.id });
+
+    if (updated.length === 0) {
+      throw new Error("Credential účet nenalezen.");
+    }
+
+    await tx
+      .update(userTable)
+      .set({ mustChangePassword: true, passwordResetRequestedAt: null, updatedAt: now })
+      .where(eq(userTable.id, userId));
+
+    // Revoke all existing sessions for this user
+    await tx.delete(sessionTable).where(eq(sessionTable.userId, userId));
+  });
+}

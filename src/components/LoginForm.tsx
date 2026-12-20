@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -123,6 +124,15 @@ export function LoginForm() {
               {error}
             </p>
           )}
+
+          <div className="text-center">
+            <Link
+              href="/zapomenute-heslo"
+              className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline"
+            >
+              Zapomněla jste heslo?
+            </Link>
+          </div>
         </form>
       </div>
     </div>

@@ -18,6 +18,7 @@ import {
   Copy,
   Check,
   X,
+  LifeBuoy,
 } from "lucide-react";
 
 interface PasswordSuccessBannerProps {
@@ -99,6 +100,7 @@ export interface AdminUserItem {
   displayUsername: string | null;
   isAdmin: boolean;
   mustChangePassword: boolean;
+  passwordResetRequestedAt?: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
   lastLoginAt?: Date | string | null;
@@ -215,8 +217,50 @@ export function AdminUserManagement({
     }
   };
 
+  // Žádosti „Zapomněla jste heslo?“: nahoru seznamu, nejstarší první.
+  const requestTime = (u: AdminUserItem) =>
+    u.passwordResetRequestedAt ? new Date(u.passwordResetRequestedAt).getTime() : null;
+  const resetRequests = users.filter((u) => requestTime(u) !== null);
+  const sortedUsers = [...users].sort((a, b) => {
+    const ta = requestTime(a);
+    const tb = requestTime(b);
+    if (ta !== null && tb !== null) return ta - tb;
+    if (ta !== null) return -1;
+    if (tb !== null) return 1;
+    return 0;
+  });
+  const formatRequest = (d: Date | string) =>
+    new Date(d).toLocaleString("cs-CZ", {
+      day: "numeric",
+      month: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
   return (
     <div className="space-y-10">
+      {resetRequests.length > 0 && (
+        <section
+          className="flex items-start gap-3 rounded-sm border border-note-tape bg-note p-5"
+          aria-live="polite"
+        >
+          <LifeBuoy className="mt-0.5 h-5 w-5 shrink-0 text-green" />
+          <div className="min-w-0 space-y-1">
+            <h2 className="font-heading text-[18px] font-semibold text-ink">
+              {resetRequests.length === 1
+                ? "1 žádost o nové heslo"
+                : resetRequests.length < 5
+                  ? `${resetRequests.length} žádosti o nové heslo`
+                  : `${resetRequests.length} žádostí o nové heslo`}
+            </h2>
+            <p className="text-base text-ink-2">
+              U uživatele v seznamu klikněte na Reset hesla a dočasné heslo mu předejte. Žádost tím zmizí.
+            </p>
+          </div>
+        </section>
+      )}
+
       {deleteError && (
         <p className="text-base text-danger" role="alert">
           {deleteError}
@@ -412,7 +456,7 @@ export function AdminUserManagement({
 
         {/* Users list: rule-separated rows (table on lg+, stacked on mobile) */}
         <div className="divide-y divide-rule-strong">
-          {users.map((u) => {
+          {sortedUsers.map((u) => {
             const isSelf = u.id === currentUserId;
             const displayTitle = u.displayUsername || u.username || u.name;
 
@@ -439,6 +483,12 @@ export function AdminUserManagement({
                       <span className="text-base text-ink-3">Čeká na změnu hesla</span>
                     )}
                   </div>
+                  {u.passwordResetRequestedAt && (
+                    <p className="inline-flex items-center gap-1.5 rounded-sm border border-note-tape bg-note px-2.5 py-1 text-base font-semibold text-ink">
+                      <LifeBuoy className="h-4 w-4 shrink-0 text-green" />
+                      <span>Žádá o nové heslo ({formatRequest(u.passwordResetRequestedAt)})</span>
+                    </p>
+                  )}
                   <div className="text-base text-ink-3">
                     Vytvořen {new Date(u.createdAt).toLocaleDateString("cs-CZ")}
                     {" · "}

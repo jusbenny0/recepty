@@ -23,6 +23,7 @@ run "test-bearer" bash scripts/test-bearer.sh
 run "test-api" bash scripts/test-api.sh
 run "test-share" bash scripts/test-share.sh
 run "test-editors" bash scripts/test-editors.sh
+run "test-zapomenute-heslo" bash scripts/test-zapomenute-heslo.sh
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi
