@@ -12,6 +12,7 @@ import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { pool } from "@/db";
 import { getRecipeAccess } from "@/lib/recipe-access";
+import { groupName } from "@/lib/skupiny";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 
 export const dynamic = "force-dynamic";
@@ -145,7 +146,7 @@ export default async function RecipeDetailPage({
     ? requestedVariationId
     : null;
 
-  // Vlastník receptu (pro cizí veřejné recepty ukazujeme, od koho recept je)
+  // Vlastník receptu (u cizích receptů ukazujeme, od koho recept je)
   let ownerName: string | null = null;
   if (recipe.user_id) {
     const [owner] = await db
@@ -201,7 +202,9 @@ export default async function RecipeDetailPage({
       cooking={cookingMap.get(id) ?? null}
       todayDecisionId={todayRes.rows[0]?.id ?? null}
       share={share}
-      canShare={recipe.visibility === "public" || access.canChangeVisibility}
+      canShare={access.canShare}
+      groupName={recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
+      adminPrivateLabel={access.viaAdminOnly && recipe.visibility === "private"}
       siteHost={siteHost}
     />
   );

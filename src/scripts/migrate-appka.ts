@@ -9,6 +9,8 @@
  * - D1 (docs/PRODUKCE.md kap. 2.2, 2.4): tabulky groups, group_members, group_invites, uploads, app_migrations,
  *   sloupec recipes.group_id; datový krok „Rodina“ (jednorázový, hlídá ho app_migrations) a doplnění uploads.
  *   Sloupec visibility ani CHECK recipes_visibility_check se v D1 nemění (převod public → group je D2).
+ * - D2 (docs/PRODUKCE.md kap. 2.4, 10): CHECK recipes_visibility_check rozšířený o 'group' (public zůstává kvůli
+ *   návratu na starší build), převod public → group (se skupinou) / private (bez skupiny), záznam 'd2-viditelnost-skupina'.
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -22,6 +24,17 @@ import type { PoolClient } from "pg";
 
 /** Jednorázový datový krok D1 (kroky 1–3 v PRODUKCE.md 2.4). */
 export const MIGRACE_RODINA = "skupina-rodina";
+/** D2: viditelnost 'group' (CHECK + převod public). Po zápisu se D1 kroky Rodiny už nespouštějí. */
+export const MIGRACE_D2 = "d2-viditelnost-skupina";
+
+export interface D2Stats {
+  /** "hotovo" = zapsáno teď, "uz-bylo" = zapsané dřív, "ceka-na-d1" = účty jsou, ale Rodina (D1) ještě neproběhla */
+  d2: "hotovo" | "uz-bylo" | "ceka-na-d1";
+  /** CHECK recipes_visibility_check se teď rozšířil o 'group' */
+  checkRozsiren: boolean;
+  naSkupinu: number;
+  naSoukrome: number;
+}
 
 export interface D1Stats {
   /** "hotovo" = jednorázový krok proběhl teď, "uz-bylo" = byl zapsaný dřív, "preskoceno" = prázdná DB bez účtů */
@@ -32,6 +45,7 @@ export interface D1Stats {
   doplnenoReceptu: number;
   uploadsNove: number;
   uploadsChybiSoubor: number;
+  d2?: D2Stats;
 }
 
 export async function migrateAppka(
@@ -141,7 +155,69 @@ export async function migrateAppka(
   `);
 
   await migrateD1Schema(client);
-  return migrateD1Data(client, opts);
+  const stats = await migrateD1Data(client, opts);
+  stats.d2 = await migrateD2(client, opts);
+  return stats;
+}
+
+/**
+ * D2 (PRODUKCE.md 2.4 „D2“): viditelnost 'group'.
+ * - CHECK recipes_visibility_check: ('private', 'group', 'public'), jen když 'group' ještě nezná (DROP + ADD v transakci migrace).
+ *   'public' v CHECK zůstává kvůli návratu na build před D2; kód D2 ho nikdy nezapisuje.
+ * - Převod public → group (recept má group_id) / private (nemá) při KAŽDÉM běhu: chytí i recepty, které uložil starý build
+ *   během nasazení (nasadit.sh migruje před výměnou buildu). Opakovaně idempotentní, po převodu 0 řádků.
+ * - Jednorázový záznam 'd2-viditelnost-skupina' v app_migrations: zamkne D1 kroky Rodiny (jednorázový i opakovaný doplněk group_id),
+ *   aby už nikdy nepřidávaly účty ani recepty do Rodiny (po D2 má členství význam).
+ * - Převod běží až po D1 (Rodina zapsaná), nebo v prázdné DB bez účtů. Jinak se nic nemění (ceka-na-d1).
+ */
+export async function migrateD2(
+  client: PoolClient,
+  opts: { log?: (msg: string) => void } = {},
+): Promise<D2Stats> {
+  const log = opts.log ?? (() => {});
+  const stats: D2Stats = { d2: "uz-bylo", checkRozsiren: false, naSkupinu: 0, naSoukrome: 0 };
+
+  const def = await client.query<{ def: string }>(
+    `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+     WHERE conname = 'recipes_visibility_check' AND conrelid = 'recipes'::regclass`
+  );
+  if (!def.rows[0] || !def.rows[0].def.includes("'group'")) {
+    await client.query(`
+      ALTER TABLE recipes DROP CONSTRAINT IF EXISTS recipes_visibility_check;
+      ALTER TABLE recipes ADD CONSTRAINT recipes_visibility_check CHECK (visibility IN ('private', 'group', 'public'));
+    `);
+    stats.checkRozsiren = true;
+    log("D2: CHECK recipes_visibility_check rozšířen o 'group'.");
+  }
+
+  const done = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_D2]);
+  if (done.rowCount === 0) {
+    const d1 = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]);
+    const users = await client.query<{ n: string }>(`SELECT count(*) AS n FROM "user"`);
+    if (d1.rowCount === 0 && Number(users.rows[0].n) > 0) {
+      stats.d2 = "ceka-na-d1";
+      log("D2: Rodina (D1) ještě neproběhla, převod viditelnosti čeká.");
+      return stats;
+    }
+  }
+
+  const toGroup = await client.query(
+    `UPDATE recipes SET visibility = 'group' WHERE visibility = 'public' AND group_id IS NOT NULL`
+  );
+  const toPrivate = await client.query(
+    `UPDATE recipes SET visibility = 'private' WHERE visibility = 'public' AND group_id IS NULL`
+  );
+  stats.naSkupinu = toGroup.rowCount ?? 0;
+  stats.naSoukrome = toPrivate.rowCount ?? 0;
+
+  if (done.rowCount === 0) {
+    await client.query(`INSERT INTO app_migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`, [MIGRACE_D2]);
+    stats.d2 = "hotovo";
+    log(`D2: viditelnost převedena: public → group ${stats.naSkupinu}, public → private ${stats.naSoukrome}.`);
+  } else if (stats.naSkupinu > 0 || stats.naSoukrome > 0) {
+    log(`D2: dodatečně převedeno public → group ${stats.naSkupinu}, public → private ${stats.naSoukrome}.`);
+  }
+  return stats;
 }
 
 /** D1: nové tabulky a sloupec recipes.group_id (jen CREATE … IF NOT EXISTS / ADD COLUMN IF NOT EXISTS). */
@@ -235,7 +311,7 @@ export async function migrateD1Schema(client: PoolClient): Promise<void> {
  *   - recepty: group_id Rodiny, když jsou 'public' nebo patří členovi. visibility beze změny (převod je D2).
  * Opakovaně při každém běhu (idempotentní):
  *   - recept člena Rodiny bez group_id dostane group_id (pojistka pro recepty uložené starým buildem během nasazení;
- *     D2 musí tenhle krok zamknout, až členství začne mít význam a lidé budou moct Rodinu opustit);
+ *     od D2 zamčeno záznamem MIGRACE_D2, stejně jako jednorázový krok);
  *   - uploads: řádek pro každou fotku, na kterou odkazuje recept nebo variace a ještě v uploads není
  *     (velikost = plná + náhled z disku; chybějící soubor se přeskočí a jen spočítá).
  */
@@ -246,8 +322,10 @@ export async function migrateD1Data(
   const log = opts.log ?? (() => {});
   const stats: D1Stats = { rodina: "uz-bylo", clenove: 0, receptySkupinou: 0, doplnenoReceptu: 0, uploadsNove: 0, uploadsChybiSoubor: 0 };
 
+  // Po D2 se kroky Rodiny už nespouštějí (jednorázový ani opakovaný): členství má od D2 význam.
+  const d2Done = (await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_D2])).rowCount !== 0;
   const done = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]);
-  if (done.rowCount === 0) {
+  if (done.rowCount === 0 && !d2Done) {
     const users = await client.query<{ n: string }>(`SELECT count(*) AS n FROM "user"`);
     if (Number(users.rows[0].n) === 0) {
       stats.rodina = "preskoceno";
@@ -293,13 +371,15 @@ export async function migrateD1Data(
     }
   }
 
-  const doplnit = await client.query(`
-    UPDATE recipes r SET group_id = g.id
-    FROM groups g
-    WHERE g.legacy_family AND r.group_id IS NULL
-      AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = r.user_id)
-  `);
-  stats.doplnenoReceptu = doplnit.rowCount ?? 0;
+  if (!d2Done) {
+    const doplnit = await client.query(`
+      UPDATE recipes r SET group_id = g.id
+      FROM groups g
+      WHERE g.legacy_family AND r.group_id IS NULL
+        AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = r.user_id)
+    `);
+    stats.doplnenoReceptu = doplnit.rowCount ?? 0;
+  }
   if (stats.rodina === "uz-bylo" && stats.doplnenoReceptu > 0) {
     log(`Rodina: doplněno group_id u ${stats.doplnenoReceptu} receptů členů.`);
   }

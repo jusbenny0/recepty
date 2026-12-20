@@ -1,9 +1,15 @@
 /**
- * Oprávnění k receptu na jednom místě (vlastník, editor, admin, ostatní).
+ * Oprávnění k receptu na jednom místě (vlastník, editor, člen skupiny, admin aplikace, ostatní).
+ * D2 (docs/PRODUKCE.md kap. 2.3):
  *
- * - vidí:            veřejný recept, vlastník, editor, admin
- * - upravuje:        vlastník, editor, admin (název, suroviny, postup, štítky, porce, fotka, popis, variace, poznámky)
- * - maže, mění viditelnost a editory: vlastník a admin
+ * - vidí:            vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
+ * - upravuje:        vlastník, editor, admin/owner skupiny u skupinového receptu, admin aplikace
+ * - maže, mění viditelnost a editory: vlastník a admin aplikace
+ * - kopíruje:        kdo vidí skupinový recept; soukromý jen vlastník a admin aplikace (editor ne)
+ * - sdílí odkazem:   vlastník a admin aplikace; u skupinového receptu i jeho členové (jako dřív „veřejný“)
+ *
+ * Hodnota 'public' (před D2 „všichni přihlášení“) se čte jako 'group': vidí ji jen členové skupiny group_id,
+ * bez skupiny jen vlastník. Nikdy „celý svět“. Migrace ji převádí, tohle je pojistka pro řádky ze starého buildu.
  *
  * Konvence odpovědí: kdo recept nevidí, dostane 404; kdo ho vidí, ale nesmí akci, 403.
  *
@@ -12,19 +18,29 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import { pool } from "@/db";
-import { recipes } from "@/db/schema";
+import { recipes, type GroupRole } from "@/db/schema";
 
 export interface RecipeAccess {
   isOwner: boolean;
   isEditor: boolean;
   isAdmin: boolean;
+  /** recept je skupinový a divák je členem jeho skupiny */
+  isGroupMember: boolean;
+  /** role diváka ve skupině receptu (jen u skupinového receptu), jinak null */
+  groupRole: GroupRole | null;
+  /** O3: divák recept vidí jen proto, že je admin aplikace (UI ukáže štítek „Soukromé“ u soukromého) */
+  viaAdminOnly: boolean;
   canView: boolean;
   canEdit: boolean;
   canDelete: boolean;
   canChangeVisibility: boolean;
   canManageEditors: boolean;
-  /** seznam editorů vidí vlastník, editoři a admin */
+  /** seznam editorů vidí vlastník, editoři, správci skupiny a admin */
   canSeeEditors: boolean;
+  /** uložit si kopii: skupinový recept člen, soukromý jen vlastník a admin */
+  canCopy: boolean;
+  /** vytvořit sdílecí odkaz /s/<token> */
+  canShare: boolean;
   /** recept je v Koši */
   isDeleted: boolean;
   /** obnovit z Koše / smazat natrvalo smí vlastník a admin (jen u receptu v Koši) */
@@ -35,6 +51,8 @@ export interface AccessRecipe {
   id: number;
   user_id: string | null;
   visibility: string;
+  /** skupina receptu; povinné, aby žádné volání nezapomnělo na členství */
+  group_id: number | null;
   /** Koš: povinné, aby žádné volání nezapomnělo odstraněný recept skrýt */
   deleted_at: Date | string | null;
 }
@@ -48,39 +66,63 @@ export const NO_ACCESS: RecipeAccess = {
   isOwner: false,
   isEditor: false,
   isAdmin: false,
+  isGroupMember: false,
+  groupRole: null,
+  viaAdminOnly: false,
   canView: false,
   canEdit: false,
   canDelete: false,
   canChangeVisibility: false,
   canManageEditors: false,
   canSeeEditors: false,
+  canCopy: false,
+  canShare: false,
   isDeleted: false,
   canRestore: false,
 };
 
-/** Čistý výpočet z už známých údajů (bez dotazu do DB). */
+/** Skupinový recept: 'group' (a staré 'public') s vyplněnou skupinou. Jinak se chová jako soukromý. */
+export function isGroupVisibility(recipe: Pick<AccessRecipe, "visibility" | "group_id">): boolean {
+  return (recipe.visibility === "group" || recipe.visibility === "public") && recipe.group_id !== null;
+}
+
+/**
+ * Čistý výpočet z už známých údajů (bez dotazu do DB).
+ * `memberRole` = role diváka ve skupině recipe.group_id (null = není členem).
+ */
 export function computeRecipeAccess(
-  recipe: Pick<AccessRecipe, "user_id" | "visibility" | "deleted_at">,
+  recipe: Pick<AccessRecipe, "user_id" | "visibility" | "group_id" | "deleted_at">,
   viewer: AccessViewer | null,
-  isEditor: boolean
+  isEditor: boolean,
+  memberRole: GroupRole | null = null
 ): RecipeAccess {
   const isOwner = Boolean(viewer) && recipe.user_id !== null && recipe.user_id === viewer?.id;
   const isAdmin = Boolean(viewer?.isAdmin);
   const manage = isOwner || isAdmin;
   // Recept v Koši: nikdo ho nevidí; vlastník a admin ho smějí obnovit nebo smazat natrvalo.
   if (recipe.deleted_at) return { ...NO_ACCESS, isOwner, isAdmin, isDeleted: true, canRestore: manage };
-  if (!viewer) return { ...NO_ACCESS, canView: recipe.visibility === "public" };
-  const canEdit = manage || isEditor;
+  // Bez přihlášení se recept nevidí nikdy (veřejně jen přes sdílecí odkaz /s/<token>, src/lib/shares.ts).
+  if (!viewer) return { ...NO_ACCESS };
+  const isGroupMember = Boolean(viewer) && memberRole !== null && isGroupVisibility(recipe);
+  const groupRole = isGroupMember ? memberRole : null;
+  const groupManager = groupRole === "owner" || groupRole === "admin";
+  const canEdit = manage || isEditor || groupManager;
+  const canView = canEdit || isGroupMember;
   return {
     isOwner,
     isEditor,
     isAdmin,
-    canView: recipe.visibility === "public" || canEdit,
+    isGroupMember,
+    groupRole,
+    viaAdminOnly: isAdmin && !isOwner && !isEditor && !isGroupMember,
+    canView,
     canEdit,
     canDelete: manage,
     canChangeVisibility: manage,
     canManageEditors: manage,
     canSeeEditors: canEdit,
+    canCopy: manage || isGroupMember,
+    canShare: manage || isGroupMember,
     isDeleted: false,
     canRestore: false,
   };
@@ -94,10 +136,17 @@ export async function isRecipeEditor(recipeId: number, userId: string): Promise<
   return (res.rowCount ?? 0) > 0;
 }
 
-/** Oprávnění diváka k receptu (jeden dotaz na editory). */
+/** Oprávnění diváka k receptu (jeden dotaz na editora a členství ve skupině receptu). */
 export async function getRecipeAccess(recipe: AccessRecipe, viewer: AccessViewer | null): Promise<RecipeAccess> {
-  const isEditor = viewer && recipe.user_id !== viewer.id ? await isRecipeEditor(recipe.id, viewer.id) : false;
-  return computeRecipeAccess(recipe, viewer, isEditor);
+  if (!viewer) return computeRecipeAccess(recipe, null, false, null);
+  const res = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2) AS is_editor,
+            (SELECT role FROM group_members WHERE group_id = $3 AND user_id = $2) AS group_role`,
+    [recipe.id, viewer.id, recipe.group_id]
+  );
+  const row = res.rows[0] ?? {};
+  const isEditor = recipe.user_id !== viewer.id && Boolean(row.is_editor);
+  return computeRecipeAccess(recipe, viewer, isEditor, (row.group_role as GroupRole | null) ?? null);
 }
 
 /** Je divák admin? (session nese jen id; příznak je v DB) */
@@ -106,36 +155,61 @@ export async function viewerFromUserId(userId: string): Promise<AccessViewer> {
   return { id: userId, isAdmin: Boolean(res.rows[0]?.is_admin) };
 }
 
-/** Načte recept (id, user_id, visibility, deleted_at) a oprávnění diváka; null = recept neexistuje. Recept v Koši má canView false. */
+/** Načte recept (id, user_id, visibility, group_id, deleted_at) a oprávnění diváka; null = recept neexistuje. Recept v Koši má canView false. */
 export async function loadRecipeAccess(
   recipeId: number,
   viewer: AccessViewer
 ): Promise<{ recipe: AccessRecipe; access: RecipeAccess } | null> {
   const res = await pool.query(
-    `SELECT r.id, r.user_id, r.visibility, r.deleted_at,
-            EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor
+    `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at,
+            EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor,
+            (SELECT m.role FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = $2) AS group_role
      FROM recipes r WHERE r.id = $1`,
     [recipeId, viewer.id]
   );
   const row = res.rows[0];
   if (!row) return null;
-  const recipe: AccessRecipe = { id: row.id, user_id: row.user_id, visibility: row.visibility, deleted_at: row.deleted_at };
-  return { recipe, access: computeRecipeAccess(recipe, viewer, Boolean(row.is_editor)) };
+  const recipe: AccessRecipe = {
+    id: row.id,
+    user_id: row.user_id,
+    visibility: row.visibility,
+    group_id: row.group_id,
+    deleted_at: row.deleted_at,
+  };
+  const isEditor = row.user_id !== viewer.id && Boolean(row.is_editor);
+  return { recipe, access: computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null) };
 }
 
 /**
  * SQL podmínka „recept vidí účet“ pro syrové dotazy (pool.query).
  * `alias` je alias tabulky recipes, `userParam` zástupný parametr s id účtu, např. "$1".
- * Admin tu záměrně není: seznamy a losování mu cizí soukromé recepty nenabízejí (stejně jako dřív).
+ * Vidí: vlastník, editor, člen skupiny skupinového receptu ('group', staré 'public' se čte stejně).
+ * Admin tu záměrně není: seznamy a losování mu cizí soukromé ani cizí skupinové recepty nenabízejí (O3: jen detail).
  * Recepty v Koši (deleted_at) nevidí nikdo.
  */
 export function visibleRecipeSql(alias: string, userParam: string): string {
-  return `(${alias}.deleted_at IS NULL AND (${alias}.visibility = 'public' OR ${alias}.user_id = ${userParam} OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${alias}.id AND re_vis.user_id = ${userParam})))`;
+  return `(${alias}.deleted_at IS NULL AND (${alias}.user_id = ${userParam}`
+    + ` OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${alias}.id AND re_vis.user_id = ${userParam})`
+    + ` OR (${alias}.visibility IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${alias}.group_id AND gm_vis.user_id = ${userParam}))))`;
 }
 
 /** Totéž pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
 export function visibleRecipeCondition(userId: string): SQL {
-  return sql`(${recipes.deleted_at} IS NULL AND (${recipes.visibility} = 'public' OR ${recipes.user_id} = ${userId} OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId})))`;
+  return sql`(${recipes.deleted_at} IS NULL AND (${recipes.user_id} = ${userId}
+    OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId})
+    OR (${recipes.visibility} IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${recipes.group_id} AND gm_vis.user_id = ${userId}))))`;
+}
+
+/**
+ * Vaření „domácnost“ (COOLDOWN_SCOPE = "household", PRODUKCE.md 2.3): záznam `d` (recipe_decisions) se počítá,
+ * když je můj, nebo ho zapsal spolučlen skupiny receptu, ke kterému záznam patří. Cizí účty mimo skupinu ne.
+ */
+export function householdDecisionSql(decisionAlias: string, userParam: string): string {
+  const d = decisionAlias;
+  return `(${d}.user_id = ${userParam} OR EXISTS (SELECT 1 FROM recipes hh_r`
+    + ` JOIN group_members hh_me ON hh_me.group_id = hh_r.group_id AND hh_me.user_id = ${userParam}`
+    + ` JOIN group_members hh_them ON hh_them.group_id = hh_r.group_id AND hh_them.user_id = ${d}.user_id`
+    + ` WHERE hh_r.id = ${d}.recipe_id))`;
 }
 
 /**

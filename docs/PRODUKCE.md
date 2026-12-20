@@ -1,9 +1,9 @@
-# Receptář pro kohokoli: návrh a stav (D1 a D3 jsou implementované ve větvi `produkce`, zbytek je návrh)
+# Receptář pro kohokoli: návrh a stav (D1, D2 a D3 jsou implementované ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
 
-Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v kódu a ověřená na kopii produkční DB (kap. 2.6), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
+Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v kódu a ověřená na kopii produkční DB (kap. 2.6), D2 hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 2.7), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
 `deploy/hermes/INSTALACE.md`). Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
@@ -204,7 +204,7 @@ UPDATE recipes SET visibility = 'group' WHERE visibility = 'public' AND group_id
 UPDATE recipes SET visibility = 'private' WHERE visibility = 'public' AND group_id IS NULL;  -- dnes 0 řádků
 ```
 - `public` v CHECK zůstává jen kvůli návratu na starý build. Odstranit až o dávku později.
-- **Návrat D2** (když by se vracel build před D2): `UPDATE recipes SET visibility = 'public' WHERE visibility = 'group' AND group_id = (SELECT id FROM groups WHERE legacy_family);`
+- **Návrat D2** (když by se vracel build před D2): `UPDATE recipes SET visibility = 'public' WHERE visibility = 'group' AND group_id = (SELECT id FROM groups WHERE legacy_family);` a `DELETE FROM app_migrations WHERE name = 'd2-viditelnost-skupina';` (přesný postup a ověření v 2.7).
   Bez toho by starý kód `group` bral jako „ne veřejné“: druhý člen rodiny by recepty přestal vidět, ale fotky by `/api/photos` pustil každému přihlášenému
   (starý `isPrivate` testuje jen `'private'`). Dokud není otevřená registrace, jsou přihlášení jen 2 rodinné účty, takže to není únik, jen nepohodlí.
 - Jednorázové kroky (2) hlídá tabulka `app_migrations (name text PRIMARY KEY, done_at timestamptz)`; `migrate-appka.ts` krok přeskočí, když je zapsaný.
@@ -277,6 +277,91 @@ DROP TABLE IF EXISTS group_invites, group_members, uploads, app_migrations, grou
 COMMIT;
 ```
 Ověřeno 20. 12. na kopii testovací DB: po návratu 11 původních tabulek, `migrate-appka` pak vše znovu založí a naplní. Další běh `migrate-appka` (nasazení kódu s D1) vše založí a naplní znovu.
+
+### 2.7 D2: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+**Co je v kódu.**
+- **Migrace** (`src/scripts/migrate-appka.ts`, `migrateD2`, volá ji `migrateAppka` po D1):
+  1. CHECK `recipes_visibility_check` → `('private', 'group', 'public')`, jen když `'group'` ještě nezná (DROP + ADD v transakci migrace, při dalším běhu se nesahá).
+  2. Převod `public` → `group` (recept má `group_id`) a `public` → `private` (nemá) **při každém běhu**: chytí i recepty, které uloží starý build mezi migrací
+     a výměnou buildu v `nasadit.sh`. Po převodu je to 0 řádků.
+  3. Jednorázový záznam `app_migrations` = `d2-viditelnost-skupina`. Od něj se **nespouští žádný krok Rodiny z D1** (jednorázový ani opakovaný doplněk
+     `group_id`): členství má od D2 význam, migrace už nikoho nepřidá do Rodiny a nic do ní nepřesune.
+  4. Převod čeká, dokud v DB s účty neproběhla D1 (stav `ceka-na-d1`, nic se nemění). V prázdné DB bez účtů se zapíše hned (nová instalace Rodinu nedostane).
+- **Oprávnění** (`src/lib/recipe-access.ts`): `computeRecipeAccess` dostává roli diváka ve skupině receptu, `AccessRecipe.group_id` je povinné.
+  Vidí vlastník, editor, člen skupiny (`group`, uložené `public` se čte stejně, nikdy jako „všichni“; `group` bez `group_id` = jen vlastník), admin aplikace.
+  Upravuje navíc owner/admin skupiny (tabulka 2.3). Nová pole `isGroupMember`, `groupRole`, `viaAdminOnly` (O3), `canCopy`, `canShare`.
+  `visibleRecipeSql` / `visibleRecipeCondition` (seznamy, losování, swipe, historie) admina dál nezahrnují: cizí soukromé recepty vidí jen v detailu.
+  Bez přihlášení se recept nevidí nikdy (jen přes `/s/<token>`).
+- **Fotky** `/api/photos/[key]`: vždy přes `getRecipeAccess(...).canView || canRestore` (dřív se kontrolovaly jen soukromé).
+- **Spolučlenové:** `GET /api/users` vrací jen účty, se kterými sdílím skupinu (účet bez skupiny dostane prázdný seznam). `addEditor` přijme jen spolučlena toho,
+  kdo přidává, jinak `404 user_not_found` (stejné jako neexistující účet). Vaření „domácnost“ (`householdDecisionSql`: lhůta, počty, „naposledy vařil“,
+  `GET /api/history`) = moje záznamy + záznamy spolučlenů skupiny receptu, ke kterému záznam patří.
+- **Zápis viditelnosti** (`src/lib/skupiny.ts`): `POST /api/recipes` s `public` (dnešní APK) nebo `group` → `group` ve výchozí skupině autora
+  (Rodina, jinak nejstarší členství), autor bez skupiny → `private`. Bez pole → `private` (jako dřív). `group_id` = výchozí skupina autora i u soukromého
+  (domovská). PATCH: `public` = `group`, stejná hodnota projde i editorovi, změnu smí vlastník a admin; `group` = dosavadní skupina receptu, když v ní autor je,
+  jinak výchozí skupina **autora** (ne toho, kdo upravuje); autor bez skupiny → 400. PATCH bez `visibility` nic nemění.
+- **Kopie a sdílení:** kopii smí člen skupiny (skupinový recept), vlastník a admin; editor soukromého ne. Sdílecí odkaz smí vlastník, admin a u skupinového
+  receptu i člen. Fotka na `/s/<token>` a `/s/<token>/foto` u nesoukromého receptu s vlastní fotkou.
+- **Smazání účtu** (`src/lib/ucet-smazani.ts`, volá `deleteUser` ve Správě): skupinové recepty zůstanou skupině s `user_id = NULL` (FK `SET NULL`),
+  ostatní recepty účtu (i v Koši) se smažou natrvalo včetně souborů fotek a řádků `uploads`. Žádný převod na admina. Potvrzovací dialog ve Správě to říká.
+- **UI:** formulář „Kdo recept uvidí: Jen já / <název skupiny autora>“ (autor bez skupiny: přepínač se neukazuje ani neposílá); detail „Soukromý“ / název skupiny;
+  admin u cizího soukromého receptu štítek „Soukromé“ (O3); filtr v postranním panelu „Rodina“ (= nesoukromé); karta ukazuje autora u cizího nesoukromého receptu.
+- `scripts/seed-obedy.ts` zapisuje `group` do skupiny vlastníka (bez skupiny `private`). `src/scripts/seed-admin.ts` (jen čerstvá DB) dál píše `public`,
+  převede ho následná `migrate-appka`.
+
+**Odchylky od plánu (rozhodnuté při implementaci):**
+- `user.last_group_id` (kap. 9) se nepřidal: před D5 je každý účet nejvýš v jedné skupině, výchozí skupina = Rodina, jinak nejstarší členství. Doplnit v D5.
+- Sdílecí odkaz smí i běžný člen skupiny (2.1 říká vlastník a admin skupiny). Zachovává dnešní chování („veřejný“ recept mohl sdílet každý, kdo ho viděl),
+  test `test-share.sh` to tak čeká. Fotka na sdílené stránce zůstává jen u nesoukromého receptu (2.1 navrhuje i u soukromého).
+- Převod `public` → `group` běží při každém nasazení (ne jen jednou), zámek v `app_migrations` hlídá D1 kroky Rodiny. Důvod: okno nasazení se starým buildem.
+- O2 bez „snímku autora“ u receptu po smazání účtu (chybí sloupec) a bez předání vlastnictví skupiny: smazání vlastníka Rodiny (Lenky) by nechalo Rodinu
+  bez `owner`. Obojí patří do D6, do té doby účet vlastníka skupiny ve Správě nemazat.
+- Popisek filtru v postranním panelu je natvrdo „Rodina“ (D5 až se skupinami s jinými jmény).
+
+**Testy (lokálně 20. 12., testovací DB `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-skupiny-pristup.ts` (nový, v `test-all.sh`) 77 ok:
+migrace D2 v transakci s ROLLBACK (stav jako produkce: vše `public`, starý CHECK → převod, počty, CHECK, md5 receptů bez `visibility` beze změny,
+idempotence, zámek obou D1 kroků, pozdní `public` ze starého buildu, návratové SQL vrací `id:visibility` Rodiny přesně) a přes API: cizí účet nevidí
+recept, seznam, fotku, náhled, editory, historii, nemůže kopírovat, sdílet, vařit; v `/api/users` není; editor jen spolučlen; člen čte, kopíruje, sdílí,
+neupravuje; vaření bývalého člena se v domácnosti nepočítá; `public` z APK → `group`, cizí bez skupiny → `private`; přepínání tam a zpět; uložené `public`
+vidí jen člen; admin vidí cizí soukromý recept a fotku, v seznamu ne, v detailu štítek „Soukromé“; smazání účtu podle O2.
+Fixtury (`scripts/test-fixtures.ts`) zakládají skupinu sady a účet `cizi` mimo ni (`setup <sada> bez-skupiny` pro `test-model.sh`); `test-decisions.ts` má domácnost
+jako skupinu; `test-model.ts` testuje jen D1 část migrace. Celý `scripts/test-all.sh` prošel (všech 22 položek), `tsc`, `eslint`, `npm run build` OK.
+
+**Návratové SQL ověřené 20. 12. na kopii testovací DB** (`CREATE DATABASE … TEMPLATE recepty_produkce_test`, stav po D1: 106 receptů `public` se skupinou):
+`migrate-appka` → 106 `group`, 2. běh nic, pak
+```sql
+BEGIN;
+UPDATE recipes SET visibility = 'public'
+  WHERE visibility = 'group' AND group_id = (SELECT id FROM groups WHERE legacy_family);
+DELETE FROM app_migrations WHERE name = 'd2-viditelnost-skupina';
+COMMIT;
+```
+→ md5 celé tabulky `recipes` (včetně `updated_at`), `app_migrations` a `group_members` stejné jako před D2; liší se jen CHECK (zůstává rozšířený, starému buildu nevadí).
+Další `migrate-appka` převede znovu (106 → `group`). Kopie smazána. Recepty, které D2 převedla `public` → `private` (bez skupiny; na produkci podle kontroly před nasazením 0),
+návrat nevrací. Úplné odstranění `'group'` z CHECK (jen když žádný recept `group` nemá):
+`ALTER TABLE recipes DROP CONSTRAINT recipes_visibility_check; ALTER TABLE recipes ADD CONSTRAINT recipes_visibility_check CHECK (visibility IN ('private', 'public'));`
+Po návratu buildu před D2 i bez SQL: starý kód bere `group` jako „ne veřejný“ (druhý člen recepty nevidí, fotky by ale pustil každému přihlášenému), proto SQL hned po návratu buildu.
+
+**Nasazení** (provede hlavní session po Adamově „ano“: merge `produkce` → `master`, na Hermesovi `scripts/nasadit.sh`; záloha před migrací je v něm).
+Před nasazením na Hermesovi jen čtení:
+```sql
+SELECT visibility, (group_id IS NOT NULL) AS ma_skupinu, count(*) FROM recipes GROUP BY 1, 2 ORDER BY 1, 2;
+-- čekáno: public | t | 164 (nebo kolik receptů je), žádný řádek public | f (ten by po D2 viděl jen autor → nejdřív rozhodnout)
+SELECT g.name, m.role, count(*) FROM group_members m JOIN groups g ON g.id = m.group_id GROUP BY 1, 2 ORDER BY 1, 2;
+-- čekáno: Rodina | admin | 1, Rodina | owner | 1
+SELECT count(*) FROM "user" u WHERE NOT EXISTS (SELECT 1 FROM group_members m WHERE m.user_id = u.id);
+-- čekáno: 0 (účet mimo Rodinu by po D2 rodinné recepty neviděl)
+```
+Ve výpisu kroku 5 `nasadit.sh`: „D2: CHECK recipes_visibility_check rozšířen o 'group'.“ a „D2: viditelnost převedena: public → group 164, public → private 0.“
+(čísla podle první kontroly). Po nasazení jen čtení:
+```sql
+SELECT visibility, count(*) FROM recipes GROUP BY 1;            -- group | 164 (= public | t z kontroly před), žádné public
+SELECT name FROM app_migrations ORDER BY 1;                     -- d2-viditelnost-skupina, skupina-rodina
+SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'recipes_visibility_check';  -- obsahuje 'group'
+```
+**Kontrola po nasazení (2 min, Adam a Lenka):** oba se přihlásí na webu i v appce a vidí všech 164 receptů včetně fotek; Lenka (vlastník) u receptu
+v úpravách vidí „Kdo recept uvidí: Jen já / Rodina“ s vybranou Rodinou; nový recept z appky (dnešní APK posílá `public`) uvidí i druhý z nich;
+Vařím u jednoho receptu se druhému ukáže v historii a lhůtě. Kdyby rodina recepty neviděla: návrat buildu + návratové SQL výše.
 
 ---
 
@@ -554,7 +639,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | dávka | co | soubory | testy | riziko | Adam |
 |---|---|---|---|---|---|
 | **D1 model** (**hotovo v kódu 20. 12.**, ověřeno na kopii produkce, kap. 2.6; nasazení čeká) | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`), `src/lib/rodina.ts`, `POST /api/recipes`, `copyRecipe`, `createUser` | `scripts/test-model.ts` + `scripts/test-model.sh` (místo `test-migrace-skupiny.ts`): 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
-| **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
+| **D2 přístup** (po D1; **hotovo v kódu 20. 12.**, ověřeno na testovací DB, kap. 2.7; nasazení čeká) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.7 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
 | **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
 | **D4 e-mail** (po D2) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
 | **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
@@ -608,7 +693,8 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 
 ## 12. Rizika
 - **Únik rodinných receptů** při otevření registrace, pokud D2 nebude hotová a ověřená. Proto D7 až po D2 a test „nový účet nevidí Rodinu“ v D7.
-- **Návrat po D2** vrací jen build, DB zůstává s `group`; bez návratového SQL (2.4) přestane druhý člen vidět recepty.
+- **Návrat po D2** vrací jen build, DB zůstává s `group`; bez návratového SQL (2.7) přestane druhý člen vidět recepty.
+- **Smazání vlastníka skupiny** ve Správě (do D6): skupina zůstane bez `owner`. Účet Lenky (vlastník Rodiny) nemazat.
 - **Starší appka** posílá `public`: bez mapování na serveru by uložila neplatnou hodnotu nebo (dnešní PATCH) přepsala na `private`.
 - **E-maily ve spamu** (nová doména bez reputace): DKIM/SPF/DMARC, žádné odkazy na cizí domény, nízké objemy.
 - **Spam registrace a zneužití úložiště:** Turnstile + limity + kvóty; nahrané fotky se přes `sharp` vždy překódují, nic se neservíruje tak, jak přišlo.

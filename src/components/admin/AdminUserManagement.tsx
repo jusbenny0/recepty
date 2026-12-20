@@ -200,7 +200,7 @@ export function AdminUserManagement({
   };
 
   const handleDeleteUser = async (userId: string, username: string) => {
-    if (!confirm(`Opravdu chcete smazat uživatele '${username}'?`)) {
+    if (!confirm(`Opravdu chcete smazat uživatele '${username}'?\n\nJeho soukromé recepty se smažou natrvalo i s fotkami. Recepty ve skupině (Rodina) zůstanou skupině bez autora.`)) {
       return;
     }
 

@@ -1,7 +1,8 @@
 /**
  * Skupina „Rodina“ (groups.legacy_family) z dávky D1 (docs/PRODUKCE.md kap. 2.4).
  *
- * D1 jen plní nové sloupce a tabulky, aby D2 nemělo díry; oprávnění z nich zatím nic nečte:
+ * D1 plnila nové sloupce a tabulky, aby D2 neměla díry (od D2 z nich čte oprávnění src/lib/recipe-access.ts;
+ * nové recepty a kopie berou skupinu přes defaultGroupIdFor v src/lib/skupiny.ts, familyGroupIdFor zůstává pro testy D1):
  * - nový recept člena Rodiny dostane recipes.group_id Rodiny (i soukromý a i kopie: group_id je „domovská“ skupina,
  *   o tom, kdo recept vidí, v D2 rozhoduje visibility; díky tomu převod public → group v D2 nechytí recept bez skupiny,
  *   ani když ho autor mezitím přepne z private na public);

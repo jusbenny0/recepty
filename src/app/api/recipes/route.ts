@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { familyGroupIdFor } from "@/lib/rodina";
+import { defaultGroupIdFor, parseVisibilityInput } from "@/lib/skupiny";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
@@ -125,8 +125,11 @@ export async function POST(request: Request) {
     const rawTags = formData.get("tags");
     const rawServings = formData.get("servings");
     const rawFavorite = formData.get("is_favorite");
-    const rawVisibility = (formData.get("visibility") as string)?.trim();
-    const visibility = rawVisibility === "public" ? "public" : "private";
+    // D2 (PRODUKCE.md kap. 9): 'group' i 'public' (dnešní APK posílá vždy 'public') → skupina autora;
+    // autor bez skupiny → soukromý. Chybějící pole → soukromý (jako dřív).
+    const wantedVisibility = parseVisibilityInput(formData.get("visibility")) ?? "private";
+    const groupId = await defaultGroupIdFor(user.id);
+    const visibility = wantedVisibility === "group" && groupId !== null ? "group" : "private";
 
     if (!title) {
       return NextResponse.json(
@@ -233,8 +236,8 @@ export async function POST(request: Request) {
         visibility,
         prep_minutes,
         photo_placeholder: !hasPhoto,
-        // D1: člen Rodiny → group_id Rodiny (jinak NULL); viditelnost se tím nemění, čte to až D2
-        group_id: familyGroupIdFor(user.id),
+        // skupina autora (u soukromého „domovská“: kam recept půjde, když ho autor dá skupině); bez skupiny NULL
+        group_id: groupId,
       })
       .returning();
 

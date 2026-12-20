@@ -67,16 +67,19 @@ async function createUser(name: string) {
   return id;
 }
 
-async function createRecipe(title: string, tags: string[], owner: string, visibility = "public", copiedFrom: number | null = null) {
+// D2: A a B jsou ve skupině (domácnost); recepty A jsou skupinové ('group'), B má soukromý
+let G: number | null = null;
+async function createRecipe(title: string, tags: string[], owner: string, visibility = "group", copiedFrom: number | null = null) {
   const [row] = await q<{ id: number }>(
-    `INSERT INTO recipes (title, ingredients, instructions, photo_key, tags, user_id, visibility, copied_from)
-     VALUES ($1, '[]'::jsonb, 'Uvařit.', $2, $3::text[], $4, $5, $6) RETURNING id`,
-    [title, `test-dec-${randomUUID()}.webp`, tags, owner, visibility, copiedFrom]
+    `INSERT INTO recipes (title, ingredients, instructions, photo_key, tags, user_id, visibility, copied_from, group_id)
+     VALUES ($1, '[]'::jsonb, 'Uvařit.', $2, $3::text[], $4, $5, $6, $7) RETURNING id`,
+    [title, `test-dec-${randomUUID()}.webp`, tags, owner, visibility, copiedFrom, G]
   );
   return row.id;
 }
 
 async function cleanupAll() {
+  await q(`DELETE FROM groups WHERE name = 'Test t_dec' AND NOT legacy_family`);
   const users = await q<{ id: string }>(`SELECT id FROM "user" WHERE username LIKE 't_dec_%'`);
   const ids = users.map((u) => u.id);
   if (ids.length) {
@@ -119,6 +122,8 @@ async function main() {
   await cleanupAll();
   A = await createUser("t_dec_a");
   B = await createUser("t_dec_b");
+  G = (await q<{ id: number }>(`INSERT INTO groups (name, created_by) VALUES ('Test t_dec', $1) RETURNING id`, [A]))[0].id;
+  await q(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')`, [G, A, B]);
   R.r1 = await createRecipe("T dec 1", [TAG], A);
   R.r2 = await createRecipe("T dec 2", [TAG], A);
   R.r3 = await createRecipe("T dec 3", [TAG], A);

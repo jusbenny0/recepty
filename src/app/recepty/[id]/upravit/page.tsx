@@ -7,6 +7,7 @@ import { recipes, user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
+import { groupIdForRecipe, groupName } from "@/lib/skupiny";
 import { compareRecipeTitles } from "@/lib/utils";
 import { tagKey } from "@/lib/tag-labels";
 
@@ -58,7 +59,7 @@ export default async function EditRecipePage({
 
   const access = await getRecipeAccess(recipe, { id: session.user.id, isAdmin: currentUser?.isAdmin });
 
-  // If private recipe and user is not author, editor or admin, return 404
+  // Recept, který účet nevidí (soukromý cizí, skupina, kde není členem): 404
   if (!access.canView) {
     notFound();
   }
@@ -83,12 +84,21 @@ export default async function EditRecipePage({
     }
   }
   const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
+  // D2: skupina autora receptu (ne toho, kdo upravuje: admin může upravovat cizí recept)
+  const recipeGroupName = access.canChangeVisibility
+    ? await groupName(await groupIdForRecipe(recipe.user_id, recipe.group_id))
+    : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} showRandom={false} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
-        <RecipeForm initialData={recipe} existingTags={existingTags} canChangeVisibility={access.canChangeVisibility} />
+        <RecipeForm
+          initialData={recipe}
+          existingTags={existingTags}
+          canChangeVisibility={access.canChangeVisibility}
+          groupName={recipeGroupName}
+        />
       </main>
     </div>
   );
