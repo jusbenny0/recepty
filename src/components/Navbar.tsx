@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CookingPot, Plus, LogOut, Shield } from "lucide-react";
+import { CookingPot, Plus, LogOut, Shield, Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
@@ -19,9 +19,11 @@ interface NavbarProps {
   user?: NavbarUser;
   /** Recepty pro sidebar „Obsah\" (otevíraný klikem na logo). */
   sidebarRecipes?: SidebarRecipe[];
+  /** „Náhodný recept“ v liště. Na úzkém mobilu jen bez tlačítka Přidat (jinak není místo). Na /recepty je tlačítko u nadpisu. */
+  showRandom?: boolean;
 }
 
-export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarProps) {
+export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom = true }: NavbarProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleSignOut = async () => {
@@ -81,6 +83,20 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes }: NavbarPro
           <div className="flex items-center gap-1 sm:gap-2">
             {user ? (
               <>
+                {showRandom && (
+                  // Obyčejný odkaz, ne <Link>: los dělá route handler přesměrováním, prefetch by ho provedl dopředu
+                  // eslint-disable-next-line @next/next/no-html-link-for-pages -- záměrně celé načtení
+                  <a
+                    href="/recepty/nahodny"
+                    className={cn(navActionClassName, showAddButton && "max-sm:hidden")}
+                    title="Náhodný recept"
+                  >
+                    <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span className="sm:hidden">Náhodný</span>
+                    <span className="max-sm:hidden">Náhodný recept</span>
+                  </a>
+                )}
+
                 {user.isAdmin && (
                   <Link href="/admin" className={navActionClassName}>
                     <Shield className="h-5 w-5 shrink-0" />
