@@ -66,7 +66,11 @@ cp "$UP/$PK_S" "$UP/$VARKEY"; cp "$UP/thumb/$PK_S" "$UP/thumb/$VARKEY"
 EXTRA_FILES+=("$UP/$VARKEY" "$UP/thumb/$VARKEY")
 SQL "INSERT INTO recipe_variations (recipe_id, name, description, photo_key) VALUES ($SVICKOVA, 'Verze koš', 'test', '$VARKEY')" >/dev/null
 SQL "INSERT INTO sticky_notes (recipe_id, color, text, sort_order) VALUES ($SVICKOVA, 'yellow', 'lísteček koš', 0)" >/dev/null
-check "B: rozhodnutí Vařím u svíčkové" "$(req -X POST "${B[@]}" "${J[@]}" -d '{"decision":"like"}' "$BASE_URL/api/recipes/$SVICKOVA/decision")" 200
+check "B: Vařím u svíčkové" "$(req -X POST "${B[@]}" "${J[@]}" -d '{"decision":"cook"}' "$BASE_URL/api/recipes/$SVICKOVA/decision")" 200
+req "${B[@]}" "$BASE_URL/api/history" >/dev/null
+jqok "B: historie před odstraněním svíčkovou má" "[.items[].recipe.id] | index($SVICKOVA) != null"
+req "${B[@]}" "$BASE_URL/api/swipe?scope=all&limit=1" >/dev/null
+SWIPE_TOTAL=$(jq -r '.total' "$TMP/out")
 SQL "UPDATE recipes SET tags = array_append(tags, 'koskopie') WHERE id = $GULAS" >/dev/null
 check "B si zkopíruje guláš" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/copy")" 201
 COPY_G=$(jq -r '.id' "$TMP/out")
@@ -100,8 +104,8 @@ jqok "A: štítek koszkouska prázdný" 'length == 0'
 check "A: náhodný (API, štítek jen svíčkové) → 404" "$(req "${A[@]}" "$BASE_URL/api/recipes/random?tag=koszkouska")" 404
 check "A: match se štítkem svíčkové" "$(req "${A[@]}" "$BASE_URL/api/recipes/match?tag=koszkouska&have=hov%C4%9Bz%C3%AD")" 200
 jqok "match: bez receptů" '(.recipes|length)==0 and ((.nearest // {recipes:[]}).recipes|length)==0'
-req "${B[@]}" "$BASE_URL/api/swipe?scope=all&limit=50" >/dev/null
-jqok "B: swipe bez svíčkové" "[.items[].id] | index($SVICKOVA) == null"
+req "${B[@]}" "$BASE_URL/api/swipe?scope=all&limit=1" >/dev/null
+check "B: swipe total o 1 menší" "$(jq -r '.total' "$TMP/out")" "$((SWIPE_TOTAL - 1))"
 req "${B[@]}" "$BASE_URL/api/history" >/dev/null
 jqok "B: historie bez svíčkové" "[.items[].recipe.id] | index($SVICKOVA) == null"
 check "PATCH vlastníkem → 404" "$(req -X PATCH "${A[@]}" "${J[@]}" -d '{"title":"x"}' "$BASE_URL/api/recipes/$SVICKOVA")" 404
