@@ -18,6 +18,7 @@ run "test-ingredients" npx tsx scripts/test-ingredients.ts
 run "test-suroviny-kroku" npx tsx scripts/test-suroviny-kroku.ts
 run "test-nakup" npx tsx scripts/test-nakup.ts
 run "test-stitky" npx tsx scripts/test-stitky.ts
+run "test-sesit" npx tsx scripts/test-sesit.ts
 STARTED=0
 if ! bash scripts/test-server.sh status | grep -q '^běží'; then bash scripts/test-server.sh start && STARTED=1; fi
 run "test-bearer" bash scripts/test-bearer.sh
