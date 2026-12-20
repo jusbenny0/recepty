@@ -109,11 +109,14 @@ export const recipes = pgTable('recipes', {
   // Snímek názvu a autora originálu v okamžiku kopie (věta „Podle receptu …“ i po smazání originálu)
   copied_from_title: text('copied_from_title'),
   copied_from_owner: text('copied_from_owner'),
+  // Koš (migrace migrate-appka.ts): čas odstranění; NULL = recept žije. Po TRASH_DAYS se smaže natrvalo.
+  deleted_at: timestamp('deleted_at', { withTimezone: true }),
 }, (table) => [
   check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
   check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
   index('idx_recipes_user_id').on(table.user_id),
   index('idx_recipes_visibility').on(table.visibility),
+  index('idx_recipes_deleted_at').on(table.deleted_at).where(sql`${table.deleted_at} IS NOT NULL`),
 ]);
 
 export const recipeVariations = pgTable('recipe_variations', {

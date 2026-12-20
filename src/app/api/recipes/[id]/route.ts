@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, stickyNotes, userFavorites, user as userTable, recipeVariations, Ingredient } from "@/db/schema";
+import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
+import { moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -48,7 +49,8 @@ export async function GET(
     const access = await getRecipeAccess(recipe, viewer);
     const { isOwner, isAdmin } = access;
 
-    // Private recipe: only author, editor or admin can view; everyone else gets 404
+    // Private recipe: only author, editor or admin can view; everyone else gets 404.
+    // Recept v Koši: 404 pro všechny (appka Koš nemá; vlastník a admin ho najdou na /kos).
     if (!access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
@@ -434,7 +436,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // Only owner or admin may delete the recipe (editor not; private recipe the user cannot see: 404)
+    // Only owner or admin may delete the recipe (editor not; private recipe the user cannot see: 404).
+    // Recept už v Koši: 404 (pro všechny, stejně jako by neexistoval).
     const access = await getRecipeAccess(recipe, currentUser);
     if (!access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
@@ -446,29 +449,20 @@ export async function DELETE(
       );
     }
 
-    // Fotky variací (kaskáda v DB je smaže, ale soubory na disku musíme uklidit sami)
-    const variationPhotos = await db
-      .select({ photo_key: recipeVariations.photo_key })
-      .from(recipeVariations)
-      .where(eq(recipeVariations.recipe_id, id));
-
-    // Cascade delete on recipes will automatically delete sticky notes in Postgres
-    await db.delete(recipes).where(eq(recipes.id, id));
-
-    // Delete photo file from disk
-    if (recipe.photo_key) {
-      await deletePhotoFile(recipe.photo_key);
+    // Koš: DELETE recept jen odstraní (deleted_at), TRASH_DAYS dní jde obnovit na /kos.
+    // Trvale smaže až „Smazat natrvalo“ v Koši (DELETE /api/kos/[id]) nebo úklid po TRASH_DAYS.
+    // Tvar odpovědi zůstává (appka čte jen úspěch), přibyly deleted_at a trash_days.
+    const moved = await moveToTrash(id);
+    if (!moved) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
-
-    for (const v of variationPhotos) {
-      if (v.photo_key) {
-        await deletePhotoFile(v.photo_key);
-      }
-    }
+    await purgeExpiredQuietly();
 
     return NextResponse.json({
       success: true,
-      message: "Recept byl úspěšně smazán",
+      message: `Recept je v Koši, ${TRASH_DAYS} dní ho půjde obnovit`,
+      deleted_at: moved.deleted_at,
+      trash_days: TRASH_DAYS,
     });
   } catch (err) {
     console.error("DELETE /api/recipes/[id] error:", err);

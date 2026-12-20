@@ -72,7 +72,7 @@ export async function revokeShare(recipeId: number): Promise<boolean> {
   return (res.rowCount ?? 0) > 0;
 }
 
-/** Recept pro veřejnou stránku podle platného tokenu (neznámý i zrušený → null). */
+/** Recept pro veřejnou stránku podle platného tokenu (neznámý, zrušený i recept v Koši → null). */
 export async function getSharedRecipe(token: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const res = await pool.query(
@@ -80,7 +80,7 @@ export async function getSharedRecipe(token: string) {
             r.photo_key, r.photo_placeholder, r.visibility, r.tags
      FROM recipe_shares s
      JOIN recipes r ON r.id = s.recipe_id
-     WHERE s.token = $1 AND s.revoked_at IS NULL
+     WHERE s.token = $1 AND s.revoked_at IS NULL AND r.deleted_at IS NULL
      LIMIT 1`,
     [token]
   );

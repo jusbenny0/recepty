@@ -23,6 +23,7 @@ export async function GET(
         id: recipes.id,
         user_id: recipes.user_id,
         visibility: recipes.visibility,
+        deleted_at: recipes.deleted_at,
       })
       .from(recipes)
       .leftJoin(recipeVariations, eq(recipeVariations.recipe_id, recipes.id))
@@ -39,12 +40,13 @@ export async function GET(
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    const isPrivate = recipe.visibility === "private";
+    // Fotku receptu v Koši vidí jen vlastník a admin (náhled v Koši), jinak 404.
+    const isPrivate = recipe.visibility === "private" || recipe.deleted_at !== null;
 
     if (isPrivate) {
       // Soukromou fotku vidí vlastník, editor a admin (recipe-access.ts)
       const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
-      if (!access.canView) {
+      if (!access.canView && !access.canRestore) {
         return new NextResponse("Not Found", { status: 404 });
       }
     }

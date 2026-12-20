@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, Loader2, AlertTriangle } from "lucide-react";
+import { Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionRow } from "@/components/ui/action-list";
 
@@ -31,13 +31,13 @@ export function DeleteRecipeButton({
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Nepodařilo se smazat recept");
+        throw new Error(data.error || "Recept se nepodařilo odstranit");
       }
 
       router.push("/recepty");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chyba při mazání receptu");
+      setError(err instanceof Error ? err.message : "Recept se nepodařilo odstranit, zkuste to znovu");
       setIsDeleting(false);
     }
   };
@@ -46,31 +46,28 @@ export function DeleteRecipeButton({
     <>
       <ActionRow onClick={() => setIsOpen(true)}>
         <Trash2 />
-        <span>Smazat recept</span>
+        <span>Odstranit recept</span>
       </ActionRow>
 
       {/* Overlay mimo prvky s backdrop-blur/transform — fixed se musí vztahovat k viewportu */}
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="w-full max-w-md space-y-4 rounded-sm bg-paper p-6 sm:p-8">
+          <div role="dialog" aria-modal="true" aria-labelledby="odstranit-nadpis" className="w-full max-w-md space-y-4 rounded-sm bg-wash p-6 sm:p-8">
             <div className="flex items-center gap-3.5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-danger-wash text-danger">
-                <AlertTriangle className="h-6 w-6" />
+                <Trash2 className="h-6 w-6" />
               </span>
-              <div>
-                <h3 className="font-heading text-lg font-semibold text-ink">
-                  Smazat recept?
-                </h3>
-                <p className="text-base text-ink-2">Tato akce je nevratná.</p>
-              </div>
+              <h3 id="odstranit-nadpis" className="font-heading text-lg font-semibold text-ink">
+                Odstranit recept?
+              </h3>
             </div>
 
             <p className="text-base leading-relaxed text-ink-2 break-words [overflow-wrap:anywhere]">
-              Opravdu chcete smazat recept{" "}
+              Recept{" "}
               <strong className="font-semibold text-ink break-words [overflow-wrap:anywhere]">
                 „{recipeTitle}“
-              </strong>
-              ? Spolu s receptem budou smazány i všechny variace, poznámky a fotografie.
+              </strong>{" "}
+              zmizí ze seznamu. Recept půjde 30 dní obnovit v Koši, potom se smaže sám i s fotkami.
             </p>
 
             {error && <p className="text-base font-medium text-danger">{error}</p>}
@@ -93,10 +90,10 @@ export function DeleteRecipeButton({
                 {isDeleting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Mažu...</span>
+                    <span>Odstraňuji</span>
                   </>
                 ) : (
-                  <span>Smazat recept</span>
+                  <span>Odstranit</span>
                 )}
               </Button>
             </div>

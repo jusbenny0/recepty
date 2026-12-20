@@ -5,6 +5,7 @@
  * - tabulka recipe_shares (sdílecí odkazy),
  * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
  * - sloupec "user".password_reset_requested_at (žádost „Zapomněla jste heslo?“).
+ * - sloupec recipes.deleted_at a částečný index (Koš: odstraněné recepty, 30 dní na obnovení).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -105,6 +106,16 @@ export async function migrateAppka(client: PoolClient): Promise<void> {
   await client.query(`
     ALTER TABLE "user"
       ADD COLUMN IF NOT EXISTS password_reset_requested_at timestamp;
+  `);
+
+  // recipes: Koš (odstraněný recept má deleted_at, po 30 dnech se smaže natrvalo)
+  await client.query(`
+    ALTER TABLE recipes
+      ADD COLUMN IF NOT EXISTS deleted_at timestamp with time zone;
+  `);
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS idx_recipes_deleted_at
+      ON recipes (deleted_at) WHERE deleted_at IS NOT NULL;
   `);
 }
 

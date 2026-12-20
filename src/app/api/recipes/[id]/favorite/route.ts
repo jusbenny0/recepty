@@ -30,6 +30,7 @@ export async function POST(
         id: recipes.id,
         user_id: recipes.user_id,
         visibility: recipes.visibility,
+        deleted_at: recipes.deleted_at,
       })
       .from(recipes)
       .where(eq(recipes.id, id));

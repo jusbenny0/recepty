@@ -197,7 +197,10 @@ grep -q "máte kopii" "$TMP/out" && ok "web: originál označený „máte kopii
 SQL "UPDATE recipes SET tags = array_remove(tags, 'tedkopie') WHERE id IN ($SVICKOVA, $COPY)" >/dev/null
 
 echo "== Smazání originálu"
-check "A smaže originál" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+check "A odstraní originál (do Koše)" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 200
+check "C: kopie, originál v Koši" "$(req "${C[@]}" "$BASE_URL/api/recipes/$COPY")" 200
+jqok "copied_from bez id, název ze snímku (originál v Koši)" '.copied_from.id==null and (.copied_from.title|length>0)'
+check "A smaže originál natrvalo z Koše" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/kos/$SVICKOVA")" 200
 check "C: kopie po smazání originálu" "$(req "${C[@]}" "$BASE_URL/api/recipes/$COPY")" 200
 jqok "copied_from bez id, název ze snímku" '.copied_from.id==null and (.copied_from.title|length>0)'
 [[ "$(SQL "SELECT coalesce(copied_from::text, 'NULL') AS c FROM recipes WHERE id=$COPY" | jq -r '.[0].c')" == NULL ]] && ok "DB: copied_from = NULL" || bad "DB: copied_from není NULL"
