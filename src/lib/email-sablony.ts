@@ -4,7 +4,7 @@
  * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
  */
 
-export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu";
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka";
 
 export interface EmailZprava {
   sablona: NazevSablony;
@@ -141,5 +141,22 @@ export function zmenaEmailu(to: string, odkaz: string): EmailZprava {
     tlacitko: "Potvrdit nový e-mail",
     odkaz,
     platnost: "24 hodin",
+  });
+}
+
+/** Pozvánka do skupiny (D5, kap. 4). Odkaz přijme jen přihlášený účet s touto ověřenou adresou. */
+export function pozvanka(to: string, odkaz: string, o: { kdo: string; skupina: string; platnostDni: number }): EmailZprava {
+  return sestav({
+    sablona: "pozvanka",
+    to,
+    subject: `Pozvánka do skupiny ${o.skupina} v Receptáři`,
+    nadpis: `Pozvánka do skupiny ${o.skupina}`,
+    uvod: [
+      `${o.kdo} vás zve do skupiny „${o.skupina}“ v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
+      "Pozvánku přijmete po přihlášení účtem s touto e-mailovou adresou. Pokud v Receptáři účet ještě nemáte, ozvěte se tomu, kdo vás pozval.",
+    ],
+    tlacitko: "Otevřít pozvánku",
+    odkaz,
+    platnost: o.platnostDni === 1 ? "1 den" : o.platnostDni < 5 ? `${o.platnostDni} dny` : `${o.platnostDni} dní`,
   });
 }

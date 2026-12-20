@@ -12,6 +12,7 @@
  *   Sloupec visibility ani CHECK recipes_visibility_check se v D1 nemění (převod public → group je D2).
  * - D2 (docs/PRODUKCE.md kap. 2.4, 10): CHECK recipes_visibility_check rozšířený o 'group' (public zůstává kvůli
  *   návratu na starší build), převod public → group (se skupinou) / private (bez skupiny), záznam 'd2-viditelnost-skupina'.
+ * - D5 (docs/PRODUKCE.md kap. 4): sloupec "user".last_group_id (výchozí skupina nového receptu).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -48,6 +49,7 @@ export interface D1Stats {
   uploadsNove: number;
   uploadsChybiSoubor: number;
   d2?: D2Stats;
+  d5?: D5Stats;
 }
 
 export async function migrateAppka(
@@ -165,7 +167,33 @@ export async function migrateAppka(
   await migrateD1Schema(client);
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
+  stats.d5 = await migrateD5(client, opts);
   return stats;
+}
+
+export interface D5Stats {
+  /** sloupec "user".last_group_id se teď přidal (false = už byl) */
+  lastGroupIdPridan: boolean;
+}
+
+/**
+ * D5 (PRODUKCE.md kap. 4, 9): skupiny a pozvánky. Tabulky groups, group_members a group_invites založila D1.
+ * Tady jen sloupec "user".last_group_id (poslední skupina, kam účet uložil skupinový recept; výchozí volba
+ * pro nový recept a pro 'public' ze staré appky). Bez FK a bez výchozí hodnoty: NULL = výchozí pravidlo
+ * (Rodina, jinak nejstarší členství), neplatnou hodnotu kód ignoruje. Žádná data se nemění, Rodina zůstává, jak je.
+ */
+export async function migrateD5(
+  client: PoolClient,
+  opts: { log?: (msg: string) => void } = {},
+): Promise<D5Stats> {
+  const was = await client.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = 'user' AND column_name = 'last_group_id'`
+  );
+  await client.query(`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS last_group_id integer`);
+  const lastGroupIdPridan = was.rowCount === 0;
+  if (lastGroupIdPridan) opts.log?.('D5: sloupec "user".last_group_id přidán.');
+  return { lastGroupIdPridan };
 }
 
 /**

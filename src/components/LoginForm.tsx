@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { CookingPot, Loader2 } from "lucide-react";
+import { bezpecnyNavrat } from "@/lib/navrat";
 
 export function LoginForm() {
-  const redirectUrl = "/recepty";
+  // D5: z pozvánky do skupiny se po přihlášení vrací na /pozvanka/<token> (jen tento tvar, src/lib/navrat.ts)
+  const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
+  const redirectUrl = navrat ?? "/recepty";
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +82,9 @@ export function LoginForm() {
             Receptář
           </h1>
           <p className="max-w-[28ch] text-base text-ink-2">
-            Rodinná kuchařka. Účty zakládá správce.
+            {navrat
+              ? "Přihlaste se a pak pozvánku do skupiny přijmete."
+              : "Rodinná kuchařka. Účty zakládá správce."}
           </p>
         </div>
 

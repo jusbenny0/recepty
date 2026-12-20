@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
-import { CheckCircle2, Loader2, LogOut } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, ChevronRight, Loader2, LogOut, Users } from "lucide-react";
 import { odhlasit } from "@/lib/odhlaseni";
 
 const MIN_DELKA_HESLA = 8;
@@ -18,6 +19,8 @@ interface UcetFormProps {
   email: string | null;
   /** V produkci bez RESEND_API_KEY false: odkaz by nikam nedošel, formulář e-mailu se neukáže. */
   emailyZapnute: boolean;
+  /** D5: názvy skupin účtu (odkaz na /skupiny) */
+  skupiny: string[];
 }
 
 const kartaClass = "mt-6 rounded-sm border border-rule bg-wash p-5 sm:p-6";
@@ -32,7 +35,7 @@ function Hlaska({ text }: { text: string }) {
   );
 }
 
-export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute }: UcetFormProps) {
+export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute, skupiny }: UcetFormProps) {
   return (
     <>
       <section className={kartaClass} aria-labelledby="ucet-prihlaseni">
@@ -53,6 +56,7 @@ export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute }: Uce
         </dl>
       </section>
 
+      <SkupinySekce skupiny={skupiny} />
       <EmailSekce email={email} emailyZapnute={emailyZapnute} />
       <HesloSekce />
       <OdhlasitSekce />
@@ -308,5 +312,30 @@ function OdhlasitSekce() {
         </p>
       )}
     </div>
+  );
+}
+
+function SkupinySekce({ skupiny }: { skupiny: string[] }) {
+  return (
+    <section className={kartaClass} aria-labelledby="ucet-skupiny">
+      <h2 id="ucet-skupiny" className={nadpisClass}>
+        Skupiny
+      </h2>
+      <p className="mt-3 break-words text-base text-ink-2">
+        {skupiny.length === 0
+          ? "Zatím nejste v žádné skupině. Recepty ve skupině vidí všichni její členové."
+          : skupiny.length === 1
+            ? `Jste ve skupině ${skupiny[0]}.`
+            : `Jste ve skupinách: ${skupiny.join(", ")}.`}
+      </p>
+      <Link
+        href="/skupiny"
+        className="mt-4 flex min-h-[48px] items-center gap-3 rounded-sm border-[1.5px] border-line bg-paper px-4 text-base font-semibold text-ink hover:border-green"
+      >
+        <Users className="h-5 w-5 shrink-0 text-green" />
+        <span className="min-w-0 flex-1">Moje skupiny a pozvánky</span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" />
+      </Link>
+    </section>
   );
 }

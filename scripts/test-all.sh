@@ -3,7 +3,7 @@
 #   scripts/test-all.sh            # spustí server, testy, server zase zastaví
 # Čistou DB (plán S7) založit předem: smazat a znovu vytvořit kontejner recepty-test-db,
 # pak drizzle-kit push, migrate.ts, seed-admin.ts (postup v docs plánu, kap. 8 S0).
-# Před testy na DB pustit migrate-appka (D1 Rodina, D2 viditelnost 'group'): node --env-file=.env.test --import tsx src/scripts/migrate-appka.ts
+# Před testy na DB pustit migrate-appka (D1 Rodina, D2 viditelnost 'group', D5 last_group_id): node --env-file=.env.test --import tsx src/scripts/migrate-appka.ts
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-env.sh
@@ -37,6 +37,7 @@ run "test-health" bash scripts/test-health.sh
 run "test-model (D1 přes API)" bash scripts/test-model.sh
 run "test-skupiny-pristup (D2)" "${NODE[@]}" scripts/test-skupiny-pristup.ts
 run "test-email (D4)" "${NODE[@]}" scripts/test-email.ts
+run "test-skupiny (D5)" "${NODE[@]}" scripts/test-skupiny.ts
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi

@@ -20,6 +20,8 @@ interface SidebarDrawerProps {
   open: boolean;
   onClose: () => void;
   recipes: SidebarRecipe[];
+  /** D5: popisek filtru „recepty ze skupin“: název jediné skupiny účtu (Rodina), při víc skupinách „Skupiny“ */
+  groupFilterLabel?: string;
 }
 
 /** Normalizace pro diacritics-insensitive hledání (ěščřžýáíé → escrzyaie). */
@@ -31,7 +33,7 @@ function normalize(s: string): string {
  * Vysouvací sidebar (klik na logo) — obsah kuchařky: hledání, filtry (štítky, oblíbené,
  * rodinné/soukromé) a prokliky na všechny recepty.
  */
-export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
+export function SidebarDrawer({ open, onClose, recipes, groupFilterLabel = "Rodina" }: SidebarDrawerProps) {
   const [query, setQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [onlyFav, setOnlyFav] = useState(false);
@@ -226,8 +228,8 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                 onlyPublic ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
-              <Users className="h-4 w-4" />
-              Rodina
+              <Users className="h-4 w-4 shrink-0" />
+              <span className="max-w-[16ch] truncate">{groupFilterLabel}</span>
             </button>
             {hasFilters && (
               <button

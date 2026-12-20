@@ -11,20 +11,30 @@ import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
-import { groupIdForRecipe, normalizeStoredVisibility, parseVisibilityInput } from "@/lib/skupiny";
+import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 
 /**
- * Změna viditelnosti v PATCH (D2). 'public' od starých klientů = 'group', jiné hodnoty = 'private'.
+ * Změna viditelnosti v PATCH (D2, D5). 'public' od starých klientů = 'group', jiné hodnoty = 'private'.
  * Stejná hodnota (formulář ji posílá vždy, i editor) projde beze změny; jinou mění jen vlastník a admin.
- * 'group' = skupina autora receptu (groupIdForRecipe); autor bez skupiny → 400.
+ * 'group' bez group_id = skupina autora receptu (groupIdForRecipe); autor bez skupiny → 400.
+ * D5: 'group' s group_id = konkrétní skupina; musí v ní být autor receptu (ne ten, kdo upravuje). Přesun do jiné skupiny
+ * je změna viditelnosti (jen vlastník a admin). Vlastníkovi se skupina zapamatuje jako poslední použitá.
  */
 async function visibilityChange(
   raw: unknown,
+  rawGroupId: unknown,
   existing: { user_id: string | null; visibility: string; group_id: number | null },
-  canChangeVisibility: boolean
+  canChangeVisibility: boolean,
+  actorId: string
 ): Promise<{ update: Partial<typeof recipes.$inferInsert> } | { response: NextResponse }> {
   const next = parseVisibilityInput(raw);
-  if (next === null || next === normalizeStoredVisibility(existing.visibility)) {
+  const wantedGroupId = parseGroupIdInput(rawGroupId);
+  if (wantedGroupId === undefined) {
+    return { response: NextResponse.json({ error: "Neplatná skupina" }, { status: 400 }) };
+  }
+  const current = normalizeStoredVisibility(existing.visibility);
+  const sameGroup = wantedGroupId === null || wantedGroupId === existing.group_id;
+  if (next === null || (next === current && (next === "private" || sameGroup))) {
     // staré 'public' se při uložení srovná na 'group' (jen když recept skupinu má)
     if (next === "group" && existing.visibility === "public" && existing.group_id !== null) return { update: { visibility: "group" } };
     return { update: {} };
@@ -33,6 +43,13 @@ async function visibilityChange(
     return { response: NextResponse.json({ error: "Viditelnost receptu může měnit jen jeho vlastník" }, { status: 403 }) };
   }
   if (next === "private") return { update: { visibility: "private" } };
+  if (wantedGroupId !== null) {
+    if (!existing.user_id || !(await isGroupMember(wantedGroupId, existing.user_id))) {
+      return { response: NextResponse.json({ error: "Autor receptu do vybrané skupiny nepatří" }, { status: 400 }) };
+    }
+    if (existing.user_id === actorId) await rememberLastGroup(actorId, wantedGroupId);
+    return { update: { visibility: "group", group_id: wantedGroupId } };
+  }
   const groupId = await groupIdForRecipe(existing.user_id, existing.group_id);
   if (groupId === null) {
     return { response: NextResponse.json({ error: "Autor receptu není v žádné skupině, recept může být jen soukromý" }, { status: 400 }) };
@@ -292,7 +309,7 @@ export async function PATCH(
       }
 
       if (rawVisibility !== null) {
-        const change = await visibilityChange(rawVisibility, existing, access.canChangeVisibility);
+        const change = await visibilityChange(rawVisibility, formData.get("group_id"), existing, access.canChangeVisibility, currentUser.id);
         if ("response" in change) {
           if (newPhotoKey) await deletePhotoFile(newPhotoKey);
           return change.response;
@@ -369,7 +386,7 @@ export async function PATCH(
       }
 
       if (body.visibility !== undefined) {
-        const change = await visibilityChange(body.visibility, existing, access.canChangeVisibility);
+        const change = await visibilityChange(body.visibility, body.group_id, existing, access.canChangeVisibility, currentUser.id);
         if ("response" in change) return change.response;
         Object.assign(updateData, change.update);
       }

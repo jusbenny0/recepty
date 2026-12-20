@@ -36,6 +36,9 @@ export const user = pgTable('user', {
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   // „Zapomněla jste heslo?“: čas poslední žádosti o dočasné heslo; reset správcem ji vynuluje.
   passwordResetRequestedAt: timestamp('password_reset_requested_at'),
+  // D5: skupina, kam účet naposledy uložil skupinový recept (výchozí volba pro nový recept a pro 'public' ze staré appky).
+  // Bez FK: neplatná nebo cizí hodnota se ignoruje (defaultGroupIdFor ověřuje členství). Better Auth ho nezná ani nečte.
+  lastGroupId: integer('last_group_id'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
