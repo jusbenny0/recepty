@@ -1,50 +1,8 @@
 @import "tailwindcss";
 
-/* Vizuální jazyk „Cihlová“ (Adam 19. 12. 2026, stejný jako mobilní appka):
-   broskvové pozadí, krémová plocha, tmavě hnědé písmo, cihlová jen na hlavní akci
-   a aktivním stavu. Ostré rohy 2 px, linky místo stínů. Barvy jen přes tokeny. */
-@theme {
-  /* paper = pozadí stránky (broskvová), wash = plocha karet a panelů (krémová) */
-  --color-paper: #f3e1d3;
-  --color-wash: #fffaf4;
-  --color-ink: #2a1a12;
-  --color-ink-2: #5c4436;
-  --color-ink-3: #6b5243;
-  --color-rule: #ead5c4;
-  --color-rule-strong: #e4c8b3;
-  /* Rámeček ovládacích prvků (pole, malá tlačítka, zaškrtávátka): 3,6 : 1 na paper, 4,4 : 1 na wash (N10, N13) */
-  --color-line: #8f6f5c;
-  --color-green: #9c3b22;
-  --color-green-hover: #82301b;
-  --color-leaf: #9c3b22;
-  --color-heart: #b3261e;
-  --color-note: #f8ecc4;
-  --color-note-tape: #e3bf55;
-  --color-danger: #b42318;
-  --color-danger-wash: #fdf0ee;
-
-  /* Zpětná kompatibilita starých názvů tokenů */
-  --color-background: var(--color-paper);
-  --color-foreground: var(--color-ink);
-  --color-muted: var(--color-ink-3);
-  --color-border: var(--color-rule);
-  --color-primary: var(--color-green);
-
-  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-handwriting: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-
-  --radius-xs: 2px;
-  --radius-sm: 2px;
-  --radius-md: 2px;
-  --radius-lg: 3px;
-  --radius-xl: 3px;
-  --radius-2xl: 3px;
-  --radius-3xl: 4px;
-
-  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-}
+/* Tokeny (barvy, písmo, rádiusy, easing) jsou v src/lib/design-tokens.ts, společné s appkou.
+   tokens.css z nich generuje `npm run tokens`, `npm run tokens:check` hlídá, že sedí. */
+@import "./tokens.css";
 
 @layer base {
   html {
