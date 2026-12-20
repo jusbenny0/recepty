@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, isNull } from "drizzle-orm";
 import { RecipeDetailView } from "@/components/recipe/RecipeDetailView";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getPhotoUrl } from "@/lib/photo-utils";
@@ -35,8 +35,9 @@ export async function generateMetadata({
       photo_key: recipes.photo_key,
     })
     .from(recipes)
-    .where(eq(recipes.id, id));
+    .where(and(eq(recipes.id, id), isNull(recipes.deleted_at)));
 
+  // Recept v Koši: název ani fotku neprozrazovat
   if (!recipe) {
     return { title: "Recept nenalezen" };
   }
@@ -102,6 +103,12 @@ export default async function RecipeDetailPage({
   const viewer = { id: session.user.id, isAdmin: Boolean(u?.isAdmin) };
   const access = await getRecipeAccess(recipe, viewer);
   const { isOwner, isAdmin } = access;
+
+  // Recept v Koši: vlastník a admin ho najdou v Koši, ostatní dostanou 404
+  if (access.isDeleted) {
+    if (access.canRestore) redirect("/kos");
+    notFound();
+  }
 
   {
 

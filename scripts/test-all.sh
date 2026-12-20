@@ -25,6 +25,7 @@ run "test-bearer" bash scripts/test-bearer.sh
 run "test-api" bash scripts/test-api.sh
 run "test-share" bash scripts/test-share.sh
 run "test-editors" bash scripts/test-editors.sh
+run "test-kos" bash scripts/test-kos.sh
 run "test-zapomenute-heslo" bash scripts/test-zapomenute-heslo.sh
 run "test-vareni" bash scripts/test-vareni.sh
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop

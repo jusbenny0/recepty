@@ -74,13 +74,13 @@ export async function getCopiedFrom(
 ): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
     const res = await pool.query(
-      `SELECT r.id, r.user_id, r.visibility, r.title, u.username, u.display_username
+      `SELECT r.id, r.user_id, r.visibility, r.deleted_at, r.title, u.username, u.display_username
        FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
       [recipe.copied_from]
     );
     const orig = res.rows[0];
     if (orig) {
-      const access = await getRecipeAccess({ id: orig.id, user_id: orig.user_id, visibility: orig.visibility }, viewer);
+      const access = await getRecipeAccess({ id: orig.id, user_id: orig.user_id, visibility: orig.visibility, deleted_at: orig.deleted_at }, viewer);
       if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) };
     }
   }
@@ -90,11 +90,11 @@ export async function getCopiedFrom(
 
 /**
  * Kopie receptu, kterou si divák už uložil (E3: místo „Uložit kopii“ odkaz „Vaše kopie“).
- * Víc kopií → nejnovější. null = žádná.
+ * Víc kopií → nejnovější. null = žádná. Kopie v Koši se nepočítá.
  */
 export async function getMyCopyId(recipeId: number, viewerId: string): Promise<number | null> {
   const res = await pool.query(
-    `SELECT id FROM recipes WHERE copied_from = $1 AND user_id = $2
+    `SELECT id FROM recipes WHERE copied_from = $1 AND user_id = $2 AND deleted_at IS NULL
      ORDER BY created_at DESC, id DESC LIMIT 1`,
     [recipeId, viewerId]
   );

@@ -1128,7 +1128,7 @@ export function RecipeDetailView({
               )}
 
               {canDelete && (
-                <ActionList label="Smazání">
+                <ActionList label="Odstranění">
                   <DeleteRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} />
                 </ActionList>
               )}

@@ -5,7 +5,10 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
 import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
-import { visibleRecipeCondition } from "@/lib/recipe-access";
+import { visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
+import { countTrash } from "@/lib/trash";
+import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import { getCookingInfo } from "@/lib/cooking";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +52,7 @@ export default async function RecipesPage() {
       variations_count: sql<number>`(select count(*)::int from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id})`,
       first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
       // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
-      my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} order by cp.created_at desc, cp.id desc limit 1)`,
+      my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} and cp.deleted_at is null order by cp.created_at desc, cp.id desc limit 1)`,
       owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username})`,
     })
     .from(recipes)
@@ -59,6 +62,9 @@ export default async function RecipesPage() {
     .where(visibilityCondition)
     .groupBy(recipes.id, userFavorites.id, userTable.displayUsername, userTable.username)
     .orderBy(desc(isFavOrderExpr), desc(recipes.created_at));
+
+  // Odkaz na Koš v patičce přehledu, jen když v něm něco je (vlastní recepty, správce všechny)
+  const trashCount = await countTrash(await viewerFromUserId(session.user.id));
 
   // „vařeno nedávno“ u receptů v ochranné lhůtě (plán 5.5)
   const cooking = await getCookingInfo(recipeList.map((r) => r.id), session.user.id, new Date());
@@ -89,6 +95,17 @@ export default async function RecipesPage() {
             </div>
           }
         />
+        {trashCount > 0 && (
+          <p className="mt-10 border-t border-rule pt-5 text-base text-ink-3">
+            <Link
+              href="/kos"
+              className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
+            >
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              <span>Koš ({trashCount})</span>
+            </Link>
+          </p>
+        )}
       </main>
     </div>
   );
