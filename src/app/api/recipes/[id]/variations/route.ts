@@ -55,7 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
     }
     const photo = form.get("photo");
-    if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()));
+    if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
     const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
       .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
     const [created] = await db.insert(recipeVariations).values({

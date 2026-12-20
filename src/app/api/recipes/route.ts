@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
+import { familyGroupIdFor } from "@/lib/rodina";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
@@ -202,7 +203,7 @@ export async function POST(request: Request) {
     if (hasPhoto) {
       const buffer = Buffer.from(await photoFile!.arrayBuffer());
       try {
-        photoKey = await processAndSavePhoto(buffer);
+        photoKey = await processAndSavePhoto(buffer, { userId: user.id });
       } catch (photoErr) {
         const msg = photoErr instanceof Error ? photoErr.message : "";
         if (PHOTO_ERRORS.some((prefix) => msg.startsWith(prefix))) {
@@ -212,7 +213,8 @@ export async function POST(request: Request) {
       }
     } else {
       photoKey = await processAndSavePhoto(
-        await placeholderPhoto(title, placeholderIndex(title), placeholderLabel(tags))
+        await placeholderPhoto(title, placeholderIndex(title), placeholderLabel(tags)),
+        { userId: user.id, placeholder: true }
       );
     }
 
@@ -231,6 +233,8 @@ export async function POST(request: Request) {
         visibility,
         prep_minutes,
         photo_placeholder: !hasPhoto,
+        // D1: člen Rodiny → group_id Rodiny (jinak NULL); viditelnost se tím nemění, čte to až D2
+        group_id: familyGroupIdFor(user.id),
       })
       .returning();
 

@@ -220,7 +220,7 @@ export async function PATCH(
       if (photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0) {
         const arrayBuffer = await photoFile.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
-        newPhotoKey = await processAndSavePhoto(buffer);
+        newPhotoKey = await processAndSavePhoto(buffer, { userId: currentUser.id });
         updateData.photo_key = newPhotoKey;
         updateData.photo_placeholder = false;
         updateData.photo_source = null;

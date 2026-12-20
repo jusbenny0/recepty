@@ -1,0 +1,13 @@
+# Receptář: denní záloha DB a fotek (deploy/hermes/recepty-zaloha.sh). Instalace: deploy/hermes/INSTALACE.md
+[Unit]
+Description=Receptář: záloha DB a fotek
+After=postgresql.service
+OnFailure=recepty-upozorneni@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/recepty-zaloha
+SyslogIdentifier=recepty-zaloha
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h

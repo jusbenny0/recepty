@@ -3,6 +3,7 @@
 #   scripts/test-all.sh            # spustí server, testy, server zase zastaví
 # Čistou DB (plán S7) založit předem: smazat a znovu vytvořit kontejner recepty-test-db,
 # pak drizzle-kit push, migrate.ts, seed-admin.ts (postup v docs plánu, kap. 8 S0).
+# Před testy na DB pustit migrate-appka (D1 Rodina): node --env-file=.env.test --import tsx src/scripts/migrate-appka.ts
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-env.sh
@@ -20,6 +21,8 @@ run "test-nakup" npx tsx scripts/test-nakup.ts
 run "test-stitky" npx tsx scripts/test-stitky.ts
 run "test-vareni (Začít vařit, bez serveru)" npx tsx scripts/test-vareni.ts
 run "test-sesit" npx tsx scripts/test-sesit.ts
+run "test-health (bez serveru)" npx tsx scripts/test-health.ts
+run "test-model (D1, bez serveru)" "${NODE[@]}" scripts/test-model.ts
 STARTED=0
 if ! bash scripts/test-server.sh status | grep -q '^běží'; then bash scripts/test-server.sh start && STARTED=1; fi
 run "test-bearer" bash scripts/test-bearer.sh
@@ -29,6 +32,8 @@ run "test-editors" bash scripts/test-editors.sh
 run "test-kos" bash scripts/test-kos.sh
 run "test-zapomenute-heslo" bash scripts/test-zapomenute-heslo.sh
 run "test-vareni" bash scripts/test-vareni.sh
+run "test-health" bash scripts/test-health.sh
+run "test-model (D1 přes API)" bash scripts/test-model.sh
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi

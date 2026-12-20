@@ -1,0 +1,12 @@
+# Receptář: kontrola /api/health (deploy/hermes/recepty-kontrola.sh). Bez OnFailure: upozorňuje skript sám
+# (2 chyby po sobě a zotavení), výpadek aplikace jednotku neshodí.
+[Unit]
+Description=Receptář: kontrola dostupnosti
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/recepty-kontrola
+SyslogIdentifier=recepty-kontrola
+RuntimeDirectory=recepty-kontrola
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=2min
