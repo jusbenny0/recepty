@@ -1,9 +1,50 @@
 import type { NextConfig } from "next";
 
+/**
+ * CSP zatím jen jako Report-Only: prohlížeč porušení hlásí do konzole, nic neblokuje.
+ * 'unsafe-inline' u skriptů kvůli vloženým skriptům Next.js (bez nonce); obrázky i blob: (náhled fotky
+ * před nahráním) a data: (SVG zástupné fotky). frame-ancestors v Report-Only nic nevynucuje,
+ * vložení do rámu blokuje X-Frame-Options.
+ */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self' data: blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const securityHeaders = [
+  // Rok, bez includeSubDomains a preload (bmq.cz má i jiné služby). Prohlížeč ji bere jen přes https.
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  // Vypnuté, co web nepoužívá. Wake Lock (režim vaření) a schránka (sdílení, nákupní seznam) zůstávají pro web sám.
+  {
+    key: "Permissions-Policy",
+    value:
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), midi=(), browsing-topics=(), screen-wake-lock=(self), clipboard-write=(self)",
+  },
+  { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+];
+
 const nextConfig: NextConfig = {
   // Produkční build lze směrovat do vedlejší složky (NEXT_DIST_DIR=.next-new),
   // aby běžící aplikace nepřišla o svoje .next během buildu → nasazení bez výpadku.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;
