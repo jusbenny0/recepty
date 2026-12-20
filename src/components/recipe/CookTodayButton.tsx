@@ -1,39 +1,35 @@
 "use client";
 
 /**
- * „Dnes vařím“ v detailu receptu (plán 5.5): zapíše vaření (spouští ochrannou lhůtu),
- * po zápisu „Dnes vaříte · vrátit“ záznam smaže. Díky tomu může vaření zapsat
- * i ten, kdo mobilní appku nemá.
+ * „Dnes vaříte · vrátit“ v detailu receptu: smaže dnešní zápis vaření (cesta zpět).
+ * Zápis sám dělá „Začít vařit“ (jako „Vařím“ v appce), proto tu malé „Dnes vařím“ už není.
+ * Bez dnešního zápisu se nic nevykresluje.
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChefHat, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function CookTodayButton({ recipeId, todayDecisionId }: { recipeId: number; todayDecisionId: number | null }) {
+export function CookTodayButton({ todayDecisionId }: { todayDecisionId: number | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async () => {
+  if (!todayDecisionId) return null;
+
+  const undo = async () => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const res = todayDecisionId
-        ? await fetch(`/api/decisions/${todayDecisionId}`, { method: "DELETE" })
-        : await fetch(`/api/recipes/${recipeId}/decision`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ decision: "cook" }),
-          });
+      const res = await fetch(`/api/decisions/${todayDecisionId}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new Error(body?.error || "Nepodařilo se uložit.");
+        throw new Error(body?.error || "Vrácení se neuložilo. Zkuste to znovu.");
       }
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Nepodařilo se uložit.");
+      setError(err instanceof Error ? err.message : "Vrácení se neuložilo. Zkuste to znovu.");
     } finally {
       setBusy(false);
     }
@@ -41,9 +37,9 @@ export function CookTodayButton({ recipeId, todayDecisionId }: { recipeId: numbe
 
   return (
     <div className="flex flex-col gap-1">
-      <Button type="button" variant="secondary" size="sm" onClick={run} disabled={busy}>
-        {todayDecisionId ? <Undo2 className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}
-        <span>{todayDecisionId ? "Dnes vaříte · vrátit" : "Dnes vařím"}</span>
+      <Button type="button" variant="secondary" size="sm" onClick={undo} disabled={busy}>
+        <Undo2 className="h-4 w-4" />
+        <span>Dnes vaříte · vrátit</span>
       </Button>
       {error && <p className="text-base text-danger">{error}</p>}
     </div>

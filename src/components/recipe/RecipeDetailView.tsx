@@ -45,6 +45,7 @@ import { RecipeEditorsButton, type EditorInfo } from "@/components/recipe/Recipe
 import { CopyRecipeButton } from "@/components/recipe/CopyRecipeButton";
 import { ShoppingListButton } from "@/components/recipe/ShoppingListButton";
 import { surovinyKroku } from "@/lib/suroviny-kroku";
+import { cookWrittenText, createCookStarter } from "@/lib/start-cooking";
 import {
   startTimer,
   useTimersForRecipe,
@@ -150,6 +151,11 @@ export function RecipeDetailView({
   const [selectedVariationId, setSelectedVariationId] = useState<number | null>(initialVariationId);
   const [variationHighlight, setVariationHighlight] = useState(false);
   const [showTimerPanel, setShowTimerPanel] = useState(false);
+  // „Začít vařit“ zapíše vaření jako „Vařím“ v appce; jeden starter = nejvýš jeden POST naráz.
+  const [startCook] = useState(() => createCookStarter(recipe.id));
+  const [cookBusy, setCookBusy] = useState(false);
+  // Krátké potvrzení dole („Zapsáno, že dnes vaříte…“ s Vrátit, „Dobrou chuť“, chyba).
+  const [toast, setToast] = useState<{ text: string; undoId?: number } | null>(null);
 
   // Minutky tohoto receptu (modulový store, bez provideru). Používá se
   // k zobrazení pruhu nad spodní lištou i k dynamickému odsazení obsahu.
@@ -302,6 +308,51 @@ export function RecipeDetailView({
     setActiveStep((prev) => Math.max(prev - 1, 0));
   };
 
+  const showToast = (text: string, undoId?: number) => setToast({ text, undoId });
+
+  // „Začít vařit“: zapsat vaření (dnes jen jednou) a otevřít režim vaření. Když zápis selže,
+  // režim se neotevře a ukáže se chyba (jako v appce).
+  const handleStartCooking = async () => {
+    if (cookBusy) return;
+    setCookBusy(true);
+    const res = await startCook(todayDecisionId);
+    setCookBusy(false);
+    if (res.kind === "error") {
+      showToast(res.message);
+      return;
+    }
+    setIsCookingMode(true);
+    if (res.kind === "written") {
+      if (res.created) showToast(cookWrittenText(recipe.title), res.decisionId);
+      router.refresh(); // fakt „Vařeno“ a „Dnes vaříte · vrátit“ ze serveru
+    }
+  };
+
+  const undoCooking = async (decisionId: number) => {
+    setToast(null);
+    try {
+      const res = await fetch(`/api/decisions/${decisionId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      router.refresh();
+    } catch {
+      showToast("Vrácení se neuložilo. Zkuste to znovu.");
+    }
+  };
+
+  // „Hotovo“ na posledním kroku: režim zavřít a postup vynulovat (appka maže uložený stav vaření).
+  const finishCooking = () => {
+    setIsCookingMode(false);
+    setDimmedSteps(new Set());
+    setActiveStep(0);
+    try {
+      localStorage.removeItem(`recepty_cooking_${recipe.id}_${variationKey}_steps_dimmed`);
+    } catch {
+      // ignore
+    }
+    showToast("Dobrou chuť.");
+    window.scrollTo({ top: 0 });
+  };
+
   // Recalculated ingredients based on current servings
   const displayIngredients = useMemo(() => {
     return scaleIngredients(composedIngredients, servings, baseServings);
@@ -347,6 +398,13 @@ export function RecipeDetailView({
       setIsUpdatingFav(false);
     }
   };
+
+  // Potvrzení dole zmizí samo: se „Vrátit“ po 12 s, ostatní po 8 s.
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), toast.undoId ? 12000 : 8000);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   // Screen Wake Lock API for Cooking Mode with try/catch fallback
   useEffect(() => {
@@ -472,9 +530,41 @@ export function RecipeDetailView({
   // na tomto kořeni — spodní lišta uvnitř je position:fixed a musí se počítat
   // vůči viewportu, ne vůči animovanému předkovi.
   // ==========================================
+  const toastView = toast && (
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4",
+        isCookingMode
+          ? recipeTimers.length > 0
+            ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))]"
+            : "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]"
+          : recipeTimers.length > 0
+            ? "bottom-[calc(8.5rem+max(1rem,env(safe-area-inset-bottom)))] lg:bottom-24"
+            : "bottom-[calc(5.5rem+max(1rem,env(safe-area-inset-bottom)))] lg:bottom-8"
+      )}
+    >
+      <div
+        role="status"
+        className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-sm bg-ink px-4 py-3 text-base text-white shadow-lg"
+      >
+        <p className="min-w-0 flex-1 break-words">{toast.text}</p>
+        {toast.undoId ? (
+          <button
+            type="button"
+            onClick={() => void undoCooking(toast.undoId!)}
+            className="min-h-[44px] shrink-0 cursor-pointer rounded-sm px-2 font-semibold text-white underline underline-offset-4"
+          >
+            Vrátit
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
   if (isCookingMode) {
     const stepCount = instructionSteps.length;
     const currentStep = Math.min(activeStep + 1, Math.max(stepCount, 1));
+    const isLastStep = activeStep >= stepCount - 1;
     return (
       <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper">
         <div className="sticky top-0 z-20 bg-paper">
@@ -695,13 +785,21 @@ export function RecipeDetailView({
                 <ChevronLeft className="hidden sm:block" />
                 <span>Předchozí krok</span>
               </Button>
-              <Button type="button" onClick={goToNextStep} className="flex-[1.4] gap-1 px-2 sm:flex-[2] sm:px-5">
-                <span>Další krok</span>
-                <ChevronRight className="hidden sm:block" />
-              </Button>
+              {isLastStep ? (
+                <Button type="button" onClick={finishCooking} className="flex-[1.4] gap-1 px-2 sm:flex-[2] sm:px-5">
+                  <Check className="hidden sm:block" />
+                  <span>Hotovo</span>
+                </Button>
+              ) : (
+                <Button type="button" onClick={goToNextStep} className="flex-[1.4] gap-1 px-2 sm:flex-[2] sm:px-5">
+                  <span>Další krok</span>
+                  <ChevronRight className="hidden sm:block" />
+                </Button>
+              )}
             </div>
           </div>
         </div>
+        {toastView}
       </div>
     );
   }
@@ -715,6 +813,8 @@ export function RecipeDetailView({
   const facts: RecipeFact[] = [];
   if (prepText) facts.push({ label: "Doba", value: prepText });
   facts.push({ label: "Vařeno", value: cookedFact(cooking) });
+  // Dnes už zapsáno: jen otevřít postup (text z appky), jinak zapsat a otevřít.
+  const startCookingLabel = cookBusy ? "Ukládám…" : todayDecisionId ? "Otevřít postup" : "Začít vařit";
   // Zbytek dřívějšího meta řádku zůstává jako tichý řádek pod fakty.
   const metaParts: string[] = [];
   if (ownerName && !canDelete) metaParts.push(`Recept od ${ownerName}`);
@@ -846,12 +946,12 @@ export function RecipeDetailView({
 
             {tagText && <p className="text-base text-ink-2">{tagText}</p>}
 
-            <div className="flex flex-wrap items-start gap-2 pt-1">
-              <CookTodayButton recipeId={recipe.id} todayDecisionId={todayDecisionId} />
-              <Button type="button" onClick={() => setIsCookingMode(true)} className="hidden gap-2 lg:inline-flex">
+            <div className={cn("flex-wrap items-start gap-2 pt-1", todayDecisionId ? "flex" : "hidden lg:flex")}>
+              <Button type="button" onClick={() => void handleStartCooking()} disabled={cookBusy} className="hidden gap-2 lg:inline-flex">
                 <ChefHat className="stroke-[2.25]" />
-                <span>Začít vařit</span>
+                <span>{startCookingLabel}</span>
               </Button>
+              <CookTodayButton todayDecisionId={todayDecisionId} />
             </div>
           </div>
 
@@ -1051,9 +1151,9 @@ export function RecipeDetailView({
 
       {/* Spodní lišta na mobilu: Začít vařit + oblíbené (ikona s textem) */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-rule bg-paper p-3 pb-safe lg:hidden">
-        <Button type="button" onClick={() => setIsCookingMode(true)} className="flex-1 gap-2">
+        <Button type="button" onClick={() => void handleStartCooking()} disabled={cookBusy} className="flex-1 gap-2">
           <ChefHat className="stroke-[2.25]" />
-          <span>Začít vařit</span>
+          <span>{startCookingLabel}</span>
         </Button>
 
         <button
@@ -1072,6 +1172,7 @@ export function RecipeDetailView({
           <span>{isFavorite ? "Oblíbený" : "Oblíbit"}</span>
         </button>
       </div>
+      {toastView}
     </div>
     <RecipePrintSheet
       title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
