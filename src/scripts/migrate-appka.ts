@@ -28,7 +28,8 @@ export const MIGRACE_RODINA = "skupina-rodina";
 export const MIGRACE_D2 = "d2-viditelnost-skupina";
 
 export interface D2Stats {
-  /** "hotovo" = zapsáno teď, "uz-bylo" = zapsané dřív, "ceka-na-d1" = účty jsou, ale Rodina (D1) ještě neproběhla */
+  /** "hotovo" = zapsáno teď, "uz-bylo" = zapsané dřív, "ceka-na-d1" = Rodina (D1) ještě neproběhla
+   *  (i prázdná DB bez účtů: čistá instalace pouští migrate.ts před seed-admin, D1 i D2 proběhnou při dalším běhu) */
   d2: "hotovo" | "uz-bylo" | "ceka-na-d1";
   /** CHECK recipes_visibility_check se teď rozšířil o 'group' */
   checkRozsiren: boolean;
@@ -168,7 +169,7 @@ export async function migrateAppka(
  *   během nasazení (nasadit.sh migruje před výměnou buildu). Opakovaně idempotentní, po převodu 0 řádků.
  * - Jednorázový záznam 'd2-viditelnost-skupina' v app_migrations: zamkne D1 kroky Rodiny (jednorázový i opakovaný doplněk group_id),
  *   aby už nikdy nepřidávaly účty ani recepty do Rodiny (po D2 má členství význam).
- * - Převod běží až po D1 (Rodina zapsaná), nebo v prázdné DB bez účtů. Jinak se nic nemění (ceka-na-d1).
+ * - Převod a zámek až po D1 (Rodina zapsaná). Jinak (i v prázdné DB bez účtů) se kromě CHECK nic nemění a nic nezapíše (ceka-na-d1).
  */
 export async function migrateD2(
   client: PoolClient,
@@ -193,10 +194,9 @@ export async function migrateD2(
   const done = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_D2]);
   if (done.rowCount === 0) {
     const d1 = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]);
-    const users = await client.query<{ n: string }>(`SELECT count(*) AS n FROM "user"`);
-    if (d1.rowCount === 0 && Number(users.rows[0].n) > 0) {
+    if (d1.rowCount === 0) {
       stats.d2 = "ceka-na-d1";
-      log("D2: Rodina (D1) ještě neproběhla, převod viditelnosti čeká.");
+      log("D2: Rodina (D1) ještě neproběhla (např. DB bez účtů), převod viditelnosti čeká na další běh.");
       return stats;
     }
   }

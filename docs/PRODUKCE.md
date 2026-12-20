@@ -226,7 +226,7 @@ UPDATE recipes SET visibility = 'private' WHERE visibility = 'public' AND group_
 
 ---
 
-### 2.6 D1: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+### 2.6 D1: stav implementace (20. 12., hotovo v kódu; podle zadání D2 je na produkci nasazená, `origin/master` 7a24211)
 **Co je v kódu.** Schéma v `src/db/schema.ts` (`groups`, `groupMembers`, `groupInvites`, `uploads`, `appMigrations`, `recipes.group_id`),
 SQL v `src/scripts/migrate-appka.ts` (`migrateD1Schema`, `migrateD1Data`): jen `CREATE … IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, FK přes `DO $$ … IF NOT EXISTS`.
 `visibility` a CHECK `recipes_visibility_check` beze změny, oprávnění (`recipe-access.ts`) nové tabulky nečtou. O3 (štítek „Soukromé“) model nepotřebuje, je to jen UI v D2.
@@ -286,13 +286,15 @@ Ověřeno 20. 12. na kopii testovací DB: po návratu 11 původních tabulek, `m
      a výměnou buildu v `nasadit.sh`. Po převodu je to 0 řádků.
   3. Jednorázový záznam `app_migrations` = `d2-viditelnost-skupina`. Od něj se **nespouští žádný krok Rodiny z D1** (jednorázový ani opakovaný doplněk
      `group_id`): členství má od D2 význam, migrace už nikoho nepřidá do Rodiny a nic do ní nepřesune.
-  4. Převod čeká, dokud v DB s účty neproběhla D1 (stav `ceka-na-d1`, nic se nemění). V prázdné DB bez účtů se zapíše hned (nová instalace Rodinu nedostane).
+  4. Převod a zámek čekají, dokud neproběhla D1 (stav `ceka-na-d1`, kromě CHECK se nic nemění ani nezapíše), i v prázdné DB bez účtů:
+     čistá instalace pouští `migrate.ts` před `seed-admin.ts`, D1 a D2 pak proběhnou při dalším `migrate-appka`.
 - **Oprávnění** (`src/lib/recipe-access.ts`): `computeRecipeAccess` dostává roli diváka ve skupině receptu, `AccessRecipe.group_id` je povinné.
   Vidí vlastník, editor, člen skupiny (`group`, uložené `public` se čte stejně, nikdy jako „všichni“; `group` bez `group_id` = jen vlastník), admin aplikace.
   Upravuje navíc owner/admin skupiny (tabulka 2.3). Nová pole `isGroupMember`, `groupRole`, `viaAdminOnly` (O3), `canCopy`, `canShare`.
   `visibleRecipeSql` / `visibleRecipeCondition` (seznamy, losování, swipe, historie) admina dál nezahrnují: cizí soukromé recepty vidí jen v detailu.
   Bez přihlášení se recept nevidí nikdy (jen přes `/s/<token>`).
 - **Fotky** `/api/photos/[key]`: vždy přes `getRecipeAccess(...).canView || canRestore` (dřív se kontrolovaly jen soukromé).
+- **Metadata stránky** `/recepty/[id]` (`generateMetadata`: název, popis, og:image) jen pro toho, kdo recept vidí; dřív je dostal každý přihlášený i u cizího soukromého receptu.
 - **Spolučlenové:** `GET /api/users` vrací jen účty, se kterými sdílím skupinu (účet bez skupiny dostane prázdný seznam). `addEditor` přijme jen spolučlena toho,
   kdo přidává, jinak `404 user_not_found` (stejné jako neexistující účet). Vaření „domácnost“ (`householdDecisionSql`: lhůta, počty, „naposledy vařil“,
   `GET /api/history`) = moje záznamy + záznamy spolučlenů skupiny receptu, ke kterému záznam patří.
@@ -318,10 +320,10 @@ Ověřeno 20. 12. na kopii testovací DB: po návratu 11 původních tabulek, `m
   bez `owner`. Obojí patří do D6, do té doby účet vlastníka skupiny ve Správě nemazat.
 - Popisek filtru v postranním panelu je natvrdo „Rodina“ (D5 až se skupinami s jinými jmény).
 
-**Testy (lokálně 20. 12., testovací DB `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-skupiny-pristup.ts` (nový, v `test-all.sh`) 77 ok:
+**Testy (lokálně 20. 12., testovací DB `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-skupiny-pristup.ts` (nový, v `test-all.sh`) 83 ok:
 migrace D2 v transakci s ROLLBACK (stav jako produkce: vše `public`, starý CHECK → převod, počty, CHECK, md5 receptů bez `visibility` beze změny,
-idempotence, zámek obou D1 kroků, pozdní `public` ze starého buildu, návratové SQL vrací `id:visibility` Rodiny přesně) a přes API: cizí účet nevidí
-recept, seznam, fotku, náhled, editory, historii, nemůže kopírovat, sdílet, vařit; v `/api/users` není; editor jen spolučlen; člen čte, kopíruje, sdílí,
+idempotence, zámek obou D1 kroků, čistá DB bez účtů, pozdní `public` ze starého buildu, návratové SQL vrací `id:visibility` Rodiny přesně) a přes API: cizí účet nevidí
+recept, seznam, fotku, náhled, editory, historii, název ani ve stránce `/recepty/<id>` a `/upravit` (i `<head>`), nemůže kopírovat, sdílet, vařit; v `/api/users` není; editor jen spolučlen; člen čte, kopíruje, sdílí,
 neupravuje; vaření bývalého člena se v domácnosti nepočítá; `public` z APK → `group`, cizí bez skupiny → `private`; přepínání tam a zpět; uložené `public`
 vidí jen člen; admin vidí cizí soukromý recept a fotku, v seznamu ne, v detailu štítek „Soukromé“; smazání účtu podle O2.
 Fixtury (`scripts/test-fixtures.ts`) zakládají skupinu sady a účet `cizi` mimo ni (`setup <sada> bez-skupiny` pro `test-model.sh`); `test-decisions.ts` má domácnost

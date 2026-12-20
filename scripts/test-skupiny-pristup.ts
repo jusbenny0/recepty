@@ -150,6 +150,18 @@ async function testMigrace() {
     eq("D1 jednorázový krok po D2 neběží (nový účet nepřidán do Rodiny)", [s3.rodina, await n(c, `SELECT count(*) n FROM group_members WHERE user_id = $1`, [novy])], ["uz-bylo", 0]);
     await c.query("ROLLBACK TO SAVEPOINT d1_zamek");
 
+    console.log("== Čistá DB: migrace před založením účtů (migrate.ts před seed-admin)");
+    await c.query("SAVEPOINT prazdna");
+    await c.query(`DELETE FROM app_migrations`);
+    await c.query(`DELETE FROM groups`);
+    await c.query(`DELETE FROM "user"`);
+    const e1 = await migrateAppka(c);
+    eq("bez účtů: D1 přeskočeno, D2 čeká, nic nezapsáno", [e1.rodina, e1.d2?.d2, await n(c, `SELECT count(*) n FROM app_migrations`)], ["preskoceno", "ceka-na-d1", 0]);
+    const prvni = await insertUser(c, `t_pristupm_prvni_${Date.now()}`, true);
+    const e2 = await migrateAppka(c);
+    eq("po založení účtu: Rodina i D2 proběhnou", [e2.rodina, e2.d2?.d2, await n(c, `SELECT count(*) n FROM group_members m JOIN groups g ON g.id = m.group_id WHERE g.legacy_family AND m.user_id = $1`, [prvni])], ["hotovo", "hotovo", 1]);
+    await c.query("ROLLBACK TO SAVEPOINT prazdna");
+
     console.log("== Návrat D2 (SQL z PRODUKCE.md)");
     await c.query("SAVEPOINT navrat");
     await c.query(NAVRAT_D2);
@@ -361,6 +373,16 @@ async function testApi() {
   const pageGroup = await page(CADM, `/recepty/${SV.id}`);
   check("admin: skupinový recept bez štítku „Soukromé“", pageGroup.status === 200 && !pageGroup.text.includes(">Soukromé<"), `status ${pageGroup.status}`);
   eq("cizí: detail cizího soukromého 404", (await api(TX, "GET", `/api/recipes/${PRIV_B.id}`)).status, 404);
+  // stránky (cookie): cizí účet nesmí dostat název receptu ani v <head> (generateMetadata)
+  const CX = await cookieLogin(cizi.username, cizi.password);
+  const svTitle = (await one<{ t: string }>(pool, `SELECT title t FROM recipes WHERE id = $1`, [SV.id])).t;
+  for (const url of [`/recepty/${SV.id}`, `/recepty/${SV.id}/upravit`, `/recepty/${PRIV_B.id}`]) {
+    const pg = await page(CX, url);
+    const title = url.includes(String(PRIV_B.id)) ? "Test: soukromý oběd B" : svTitle;
+    check(`cizí: stránka ${url.replace(/\d+/, "<id>")} neprozradí název`, !pg.text.includes(title), `status ${pg.status}`);
+  }
+  const pgC = await page(await cookieLogin(c.username, c.password), `/recepty/${SV.id}`);
+  check("člen C: stránka receptu s názvem", pgC.status === 200 && pgC.text.includes(svTitle), `status ${pgC.status}`);
 
   console.log("== Smazání účtu (O2)");
   const leaver = await createLeaver(G);
