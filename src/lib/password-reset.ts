@@ -8,6 +8,7 @@
 import { and, eq, isNull, lt, or, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 
 /** Jediná odpověď na žádost, ať účet existuje, nebo ne. */
 export const FORGOT_PASSWORD_MESSAGE =
@@ -39,10 +40,12 @@ export function allowRequestFromIp(ip: string, now = Date.now()): boolean {
   return true;
 }
 
-/** IP klienta z hlaviček reverzní proxy (první hodnota X-Forwarded-For, jinak X-Real-IP). */
-export function clientIpFromHeaders(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip")?.trim() || "neznámá";
+/**
+ * Klíč pro limit podle IP. Adresa se bere stejně důvěryhodně jako v Better Auth (src/lib/client-ip.ts);
+ * bez důvěryhodné adresy jeden společný koš (jako Better Auth), ne první hodnota X-Forwarded-For od klienta.
+ */
+export function rateLimitKeyFromHeaders(headers: Headers): string {
+  return clientIpFromHeaders(headers) ?? "neznámá";
 }
 
 /**

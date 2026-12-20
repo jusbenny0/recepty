@@ -65,12 +65,15 @@ check "fotka bez tokenu" "$(code "$BASE_URL/api/photos/$PHOTO?thumb")" 401
 
 echo "== Prodloužení session při volání tokenem"
 SQLTOKEN="${RAW//\'/}"
+check "relace po přihlášení platí rok (365 dní)" "$(FIX sql "SELECT (expires_at BETWEEN now() + interval '364 days' AND now() + interval '366 days') AS ok FROM session WHERE token = '$SQLTOKEN'" | jq -r '.[0].ok')" true
 BEFORE=$(FIX sql "UPDATE session SET updated_at = updated_at - interval '2 days', expires_at = expires_at - interval '2 days' WHERE token = '$SQLTOKEN' RETURNING expires_at" | jq -r '.[0].expires_at')
 code "${AUTH[@]}" "$BASE_URL/api/recipes" >/dev/null
 sleep 1
 AFTER=$(FIX sql "SELECT expires_at FROM session WHERE token = '$SQLTOKEN'" | jq -r '.[0].expires_at')
 echo "     expires_at po posunu: $BEFORE, po volání: $AFTER"
 if [[ -n "$BEFORE" && "$BEFORE" != "null" && "$AFTER" > "$BEFORE" ]]; then ok "expires_at se voláním s tokenem prodloužil"; else bad "expires_at se neprodloužil"; fi
+# relace na rok (auth.ts session.expiresIn): po prodloužení zase rok dopředu
+check "po prodloužení platí ještě aspoň 364 dní" "$(FIX sql "SELECT (expires_at > now() + interval '364 days') AS ok FROM session WHERE token = '$SQLTOKEN'" | jq -r '.[0].ok')" true
 
 echo "== Odhlášení"
 check "POST /api/auth/sign-out s tokenem" "$(code -X POST "${AUTH[@]}" -H 'Content-Type: application/json' -d '{}' "$BASE_URL/api/auth/sign-out")" 200
@@ -80,6 +83,10 @@ echo "== Web s cookie (regrese)"
 JAR="$TMP/jar"
 check "sign-in s Origin a cookie" "$(curl -s -c "$JAR" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H "Origin: $BASE_URL" \
   -d "$(jq -nc --arg u "$A_USER" --arg p "$A_PASS" '{username:$u,password:$p}')" "$BASE_URL/api/auth/sign-in/username")" 200
+MAXAGE=$(curl -s -D - -o /dev/null -H 'Content-Type: application/json' -H "Origin: $BASE_URL" \
+  -d "$(jq -nc --arg u "$A_USER" --arg p "$A_PASS" '{username:$u,password:$p}')" "$BASE_URL/api/auth/sign-in/username" \
+  | grep -i '^set-cookie:.*session_token=' | grep -o -i 'max-age=[0-9]*' | head -1 | cut -d= -f2)
+check "cookie session_token Max-Age = rok" "$MAXAGE" 31536000
 check "GET /api/recipes s cookie" "$(code -b "$JAR" "$BASE_URL/api/recipes")" 200
 check "GET /recepty s cookie" "$(code -b "$JAR" "$BASE_URL/recepty")" 200
 check "sign-in s cookie a cizím Origin" "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H "Origin: https://zly.example" \
