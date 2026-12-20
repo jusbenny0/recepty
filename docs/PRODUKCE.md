@@ -1,9 +1,10 @@
-# Receptář pro kohokoli: návrh (NÁVRH, nic z toho není implementované)
+# Receptář pro kohokoli: návrh a stav (D3 je implementovaná ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
 
-Stav dokumentu: návrh k rozhodnutí. Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
+Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
+`deploy/hermes/INSTALACE.md`). Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
 
@@ -73,7 +74,7 @@ Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Herme
 3. Skupiny (rodina, domácnost) a pozvánky místo „všichni přihlášení“.
 4. Ochrana proti botům (Turnstile), limity pro API a nahrávání, kvóty.
 5. GDPR: smazání účtu uživatelem, export, podmínky, zásady.
-6. Zálohy mimo Hermes, test obnovy, upozornění; health endpoint a hlídání dostupnosti.
+6. Zálohy s rotací a kontrolou, test obnovy, upozornění; health endpoint a hlídání dostupnosti (D3; zálohy jen lokálně na Hermesovi, O5).
 7. Appka: přihlášení e-mailem, registrace, viditelnost „skupina“.
 
 ---
@@ -150,7 +151,7 @@ CREATE INDEX IF NOT EXISTS idx_recipes_group_id ON recipes (group_id) WHERE grou
 | editor (`recipe_editors`) | ano | ano | ne |
 | člen skupiny (`group`) | ano | ne (jako dnes „veřejný“ pro ostatní) | ne |
 | admin/owner skupiny | ano | ano | jen odebrat ze skupiny (`group_id` NULL → vrací se vlastníkovi jako `private`) |
-| admin aplikace | viz otázka O3 | | |
+| admin aplikace | vidí i cizí soukromé recepty, se štítkem „Soukromé“ (O3, rozhodnuto 20. 12.) | | |
 
 - `visibleRecipeSql(alias, userParam)` se změní na:
   `deleted_at IS NULL AND (user_id = $u OR EXISTS editor OR (visibility = 'group' AND EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = r.group_id AND gm.user_id = $u)))`.
@@ -266,6 +267,7 @@ user: {
   `overeni` („Potvrďte e-mail pro Receptář“), `resetHesla`, `zmenaEmailu` (ověření nové adresy), `uzMateUcet`, `pozvanka` (D5), `smazaniUctu` (D6).
   Každý e-mail: proč přišel, odkaz, platnost, „Pokud jste o nic nežádali, e-mail ignorujte.“
 - Nové env (jen názvy): `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`.
+- **Rozhodnutí 20. 12.:** Resend až později. D4 zatím jen logování (chování „bez `RESEND_API_KEY`“ výše), účet, klíč a DNS z 3.4 počkají.
 
 ### 3.3 Zapomenuté heslo (sjednocená stránka `/zapomenute-heslo`)
 Jedno pole „E-mail nebo jméno“ a vždy stejná odpověď („Pokud účet existuje, poslali jsme e-mail, nebo dostal žádost správce.“).
@@ -382,8 +384,8 @@ Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [ne
 - Better Auth `user.deleteUser` se `sendDeleteAccountVerification` (odkaz e-mailem; u účtu bez skutečného e-mailu heslo + potvrzení na webu).
 - `beforeDelete(user)` v transakci:
   1. Skupiny, kde je owner: předat nejstaršímu adminovi, jinak nejstaršímu členovi; prázdná skupina se smaže.
-  2. Recepty: `private` → smazat natrvalo včetně fotek (`purge` z `src/lib/trash.ts`). `group` → podle volby (O2): **zůstanou skupině**
-     s `user_id = NULL` a `copied_from_owner`-style snímkem autora, spravují je admin/owner skupiny; nebo smazat.
+  2. Recepty: `private` → smazat natrvalo včetně fotek (`purge` z `src/lib/trash.ts`). `group` → podle rozhodnutí O2: **zůstanou skupině**
+     s `user_id = NULL` a `copied_from_owner`-style snímkem autora, spravují je admin/owner skupiny.
   3. Fotky smazaných receptů ze souborů a z `uploads`.
 - Kaskády už existují: `session`, `account`, `user_favorites`, `recipe_decisions`, `recipe_editors`, `group_members` (`ON DELETE CASCADE`), `recipe_shares.created_by`,
   `recipe_variations.created_by` (`SET NULL`).
@@ -405,49 +407,70 @@ Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [ne
 - Cookies: jen nezbytné (`better-auth.session_token` a související, `__Secure-` na https). Žádná analytika → **žádná cookie lišta**; věta v /soukromi.
   Turnstile nastavuje vlastní nezbytné údaje jen na stránkách s widgetem [neověřeno], zmínit.
 - Registrace: zaškrtávátko „Souhlasím s podmínkami a beru na vědomí zásady“ (uložit `user.terms_accepted_at timestamptz`, aditivní sloupec).
+- **Osnova /podminky k obsahu uživatelů (Adam 20. 12., texty schválí Adam):**
+  1. Uživatel prohlašuje, že k nahranému obsahu (fotky, texty) má práva, a odpovídá za něj.
+  2. Provozovatel obsah předem nekontroluje a za obsah uživatelů neodpovídá.
+  3. Po nahlášení provozovatel protiprávní obsah bez zbytečného odkladu odstraní (postup nahlášení v D9).
+  4. Uživatel uděluje provozovateli licenci obsah zobrazovat (v rozsahu služby: skupina, odkaz, katalog po zveřejnění).
+- **Poznámka k odpovědnosti:** výluka odpovědnosti za obsah uživatelů platí jen do doby, než se provozovatel o protiprávním obsahu dozví
+  (DSA čl. 6). Po nahlášení musí jednat (skrýt nebo odstranit). Proto nahlašování (D9) a jeho fronta ve Správě.
+- **Nahrání fotky:** u výběru fotky krátká věta „Nahráním potvrzujete, že k fotce máte práva.“ (případně zaškrtávátko). Patří k D6, v appce k D8.
 
 ### 6.4 Zpracovatelé
 | kdo | co | poznámka |
 |---|---|---|
-| Resend | e-mailová adresa, text e-mailu | USA; DPA a SCC podle Resendu [neověřeno] |
+| Resend | e-mailová adresa, text e-mailu | až s odesíláním e-mailů (D4 zatím jen log); USA; DPA a SCC podle Resendu [neověřeno] |
 | Cloudflare | veškerý provoz (tunel, DNS, Turnstile) | DPA součástí podmínek [neověřeno] |
 | Hermes (vlastní server Adama) | DB, fotky, zálohy | není třetí strana |
-| úložiště záloh mimo Hermes | šifrované zálohy | jen když se zvolí cloud (kap. 7) |
 
 ---
 
-## 7. Zálohy
+## 7. Zálohy (D3, implementováno, na Hermesovi čeká na instalaci)
 
-Nový skript ve repozitáři `scripts/zaloha.sh` (verzovaný), na Hermesovi instalace do `/usr/local/sbin/recepty-backup.sh`,
-spouštění **systemd timerem** `recepty-backup.timer` (04:30, `Persistent=true`) místo řádku v crontabu (stejně jako `lotes-backup.timer`),
-`OnFailure=recepty-upozorneni@%n.service` (kap. 8).
+**Rozhodnutí O5 (20. 12.):** zálohy jen lokálně na Hermesovi. Žádná kopie na `media:` ani do cloudu (původní návrh: kopie na `media:`
+jako Lotes `/usr/local/sbin/lotes-backup` → `media:/mnt/omv/media/_backups/<projekt>`, šifrovaně rclone + gpg do R2/B2; kód se nepsal,
+při změně rozhodnutí doplnit). Riziko: záloha leží na stejném disku jako aplikace, výpadek disku Hermese = ztráta dat i záloh (kap. 12).
 
-1. **DB:** `pg_dump -Fc` do `db/denni/recepty-<datum>.dump`, kontrola `pg_restore --list | grep -c "TABLE DATA" ≥ 14` (po D1), jinak chyba.
-2. **Fotky:** `rsync -a --link-dest=../<včera>/ data/uploads/ uploads/<datum>/`. Fotky jsou neměnné (UUID), takže každá kopie stojí jen nové soubory.
-   Bez `|| true`; chyba = selhání zálohy.
-3. **Rotace (GFS):** 7 denních, 4 týdenní (neděle), 6 měsíčních (1. den v měsíci). Týdenní/měsíční = hardlink denní kopie. Odhad: DB ~50 kB × 17,
-   fotky ~20 MB + přírůstky → pod 200 MB.
-4. **Dumpy z `nasadit.sh`** (`recepty-zalohy/`): mazat starší než 30 dní (doplnit do `nasadit.sh` nebo do zálohy).
-5. **Mimo Hermes:**
-   - hned a zdarma: kopie na úložiště `media:` stejně jako Lotes (`scp`/`rsync` přes existující SSH klíč), drží 14 denních a 8 týdenních;
-   - mimo dům (doporučeno po otevření registrace): `restic` (šifrovaně, deduplikace) do Cloudflare R2 nebo Backblaze B2. R2 má bezplatných 10 GB [neověřeno],
-     B2 řádově 6 USD / TB / měsíc [neověřeno]; při ~200 MB prakticky zdarma. Heslo k restic repozitáři mimo vault (Tools).
-6. **Test obnovy** každou neděli: `createdb recepty_obnova_test`, `pg_restore`, `SELECT count(*) FROM recipes` > 0 a shoda s produkcí ±, ověřit 5 náhodných
-   `photo_key` v kopii fotek, `dropdb`. Výsledek do logu a při chybě upozornění. Ručně jednou před D7: obnovit celou appku na `localhost` z kopie z `media:`.
+Soubory v repozitáři `deploy/hermes/` (instalace `deploy/hermes/INSTALACE.md`, provede hlavní session):
+- `recepty-zaloha.sh` → `/usr/local/sbin/recepty-zaloha`, `recepty-zaloha.{service,timer}` (04:30, `Persistent=true`,
+  `OnFailure=recepty-upozorneni@%n.service`). Nahrazuje cron root `30 4 * * * /usr/local/sbin/recepty-backup.sh` (řádek se zakomentuje, skript zůstane).
+  1. **DB:** `pg_dump -Fc` do `.part`, kontrola `pg_restore --list` (počet `TABLE DATA` ≥ `MIN_TABULEK`, výchozí 10 jako v `nasadit.sh`; po D1 zvýšit),
+     pak `db/denni/recepty-RRRR-MM-DD.dump` + `.pocty` (počet receptů a účtů v okamžiku zálohy pro test obnovy).
+  2. **Fotky:** `rsync -a --delete --link-dest=<předchozí den>` do `fotky/denni/RRRR-MM-DD/`, kontrola počtu souborů, bez `|| true`.
+  3. **Rotace:** 7 denních, 4 týdenní (první záloha v ISO týdnu), 6 měsíčních (první v měsíci); týdenní a měsíční jsou hardlinky.
+     Řadí se podle data v názvu, ne podle mtime. Maže jen vlastní položky (`recepty-RRRR-MM-DD.*`, složky `RRRR-MM-DD`).
+  4. **Dumpy z `nasadit.sh`** (`recepty-zalohy/recepty-*-pred-*.dump`) starší než 30 dní se mažou, nejnovější zůstane vždy. Jiné soubory tam (`.mjs`, `.sql`, tar) se nemažou.
+  5. Zámek `flock` (`/run/lock/recepty-zaloha.lock`, sdílí ho test obnovy), log do journald (`SyslogIdentifier=recepty-zaloha`, chyby s prioritou err),
+     jakákoli chyba = nenulový exit → `OnFailure` → upozornění.
+  6. Odhad místa: DB ~85 kB × 17, fotky 18 MB + přírůstky → desítky MB. Staré `db-*.sql.gz` a `uploads-*.tar.gz` (dnes 107 MB) skript nemaže, smazat ručně
+     po týdnu běhu nového (s Adamovým OK).
+- **Test obnovy** `recepty-test-obnovy.sh` + `recepty-test-obnovy.timer` (neděle 05:15): nejnovější dump do `recepty_test_obnovy` (jméno natvrdo,
+  odmítne běh, pokud by se rovnalo živé DB), `pg_restore --exit-on-error`, počty receptů a účtů přesně proti `.pocty` a s tolerancí 5 proti živé DB,
+  5 náhodných `photo_key` musí být v kopii fotek, `dropdb` vždy (trap). Záloha starší než 2 dny = chyba. Na živé DB jen `SELECT count(*)`.
+- **Lokálně ověřeno 20. 12.** (kontejner `recepty-editori-db`, kopie DB `recepty_produkce_test`, cíl ve scratch): záloha, opakovaný běh, rotace
+  s podvrženými starými zálohami (i s obráceným mtime), povýšení týdenní/měsíční, úklid dumpů z nasazení, chyby (málo tabulek, špatná DB, chybí
+  uploads, nečitelná fotka, držený zámek → exit 1 a žádné `.part`), test obnovy (OK i 4 chybové případy). Na Hermesovi **neověřeno** (čeká na instalaci).
+- Ruční obnova celé appky ze zálohy: postup na konci `INSTALACE.md` (jen s Adamovým souhlasem).
 
 ---
 
-## 8. Monitoring a logy
-- **Health:** `GET /api/health` (veřejný, výjimka v proxy): `SELECT 1`, zápis/čtení do `data/uploads/.health`, odpověď `{ ok, commit }` nebo 503.
-  Bez detailů chyb. `nasadit.sh` přepnout z `/login` na `/api/health`.
-- **Logy:** journald (`SyslogIdentifier=recepty`, dnes). Nastavit `journald` retenci 30 dní (`MaxRetentionSec=30day` v drop-inu). Do logu nikdy tokeny,
-  hesla ani celé e-maily (jen doména), IP jen u bezpečnostních událostí.
-- **Chyby:** timer každých 15 min: `journalctl -u recepty --since -15min | grep -ciE "error|exception"` > 0 → upozornění s prvními 5 řádky.
-- **Upozornění:** jednotka `recepty-upozorneni@.service` → ntfy (push na telefon; veřejný ntfy.sh zdarma s tajným názvem tématu [neověřeno]) a/nebo e-mail
-  přes Resend na Adama. Doporučuji ntfy (funguje i když vypadne Resend).
-- **Dostupnost zvenku:** UptimeRobot (zdarma, 5min interval [neověřeno]) na `https://recepty.bmq.cz/api/health` s e-mailem/ntfy. Cloudflare Health Checks
-  jsou placené [neověřeno]. Lokální timer na Hermesovi nepozná výpadek tunelu, proto externí.
-- **Metriky pro Adama** (týdně ntfy/e-mail): nové účty, ověřené účty, recepty, místo na disku, velikost záloh.
+## 8. Monitoring a logy (D3, implementováno, na Hermesovi čeká na instalaci)
+- **Health:** `GET`/`HEAD /api/health` (`src/app/api/health/route.ts`, logika `src/lib/health.ts`): `SELECT 1` s limitem 2 s →
+  `200 {"ok":true,"db":true,"verze":"<git sha>"}`, jinak `503 {"ok":false,"db":false,…}`. Bez textu chyby, `Cache-Control: no-store`, bez cookie.
+  Verze = krátký git sha zapečený při buildu (`next.config.ts`, `RECEPTY_VERZE`), bez gitu verze z `package.json`. Výjimka v `src/proxy.ts` je přesná
+  shoda cesty (`/api/health/x` dál 401). Vlastní rate limit nemá (jen `SELECT 1`, provoz jde přes Cloudflare); zápis do `data/uploads/.health`
+  z původního návrhu se nedělá.
+- **`nasadit.sh`:** po startu dál `/login` 200 a `/api/recipes` 401, navíc `/api/health` 200, pokud nový kód obsahuje `src/app/api/health/route.ts`
+  (starší build se nekontroluje, zpětně kompatibilní). První nasazení s D3 ještě poběží se starou verzí skriptu (bash ji drží otevřenou i po `git merge`).
+- **Kontrola na Hermesovi:** `recepty-kontrola.sh` + timer každých 5 min: `curl 127.0.0.1:3010/api/health`; 401/404 (build bez endpointu) se bere
+  jako v pořádku, když `/login` vrací 200. Upozornění při 2. chybě po sobě a při zotavení, mezitím ticho; stav v `/run/recepty-kontrola/`.
+- **Upozornění:** `recepty-upozorneni@.service` (`OnFailure` záloh a testu obnovy) a `recepty-kontrola` volají `recepty-upozorneni`: ntfy
+  (`NTFY_URL`, `NTFY_TOPIC`, volitelně `NTFY_TOKEN` v `/etc/recepty-zaloha.env`, JSON publikace), bez nich jen záznam v journalu. **Volitelné, čeká na téma od Adama.**
+- **Dostupnost zvenku (volitelné, Adam):** UptimeRobot (zdarma, 5min interval [neověřeno]) na `https://recepty.bmq.cz/api/health`. Lokální timer
+  nepozná výpadek tunelu ani internetu doma, proto externí. Postup v `INSTALACE.md` kap. 8.
+- **Nezahrnuto v D3** (zůstává návrhem): retence journald 30 dní (`MaxRetentionSec=30day`), timer na chyby v logu aplikace
+  (`journalctl -u recepty --since -15min | grep -ciE "error|exception"`), týdenní metriky pro Adama (nové účty, recepty, disk, velikost záloh).
+- **Logy:** journald (`SyslogIdentifier=recepty`). Do logu nikdy tokeny, hesla ani celé e-maily (jen doména), IP jen u bezpečnostních událostí.
 
 ---
 
@@ -477,29 +500,55 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | dávka | co | soubory | testy | riziko | Adam |
 |---|---|---|---|---|---|
 | **D1 model** | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`) | `scripts/test-migrace-skupiny.ts`: 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
-| **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
-| **D3 zálohy + monitoring** (může hned, paralelně s D1/D2) | `scripts/zaloha.sh`, systemd timer, kopie na `media:`, test obnovy, `/api/health`, upozornění ntfy, UptimeRobot | `scripts/zaloha.sh`, `scripts/systemd/*`, `src/app/api/health/route.ts`, `src/proxy.ts`, `scripts/nasadit.sh` | ruční obnova na localhost; `curl /api/health`; simulované selhání → přijde ntfy | nízké | ntfy téma do telefonu; účet UptimeRobot; (později) R2/B2 |
-| **D4 e-mail** (po D2) | Resend, šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | Resend účet + API klíč do `.env`, DNS záznamy 3.4, doplnit si e-mail v profilu (oba účty) |
+| **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
+| **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
+| **D4 e-mail** (po D2) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
 | **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
-| **D6 GDPR + stránky** (po D4) | smazání účtu, export, `/podminky`, `/soukromi`, `terms_accepted_at` | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty, O2, O3, O6 |
+| **D6 GDPR + stránky** (po D4) | smazání účtu, export, `/podminky` (osnova k obsahu uživatelů v 6.3), `/soukromi`, `terms_accepted_at`, věta o právech k fotce u nahrání | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty (O2, O3, O6 rozhodnuté) |
 | **D7 registrace = spuštění** (po D2–D6) | `/registrace`, Turnstile, hook „po chybách“, limity a kvóty (5.2–5.3), CSP, Origin kontrola v proxy, `REGISTRACE=zapnuta` | `src/lib/auth.ts`, `src/lib/prihlaseni-limit.ts`, `src/app/registrace/page.tsx`, `src/app/login/…`, `next.config.ts`, `src/proxy.ts`, `src/app/api/recipes/**` | `scripts/test-registrace.ts`: registrace → e-mail → ověření → přihlášení; duplicitní e-mail stejná odpověď; bez captcha 403; 6. chybné přihlášení chce captcha; kvóta 413; nový účet nevidí Rodinu | **vysoké** (otevření světu). Vypínač `REGISTRACE` | Turnstile site + secret klíč do `.env`; ruční zkouška registrace cizím e-mailem; „ano“ ke spuštění |
 | **D8 appka** (po D4, plně po D7) | přihlášení e-mailem, chyby, odkazy na registraci a reset, výběr skupiny, profil | `../app/src/app/login.tsx`, `src/lib/auth.ts`, `src/app/ucet.tsx`, editor receptu, `src/lib/texty.ts` | ruční na zařízení; stará verze appky proti novému serveru (mapování `public`) | nízké | nainstalovat novou APK |
+| **D9 katalog** (po D7) | veřejný katalog jako opt-in: autor „Zveřejnit v katalogu“ → admin schválí; „Nahlásit“ u receptu i fotky, nahlášení hned skryje do rozhodnutí admina, ochrana proti hromadnému nahlašování, fronta ve Správě (kap. 10.1) | `src/db/schema.ts`, `migrate-appka.ts`, `src/lib/katalog.ts`, `src/lib/nahlaseni.ts`, `src/app/katalog/**`, `src/app/api/katalog/**`, `src/app/api/nahlaseni/**`, `src/app/admin/nahlaseni/**`, `src/proxy.ts` | `scripts/test-katalog.ts`: idempotence nahlášení, limity (5/den, unique, stáří účtu, ověřený e-mail), pojistka 10/h, skóre důvěry, vlastní/adminův obsah se neskryje, skrytý recept nejde přes `/s/<token>` | střední (moderace, DSA) | schválit texty tlačítek a důvodů; ntfy pro pojistku |
 
 ---
 
-## 11. Otevřené otázky pro Adama
-1. **O1 Doména.** Appka na `bmq.cz`, nebo zůstat na `recepty.bmq.cz`? Na `bmq.cz` dnes běží jiný web a appka má `recepty.bmq.cz` natvrdo.
-   **Doporučuji zůstat na `recepty.bmq.cz`**, `bmq.cz` případně později přesměrovat; nulové riziko pro appku a odkazy.
-2. **O2 Smazání účtu a recepty ve skupině.** **Doporučuji: zůstanou skupině** (bez autora, spravují je admini skupiny); soukromé se smažou.
-   Alternativa: smazat vše, skupina o recepty přijde.
-3. **O3 Admin aplikace a cizí recepty.** Dnes admin vidí i cizí soukromé recepty. **Doporučuji, aby admin cizí recepty neviděl** (jen správa účtů:
-   reset hesla, zablokování, smazání). Jednodušší /soukromi a důvěra cizích lidí.
-4. **O4 Veřejný katalog.** Mají být recepty veřejně vidět všem účtům (komunitní „objevuj“)? **Doporučuji ne**, sdílet jen odkazem `/s/…`; katalog případně
-   jako samostatná pozdější funkce s moderací.
-5. **O5 Zálohy mimo dům.** Stačí kopie na `media:` (zdarma, ale ve stejném domě), nebo i šifrovaně do cloudu (R2/B2, odhad 0 Kč při 200 MB [neověřeno])?
-   **Doporučuji obojí**: `media:` v D3, cloud před D7.
-6. **O6 Provozovatel a kontakt v podmínkách.** Kdo je správce údajů a kam se píše? **Doporučuji Adam jako fyzická osoba** a kontakt `recepty@bmq.cz`
-   přes Cloudflare Email Routing (přeposílání zdarma [neověřeno]) do Adamovy schránky; stejná adresa jako `EMAIL_REPLY_TO`.
+### 10.1 D9 katalog a nahlašování (specifikace, Adam 20. 12.; implementace v D9 po D7)
+- **Zveřejnění (opt-in):** autor u receptu „Zveřejnit v katalogu“ → `catalog_status = 'ceka'`; admin ve Správě schválí (`'zverejneno'`) nebo zamítne
+  (`'zamitnuto'`, s důvodem). Autor zveřejnění kdykoli zruší (`'soukrome'`). Katalog `/katalog` vidí přihlášené účty; jen `zverejneno` a ne skryté.
+- **Nahlásit:** tlačítko u každého veřejného receptu a u každé fotky (katalog i sdílený odkaz `/s/<token>`). Formulář: důvod (výběr + text), Turnstile.
+- **Nahlášení hned skryje** recept nebo fotku z katalogu i ze sdílených odkazů, dokud admin nerozhodne (Obnovit / Smazat). Autor svůj recept dál vidí
+  se štítkem „Čeká na kontrolu“. Výjimky, kdy se nic neskryje (nahlášení jen čeká ve frontě): vlastní obsah nahlašovatele, obsah admina,
+  nahlašovatel s nízkou důvěrou, spuštěná pojistka.
+- **Ochrana proti hromadnému nahlašování:**
+  - nahlásit smí jen přihlášený účet s ověřeným e-mailem, starší než 24 h;
+  - jeden účet jednu položku jen jednou (unique `(reporter_id, target_type, target_id)`, opakování vrátí stejnou odpověď = idempotence);
+  - nejvýš 5 nahlášení za den na účet (429);
+  - Turnstile na formuláři;
+  - skóre důvěry: když admin nahlašovateli 2× zamítne, jeho další nahlášení už nic neskryjí, jen čekají ve frontě;
+  - pojistka: skryje-li se za poslední hodinu přes 10 položek, další se automaticky neskrývají a admin dostane upozornění (ntfy přes `recepty-upozorneni`, jinak log).
+- **Správa** `/admin/nahlaseni`: fronta (položka, důvody, kdo nahlásil, počet nahlášení, stav), akce **Obnovit** (zruší skrytí), **Smazat**
+  (obsah pryč, autor dostane důvod), **Zamítnout** (nahlášení neoprávněné, zvýší `reports_rejected` nahlašovatele). Každé rozhodnutí do logu.
+  Nahlašovatel dostane odpověď o vyřízení (DSA notice & action; e-mailem až s Resendem, do té doby oznámení v aplikaci).
+- **Data (aditivní migrace):**
+  - `reports (id, reporter_id → user, target_type 'recipe'|'photo', target_id, reason, details, status 'nove'|'obnoveno'|'smazano'|'zamitnuto',
+    hid_content boolean, decided_by → user, decision_note, created_at, decided_at)`, unique `(reporter_id, target_type, target_id)`;
+  - `recipes.catalog_status text default 'soukrome'`, `catalog_reviewed_by`, `catalog_reviewed_at`;
+  - `recipes.content_hidden_at timestamptz`, `recipes.hidden_reason text` (totéž pro fotky: `uploads.content_hidden_at`, `uploads.hidden_reason`);
+  - skóre důvěry: `user.reports_rejected int default 0` (≥ 2 = nahlášení neskrývají), případně `user.reports_trusted boolean`;
+  - log rozhodnutí: `moderation_log (id, report_id, actor_id, action, note, created_at)`.
+- **Testy** (`scripts/test-katalog.ts`): idempotence (2× stejné nahlášení = 1 řádek), limity (6. za den 429, účet < 24 h a neověřený 403),
+  pojistka (11. skrytí za hodinu neskryje a pošle upozornění), skóre (po 2 zamítnutích neskrývá), vlastní a adminův obsah se neskryje,
+  skrytý recept nejde přes `/s/<token>` ani `/s/<token>/foto`, Obnovit vrátí viditelnost.
+
+---
+
+## 11. Rozhodnutí Adama (O1–O6 rozhodnuté 20. 12.)
+1. **O1 Doména:** zůstává `recepty.bmq.cz` (appka má adresu natvrdo, odkazy fungují).
+2. **O2 Smazání účtu:** podle doporučení. Skupinové recepty zůstanou skupině (bez autora, spravují je admini skupiny), soukromé se smažou (6.1).
+3. **O3 Admin aplikace:** admin vidí i cizí soukromé recepty, ale u nich je štítek „Soukromé“ (D2). Uvést v /soukromi.
+4. **O4 Veřejný katalog:** ANO jako opt-in. Autor dá „Zveřejnit v katalogu“, admin schválí (moderace), tlačítko „Nahlásit“ (DSA). Nová dávka **D9** po D7 (10.1).
+5. **O5 Zálohy:** jen lokálně na Hermesovi, bez kopie na `media:` a bez cloudu (kap. 7).
+6. **O6 Provozovatel:** Adam jako fyzická osoba, kontakt `adam@bmq.cz` (přeposílání / routing e-mailu později). Stejná adresa jako `EMAIL_REPLY_TO`.
+- **Resend:** později. D4 zatím jen logování (3.2).
 
 ---
 
@@ -510,7 +559,8 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 - **E-maily ve spamu** (nová doména bez reputace): DKIM/SPF/DMARC, žádné odkazy na cizí domény, nízké objemy.
 - **Spam registrace a zneužití úložiště:** Turnstile + limity + kvóty; nahrané fotky se přes `sharp` vždy překódují, nic se neservíruje tak, jak přišlo.
 - **Limity v paměti** se po restartu nulují a nesdílí se mezi instancemi (dnes jedna instance, přijatelné).
-- **Hermes je jeden stroj doma:** výpadek proudu/internetu = výpadek služby; zálohy mimo dům řeší data, ne dostupnost.
+- **Hermes je jeden stroj doma:** výpadek proudu/internetu = výpadek služby. Zálohy jsou podle O5 jen na Hermesovi: selhání jeho disku
+  znamená ztrátu dat i záloh. Kopie mimo stroj je připravená jako návrh (kap. 7), zapnout jde později.
 - **Právní:** cizí lidé = skutečné povinnosti správce (GDPR, obsah uživatelů). Texty /podminky a /soukromi z tohoto návrhu nejsou právní rada.
 - **Better Auth** změny mezi verzemi (1.7.x): chování ověřeno v `node_modules` verze 1.7.31; při upgradu znovu projít 2.5 a 3.1.
 - **Next 16.5** má odlišné konvence (`proxy.ts` místo middleware apod.); implementace musí číst `node_modules/next/dist/docs`. `AGENTS.md` je v hlavním checkoutu `receptar/` a v `app/`, v tomhle worktree chybí.
