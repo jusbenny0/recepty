@@ -30,11 +30,7 @@ export function hostOf(origin?: string | null): string | null {
  * Veřejná adresa aplikace: BETTER_AUTH_URL → NEXT_PUBLIC_APP_URL → fallback.
  */
 export function resolveAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
-  const candidates = [
-    env.BETTER_AUTH_URL,
-    env.NEXT_PUBLIC_APP_URL,
-    
-  ];
+  const candidates = [env.BETTER_AUTH_URL, env.NEXT_PUBLIC_APP_URL];
   for (const candidate of candidates) {
     const normalized = normalizeOrigin(candidate);
     if (normalized) return normalized;
@@ -43,12 +39,12 @@ export function resolveAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string
 }
 
 /**
- * Doplňkové povolené původy z `TRUSTED_ORIGINS` (čárkou oddělené) + výchozí recepty domény.
+ * Doplňkové povolené původy z `TRUSTED_ORIGINS` (čárkou oddělené) + lokální vývojové adresy.
+ * Veřejná doména a LAN adresa serveru patří do `TRUSTED_ORIGINS` v `.env` serveru, ne do kódu
+ * (produkce: https://recepty.bmq.cz a http://192.168.10.234:3010), aby strom na serveru zůstal čistý.
  */
 export function resolveTrustedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   const list: string[] = [
-    
-    
     "http://localhost:3000",
     "http://localhost:3010",
     "http://localhost:3011",

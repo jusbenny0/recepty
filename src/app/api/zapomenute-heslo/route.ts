@@ -7,14 +7,14 @@ import { NextResponse } from "next/server";
 import {
   FORGOT_PASSWORD_MESSAGE,
   allowRequestFromIp,
-  clientIpFromHeaders,
+  rateLimitKeyFromHeaders,
   recordPasswordResetRequest,
 } from "@/lib/password-reset";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
-  if (!allowRequestFromIp(clientIpFromHeaders(request.headers))) {
+  if (!allowRequestFromIp(rateLimitKeyFromHeaders(request.headers))) {
     return NextResponse.json(
       { error: "Příliš mnoho žádostí. Zkuste to prosím za chvíli znovu." },
       { status: 429, headers: NO_STORE }

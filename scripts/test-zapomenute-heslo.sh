@@ -2,7 +2,8 @@
 # „Zapomněla jste heslo?“ proti `next dev` ($TEST_PORT, výchozí 3011) a testovací DB.
 #   scripts/test-server.sh start && scripts/test-zapomenute-heslo.sh
 # Žádost pro existující i neexistující jméno vrací totéž, sloupec se nastaví, mladší žádost ho nepřepíše,
-# reset dočasným heslem ho vynuluje a vynutí změnu hesla. Limit podle IP: náhodná X-Forwarded-For na běh.
+# reset dočasným heslem ho vynuluje a vynutí změnu hesla. Limit podle IP: náhodná CF-Connecting-IP na běh
+# (jako za Cloudflare Tunnel); podvržená X-Forwarded-For limit neobejde.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-env.sh
@@ -28,7 +29,7 @@ ID_A=$(U a id); NAME_A=$(U a username)
 IP="10.$((RANDOM % 250)).$((RANDOM % 250)).$((RANDOM % 250))"
 IP2="10.$((RANDOM % 250)).$((RANDOM % 250)).$((RANDOM % 250))"
 ask() { # ask <jméno> <ip> <soubor>  → HTTP status
-  curl -s -o "$3" -w '%{http_code}' -H 'Content-Type: application/json' -H "X-Forwarded-For: $2" \
+  curl -s -o "$3" -w '%{http_code}' -H 'Content-Type: application/json' -H "CF-Connecting-IP: $2" \
     -d "$(jq -nc --arg u "$1" '{username:$u}')" "$BASE_URL/api/zapomenute-heslo"
 }
 col() { SQL "select password_reset_requested_at as t, must_change_password as m from \"user\" where id='$ID_A'" | jq -r ".[0].$1"; }
@@ -82,6 +83,17 @@ for _ in $(seq 1 10); do LAST=$(ask "t_${SET}_nikdo" "$IP3" "$TMP/rl"); done
 check "10. žádost z jedné IP" "$LAST" 200
 check "11. žádost z jedné IP" "$(ask "t_${SET}_nikdo" "$IP3" "$TMP/rl")" 429
 check "jiná IP dál projde" "$(ask "t_${SET}_nikdo" "$IP2" "$TMP/rl")" 200
+# podvržená X-Forwarded-For vedle CF-Connecting-IP nic nezmění (klíč je CF-Connecting-IP)
+SPOOF="10.$((RANDOM % 250)).$((RANDOM % 250)).$((RANDOM % 250))"
+check "podvržená X-Forwarded-For limit neobejde" "$(curl -s -o "$TMP/rl" -w '%{http_code}' -H 'Content-Type: application/json' \
+  -H "CF-Connecting-IP: $IP3" -H "X-Forwarded-For: $SPOOF" -d '{"username":"t_x"}' "$BASE_URL/api/zapomenute-heslo")" 429
+# bez CF-Connecting-IP se X-Forwarded-For s více hodnotami nebere (první hodnotu si klient vymyslí)
+IP4="10.$((RANDOM % 250)).$((RANDOM % 250)).$((RANDOM % 250))"
+for _ in $(seq 1 10); do curl -s -o /dev/null -H 'Content-Type: application/json' -H "X-Forwarded-For: $IP4" -d '{"username":"t_x"}' "$BASE_URL/api/zapomenute-heslo"; done
+check "jediná X-Forwarded-For bez CF (LAN): 11. žádost" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -H "X-Forwarded-For: $IP4" -d '{"username":"t_x"}' "$BASE_URL/api/zapomenute-heslo")" 429
+check "první hodnota X-Forwarded-For se nebere" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -H "X-Forwarded-For: $IP4, 10.0.0.1" -d '{"username":"t_x"}' "$BASE_URL/api/zapomenute-heslo")" 200
 
 echo
 echo "Zapomenuté heslo: $PASS ok, $FAIL chyb"

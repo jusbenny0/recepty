@@ -5,6 +5,7 @@ import { bearer } from "better-auth/plugins/bearer";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
+import { CLIENT_IP_HEADERS } from "@/lib/client-ip";
 
 const baseURL = resolveAuthBaseUrl();
 
@@ -44,6 +45,12 @@ export const auth = betterAuth({
     enabled: true,
     disableSignUp: true,
   },
+  // Přihlášení vydrží rok (výchozí je 7 dní). Platnost v DB se při používání posune nejvýš jednou
+  // za den (updateAge); týká se webu (cookie) i appky (stejná relace přes bearer token).
+  session: {
+    expiresIn: 60 * 60 * 24 * 365,
+    updateAge: 60 * 60 * 24,
+  },
   plugins: [
     username({
       usernameValidator: (u) => /^[\p{L}\p{N}_.\s-]+$/u.test(u),
@@ -71,6 +78,11 @@ export const auth = betterAuth({
     },
   },
   advanced: {
+    // IP klienta pro limit přihlášení: hlavička od Cloudflare (viz src/lib/client-ip.ts).
+    // Bez ní by podvržená X-Forwarded-For poslala všechny do jednoho společného koše.
+    ipAddress: {
+      ipAddressHeaders: CLIENT_IP_HEADERS,
+    },
     useSecureCookies: baseURL.startsWith("https://"),
     defaultCookieAttributes: {
       httpOnly: true,
