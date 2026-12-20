@@ -99,6 +99,9 @@ export interface ApiRecipe {
   instructions: string;
   photo_key: string;
   photo_placeholder: boolean;
+  /** stránka zdroje fotky doplněné z webu a „autor, licence“; jinak null */
+  photo_source: string | null;
+  photo_credit: string | null;
   tags: string[];
   servings: number;
   prep_minutes: number | null;
@@ -118,7 +121,7 @@ export interface ApiRecipe {
 export async function loadApiRecipes(ids: number[], userId: string, now: Date): Promise<ApiRecipe[]> {
   if (ids.length === 0) return [];
   const res = await pool.query(
-    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.photo_key, r.photo_placeholder,
+    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit,
             r.tags, r.servings, r.prep_minutes, r.user_id, r.visibility, r.created_at, r.updated_at,
             (f.id IS NOT NULL) AS is_favorite
      FROM recipes r
@@ -137,6 +140,8 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
       instructions: r.instructions,
       photo_key: r.photo_key,
       photo_placeholder: Boolean(r.photo_placeholder),
+      photo_source: r.photo_source ?? null,
+      photo_credit: r.photo_credit ?? null,
       tags: r.tags ?? [],
       servings: r.servings,
       prep_minutes: r.prep_minutes,

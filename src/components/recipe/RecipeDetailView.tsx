@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import { PhotoCredit } from "./PhotoCredit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -71,6 +72,8 @@ interface RecipeData {
   updated_at: Date | string;
   prep_minutes?: number | null;
   photo_placeholder?: boolean;
+  photo_source?: string | null;
+  photo_credit?: string | null;
 }
 
 interface RecipeDetailViewProps {
@@ -987,6 +990,9 @@ export function RecipeDetailView({
                   unoptimized
                 />
               </div>
+            )}
+            {!showPhotoPlaceholder && !selectedVariation?.photo_key && (
+              <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} />
             )}
             {selectedVariation && (
               <p className="mt-2 text-sm text-ink-3">

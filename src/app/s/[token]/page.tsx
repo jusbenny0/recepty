@@ -8,6 +8,7 @@ import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { RecipePrintSheet } from "@/components/recipe/RecipePrintSheet";
 import { PrintButton } from "./PrintButton";
+import { PhotoCredit } from "@/components/recipe/PhotoCredit";
 
 /**
  * Veřejná stránka sdíleného receptu /s/<token> (plán 5.8): jen pro čtení, bez přihlášení.
@@ -68,6 +69,7 @@ export default async function SharedRecipePage({ params }: Params) {
                 className="aspect-4/3 w-full rounded-sm bg-wash object-cover"
               />
             )}
+            {photoSrc && <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} className="-mt-1 text-sm text-ink-3" />}
             <h1 className="font-heading text-[28px] font-semibold leading-[1.1] text-ink break-words [overflow-wrap:anywhere] lg:text-[40px]">
               {recipe.title}
             </h1>

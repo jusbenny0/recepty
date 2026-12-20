@@ -6,7 +6,7 @@
 import { tagKeys } from "@/lib/tag-labels";
 import sharp from "sharp";
 
-const BARVY = ["#9c3b22", "#2a1a12", "#5c4436", "#7a4a26", "#6e2a18", "#4a3326"];
+export const BARVY = ["#9c3b22", "#2a1a12", "#5c4436", "#7a4a26", "#6e2a18", "#4a3326"];
 
 function escapeXml(s: string) {
   return s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);

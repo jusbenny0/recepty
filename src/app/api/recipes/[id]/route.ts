@@ -265,6 +265,8 @@ export async function PATCH(
         newPhotoKey = await processAndSavePhoto(buffer, { userId: currentUser.id });
         updateData.photo_key = newPhotoKey;
         updateData.photo_placeholder = false;
+        updateData.photo_source = null;
+        updateData.photo_credit = null;
       }
 
       const rawPrep = formData.get("prep_minutes");
