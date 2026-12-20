@@ -1,10 +1,12 @@
-# Receptář pro kohokoli: návrh a stav (D1, D2 a D3 jsou implementované ve větvi `produkce`, zbytek je návrh)
+# Receptář pro kohokoli: návrh a stav (D1–D4 jsou implementované ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
 
 Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v kódu a ověřená na kopii produkční DB (kap. 2.6), D2 hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 2.7), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
 `deploy/hermes/INSTALACE.md`). Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
+**Doplněk 20. 12. večer:** podle zadání jsou D1, D2 a D3 na produkci nasazené (`origin/master` 357bff7, z vývojového stroje neověřeno).
+D4 (e-maily zatím jen do logu, profil `/ucet`) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 3.5).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
 
@@ -54,7 +56,7 @@ Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Herme
   IP z `cf-connecting-ip` (`src/lib/client-ip.ts`). Vlastní API (`/api/recipes` apod.) limit nemá.
 - **CSRF / původ:** `trustedOrigins` přes `checkTrustedOrigin` (`src/lib/auth-origins.ts`), cookie `SameSite=Lax`, `Secure` při https.
   CSP jen jako Report-Only (`next.config.ts`).
-- **Proxy (`src/proxy.ts`):** bez přihlášení jen `/api/auth/*`, `/s/*`, `/zapomenute-heslo`, `/api/zapomenute-heslo`, `/login`.
+- **Proxy (`src/proxy.ts`):** bez přihlášení jen `/api/auth/*`, `/s/*`, `/zapomenute-heslo`, `/api/zapomenute-heslo`, `/login` (D3 přidala `/api/health`, D4 `/overeno` a `/reset-hesla`).
 - **Migrace:** `src/scripts/migrate-appka.ts`, idempotentní a aditivní, spouští ji `scripts/nasadit.sh` (krok 5).
 - **Nasazení:** `scripts/nasadit.sh` na Hermesovi: záloha `pg_dump -Fc` do `recepty-zalohy/`, ff-merge `origin/master`, install, migrace, build do
   `.next-new`, výměna, kontrola `/login` 200 a `/api/recipes` 401, při chybě návrat **jen buildu** (DB se nevrací).
@@ -433,6 +435,82 @@ Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [ne
 - Záznamy v Cloudflare **bez proxy** (šedý mráček).
 - Resend: bezplatný tarif řádově 3 000 e-mailů / měsíc, 100 / den [neověřeno], pro start stačí.
 
+### 3.5 D4: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+**Co je v kódu.**
+- **Odesílání** `src/lib/email.ts` (`posliEmail`): s `RESEND_API_KEY` Resend přes `fetch` (bez nové závislosti, timeout 10 s, `from` = `EMAIL_FROM`,
+  výchozí `Receptář <no-reply@send.bmq.cz>`, `reply_to` = `EMAIL_REPLY_TO`, výchozí `adam@bmq.cz`). Bez klíče jen řádek do logu
+  `[email] <šablona> (účet <id>, adresa na <doména>): neodesláno, chybí RESEND_API_KEY (jen log).` Odkaz s tokenem se připíše **jen mimo produkci**
+  (dev, testy); v produkci v logu nikdy token ani celá adresa (kap. 8), jen id účtu a doména. Adresy v doméně `.local` (i subdomény) se nepošlou nikdy,
+  ani s klíčem. Funkce nikdy nevyhodí výjimku (chyba Resendu = `HTTP <kód>` do logu, tělo odpovědi se neloguje). Klíč se čte při každém volání
+  (doplnit do `.env` a restartovat službu). `emailyZapnute()` = klíč je, nebo nejde o produkci.
+- **Šablony** `src/lib/email-sablony.ts`: `overeni`, `resetHesla` (platí 1 h), `zmenaEmailu` (24 h). Text + HTML (tabulky, inline styly, barvy Cihlová,
+  bez obrázků a sledování, proměnné escapované), vykání, bez emoji, věta „Pokud jste o nic nežádali, e-mail ignorujte.“
+- **Better Auth** (`src/lib/auth.ts`): `requireEmailVerification`, `minPasswordLength: 8`, `revokeSessionsOnPasswordReset`, `resetPasswordTokenExpiresIn` 1 h,
+  `sendResetPassword`, `onPasswordReset` (vynuluje `must_change_password` a `password_reset_requested_at`, jinak by proxy po resetu poslala na `/set-password`),
+  `emailVerification` (24 h, `autoSignInAfterVerification`, jedna `sendVerificationEmail` pro ověření i změnu: šablonu určí `updateTo` v tokenu),
+  `user.changeEmail.enabled` **bez** `sendChangeEmailConfirmation` (2.5), `mustChangePassword` `defaultValue: false` (Správa ho dál nastavuje výslovně).
+  Registrace dál `disableSignUp: true` (D7).
+- **Zapomenuté heslo** (`src/lib/zapomenute-heslo.ts`, `POST /api/zapomenute-heslo`): tělo `{ identifikator }`, staré `{ username }` dál platí.
+  Jméno nebo e-mail → účet se skutečným ověřeným e-mailem a `emailyZapnute()` dostane odkaz (`requestPasswordReset`, `redirectTo: "/reset-hesla"`),
+  ostatní (účty `@recepty.local`, nebo produkce bez klíče) žádost správci jako dřív, neexistující nic. Odpověď je vždy stejná:
+  „Žádost jsme přijali. Pokud máte u účtu e-mail, poslali jsme vám na něj odkaz na nové heslo. Jinak vám správce nastaví dočasné heslo, …“
+  Limit 10 / 15 min / IP beze změny, navíc nejvýš 3 odkazy e-mailem / h na účet (tiše, stejná odpověď).
+- **Stránky** (bez přihlášení přesnou shodou v `src/proxy.ts`, s `Referrer-Policy: no-referrer` a `no-store`, protože token je v adrese):
+  `/reset-hesla?token=…` (nové heslo 2×, min. 8 znaků; bez tokenu nebo s `?error=` hláška a odkaz na nový), `/overeno` (`?co=email` po změně e-mailu,
+  chyby `TOKEN_EXPIRED`, `INVALID_TOKEN`, `USER_NOT_FOUND`, `INVALID_USER` česky). `/zapomenute-heslo`: pole „Uživatelské jméno nebo e-mail“.
+  `/ucet` (přihlášení): jméno, e-mail (adresa `@recepty.local` se neukazuje, účet je „bez e-mailu“; formulář „Doplnit / Změnit e-mail“ → odkaz na novou adresu,
+  v produkci bez klíče místo formuláře věta „Posílání e-mailů zatím není zapnuté“), změna hesla (současné + nové 2×, ostatní zařízení zůstanou přihlášená),
+  „Odhlásit se“. Přihlášení na webu: pole „Uživatelské jméno nebo e-mail“, s `@` → `/sign-in/email` (2.5).
+- **Lišta:** odkaz „Účet“. Na mobilu (< 640 px) je „Odhlásit“ jen na stránce Můj účet (jinak by se lišta správce s „Přidat“ nevešla na 320 a 390 px),
+  popisek „Náhodný recept“ je do 1024 px zkrácený na „Náhodný“, mezery mezi akcemi od 768 px. Ověřeno: nic nepřetéká na 320, 379, 390, 639, 640, 700, 768, 1024 px.
+- **Hesla:** minimum 8 znaků i ve Správě (`createUser`, `resetUserPassword`), v `/set-password` a v jejich formulářích. Stávající kratší hesla dál fungují
+  (přihlášení délku nekontroluje, ověřeno v `node_modules/better-auth`: `assertPasswordNotTooShort` jen u registrace, resetu, změny a nastavení hesla).
+- **Migrace žádná.** `must_change_password` má v DB výchozí `false` už dnes, tabulka `verification` existuje (kap. 1). `migrate-appka.ts` beze změny.
+
+**Odchylky od plánu (rozhodnuté při implementaci):**
+- Limit „3 / h na identifikátor“ z 3.3 je **na účet a jen pro odkazy e-mailem**, tiše. Žádosti správci dál hlídá 10min prodleva v DB a limit IP
+  (původní `test-zapomenute-heslo.sh` posílá na jedno jméno 4 žádosti a čeká přepsání času).
+- Turnstile v `/api/zapomenute-heslo` až s D7 (bez klíče nejde ověřit).
+- Text odpovědi na zapomenuté heslo je nový (jedna věta pro obě cesty); v `test-zapomenute-heslo.sh` se změnil jen očekávaný text.
+- Přihlášení e-mailem na webu je hotové už v D4 (2.5 neurčuje dávku); appka v D8.
+- `uzMateUcet`, `sendOnSignUp`, `onExistingUserSignUp` až s registrací v D7. Denní limit `change-email` na účet (5.2) až v D7, do té doby jen výchozí limit Better Auth.
+- Produkce bez klíče: e-mail nejde doplnit a zapomenuté heslo jde vždy správci (odkaz by nikam nedošel). Kdo si e-mail doplní v dev/testu, nic se neodešle.
+- Profil zatím bez změny jména pro zobrazení.
+
+**Testy (lokálně 20. 12., testovací DB `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-email.ts` (nový, v `test-all.sh`) 125 ok:
+log bez klíče (dev s odkazem, produkce bez tokenu a bez adresy), `@recepty.local` a `*.local` se nepošlou ani s klíčem, tvar požadavku na Resend
+s podvrženým `fetch` (URL, Bearer, `to`, `from`, `reply_to`, timeout), chyba 500 i síťová chyba nic neshodí, šablony (bez emoji, escapování, platnost);
+přes HTTP: stejná odpověď pro jméno, e-mail, `@recepty.local`, neexistující jméno i adresu, odkaz jen účtu se skutečným e-mailem, limit 3 odkazy / h,
+reset tokenem (přesměrování na `/reset-hesla?token=`, 7 znaků odmítnuto, token jen jednou, relace zrušené, `must_change_password` a žádost vynulované),
+přihlášení jménem i e-mailem, staré 6znakové heslo dál funguje, registrace 400; `/ucet`, `/reset-hesla`, `/overeno` (hlavičky), změna hesla v profilu;
+změna e-mailu ověřeného účtu: jediný e-mail jde na novou adresu, e-mail se změní až po kliknutí a zůstane ověřený, odkaz podruhé neplatí,
+doplnění e-mailu účtu `@recepty.local`, obsazená adresa nic nepošle ani neprozradí. Celý `scripts/test-all.sh`, `tsc`, `eslint`, `npm run build` OK.
+Resend sám **neověřený** (bez klíče a účtu se nic neodeslalo; pole `reply_to` podle dokumentace Resendu [neověřeno]).
+
+**Nasazení** (provede hlavní session po Adamově „ano“: merge `produkce` → `master`, na Hermesovi `scripts/nasadit.sh`). Nové proměnné nejsou potřeba.
+Před nasazením na Hermesovi jen čtení:
+```sql
+SELECT count(*) FROM "user" WHERE NOT email_verified;            -- čekáno 0 (requireEmailVerification by takový účet nepustil ani jménem)
+SELECT count(*) FROM "user" WHERE email NOT LIKE '%@recepty.local'; -- čekáno 0 (jen pro přehled: nikdo zatím nemá skutečný e-mail)
+```
+Krok 5 `nasadit.sh` (migrace) nevypíše nic nového. Po nasazení:
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/reset-hesla   # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/overeno       # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/ucet          # 307 (na /login)
+journalctl -u recepty --since -10min | grep -c '\[email\]'                    # 0 (nikdo nic nežádal)
+```
+**Kontrola po nasazení (2 min, Adam a Lenka):** oba se přihlásí jménem na webu i v appce; v liště je „Účet“, stránka Můj účet ukazuje jméno,
+„Zatím nemáte e-mail“ a „Posílání e-mailů zatím není zapnuté“; změna hesla (nové aspoň 8 znaků) projde a appka zůstane přihlášená;
+„Zapomněla jste heslo?“ s vymyšleným jménem vrátí „Žádost jsme přijali…“. Žádost se skutečným jménem by ve Správě založila žádost o heslo, tu pak správce zruší resetem.
+
+**Návrat:** jen build (návrat v `nasadit.sh`), DB D4 nemění. Řádky v `verification` (nepoužité tokeny) starému buildu nevadí. Hesla změněná po D4 platí dál.
+
+**Až bude Resend (krok pro Adama):** účet Resend, doména `send.bmq.cz` a DNS podle 3.4, API klíč do `.env` na Hermesovi (`RESEND_API_KEY=…`,
+volitelně `EMAIL_FROM`, `EMAIL_REPLY_TO`), restart služby `recepty`. Ověření: v Mém účtu doplnit vlastní e-mail, přijde „Potvrďte nový e-mail“
+(zkontrolovat i složku spam), po kliknutí `/overeno`, pak „Zapomněla jste heslo?“ s e-mailem → odkaz → `/reset-hesla`. V logu `[email] … odesláno.`
+Bez téhle zkoušky je odesílání **neověřené**.
+
 ---
 
 ## 4. Skupiny a pozvánky
@@ -643,7 +721,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | **D1 model** (**hotovo v kódu 20. 12.**, ověřeno na kopii produkce, kap. 2.6; nasazení čeká) | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`), `src/lib/rodina.ts`, `POST /api/recipes`, `copyRecipe`, `createUser` | `scripts/test-model.ts` + `scripts/test-model.sh` (místo `test-migrace-skupiny.ts`): 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
 | **D2 přístup** (po D1; **hotovo v kódu 20. 12.**, ověřeno na testovací DB, kap. 2.7; nasazení čeká) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.7 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
 | **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
-| **D4 e-mail** (po D2) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
+| **D4 e-mail** (po D2; hotovo v kódu 20. 12., kap. 3.5) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
 | **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
 | **D6 GDPR + stránky** (po D4) | smazání účtu, export, `/podminky` (osnova k obsahu uživatelů v 6.3), `/soukromi`, `terms_accepted_at`, věta o právech k fotce u nahrání | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty (O2, O3, O6 rozhodnuté) |
 | **D7 registrace = spuštění** (po D2–D6) | `/registrace`, Turnstile, hook „po chybách“, limity a kvóty (5.2–5.3), CSP, Origin kontrola v proxy, `REGISTRACE=zapnuta` | `src/lib/auth.ts`, `src/lib/prihlaseni-limit.ts`, `src/app/registrace/page.tsx`, `src/app/login/…`, `next.config.ts`, `src/proxy.ts`, `src/app/api/recipes/**` | `scripts/test-registrace.ts`: registrace → e-mail → ověření → přihlášení; duplicitní e-mail stejná odpověď; bez captcha 403; 6. chybné přihlášení chce captcha; kvóta 413; nový účet nevidí Rodinu | **vysoké** (otevření světu). Vypínač `REGISTRACE` | Turnstile site + secret klíč do `.env`; ruční zkouška registrace cizím e-mailem; „ano“ ke spuštění |

@@ -49,7 +49,7 @@ S2=$(ask "t_${SET}_neexistuje_$RANDOM" "$IP" "$TMP/r2")
 check "status existující" "$S1" 200
 check "status neexistující" "$S2" 200
 if cmp -s "$TMP/r1" "$TMP/r2"; then ok "těla odpovědí bajtově shodná"; else bad "těla se liší: $(cat "$TMP/r1") × $(cat "$TMP/r2")"; fi
-jq -e '.message | test("Správce dostal žádost")' "$TMP/r1" >/dev/null && ok "text odpovědi" || bad "text odpovědi: $(cat "$TMP/r1")"
+jq -e '.message | test("Žádost jsme přijali")' "$TMP/r1" >/dev/null && ok "text odpovědi" || bad "text odpovědi: $(cat "$TMP/r1")"
 # velká písmena a mezery: normalizace jako při přihlášení
 S3=$(ask "  ${NAME_A^^}  " "$IP" "$TMP/r3")
 cmp -s "$TMP/r1" "$TMP/r3" && ok "jméno velkými písmeny: stejná odpověď" || bad "jméno velkými písmeny: jiná odpověď"

@@ -24,16 +24,16 @@ export function LoginForm() {
 
     const cleanUsername = username.trim();
     if (!cleanUsername || !password) {
-      setError("Zadejte uživatelské jméno a heslo.");
+      setError("Zadejte uživatelské jméno nebo e-mail a heslo.");
       setLoading(false);
       return;
     }
 
     try {
-      const res = await signIn.username({
-        username: cleanUsername,
-        password,
-      });
+      // D4: s „@“ přihlášení e-mailem (ověřený e-mail z profilu), jinak jménem jako dřív.
+      const res = cleanUsername.includes("@")
+        ? await signIn.email({ email: cleanUsername.toLowerCase(), password })
+        : await signIn.username({ username: cleanUsername, password });
 
       if (res?.error) {
         // Text z knihovny (anglicky) se nikdy neukazuje, jen česká hláška podle stavu (N13a).
@@ -41,9 +41,11 @@ export function LoginForm() {
         setError(
           status === 429
             ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím za chvíli znovu."
-            : status >= 400 && status < 500
-              ? "Nesprávné přihlašovací údaje (uživatelské jméno nebo heslo)."
-              : "Přihlášení se nepovedlo. Zkuste to prosím znovu."
+            : res.error.code === "EMAIL_NOT_VERIFIED"
+              ? "E-mail u účtu ještě není potvrzený. Přihlaste se uživatelským jménem."
+              : status >= 400 && status < 500
+                ? "Nesprávné přihlašovací údaje (uživatelské jméno, e-mail nebo heslo)."
+                : "Přihlášení se nepovedlo. Zkuste to prosím znovu."
         );
         setLoading(false);
         return;
@@ -82,7 +84,7 @@ export function LoginForm() {
 
         <form onSubmit={handleLogin} className="mt-7 space-y-5">
           <div className="space-y-1.5">
-            <Label htmlFor="username">Uživatelské jméno</Label>
+            <Label htmlFor="username">Uživatelské jméno nebo e-mail</Label>
             <Input
               id="username"
               type="text"
