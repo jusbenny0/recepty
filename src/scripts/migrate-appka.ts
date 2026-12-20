@@ -6,6 +6,9 @@
  * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
  * - sloupec "user".password_reset_requested_at (žádost „Zapomněla jste heslo?“).
  * - sloupec recipes.deleted_at a částečný index (Koš: odstraněné recepty, 30 dní na obnovení).
+ * - D1 (docs/PRODUKCE.md kap. 2.2, 2.4): tabulky groups, group_members, group_invites, uploads, app_migrations,
+ *   sloupec recipes.group_id; datový krok „Rodina“ (jednorázový, hlídá ho app_migrations) a doplnění uploads.
+ *   Sloupec visibility ani CHECK recipes_visibility_check se v D1 nemění (převod public → group je D2).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -13,9 +16,28 @@
  * `migrateAppka(client)` transakci neotevírá: volá ji migrate.ts uvnitř své
  * transakce (krok 9); samostatné spuštění si transakci otevře samo.
  */
+import fs from "fs/promises";
+import path from "path";
 import type { PoolClient } from "pg";
 
-export async function migrateAppka(client: PoolClient): Promise<void> {
+/** Jednorázový datový krok D1 (kroky 1–3 v PRODUKCE.md 2.4). */
+export const MIGRACE_RODINA = "skupina-rodina";
+
+export interface D1Stats {
+  /** "hotovo" = jednorázový krok proběhl teď, "uz-bylo" = byl zapsaný dřív, "preskoceno" = prázdná DB bez účtů */
+  rodina: "hotovo" | "uz-bylo" | "preskoceno";
+  clenove: number;
+  receptySkupinou: number;
+  /** recepty doplněné opakovatelným krokem (člen Rodiny, group_id NULL) */
+  doplnenoReceptu: number;
+  uploadsNove: number;
+  uploadsChybiSoubor: number;
+}
+
+export async function migrateAppka(
+  client: PoolClient,
+  opts: { uploadDir?: string; log?: (msg: string) => void } = {},
+): Promise<D1Stats> {
   // recipe_decisions
   await client.query(`
     CREATE TABLE IF NOT EXISTS recipe_decisions (
@@ -117,6 +139,213 @@ export async function migrateAppka(client: PoolClient): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_recipes_deleted_at
       ON recipes (deleted_at) WHERE deleted_at IS NOT NULL;
   `);
+
+  await migrateD1Schema(client);
+  return migrateD1Data(client, opts);
+}
+
+/** D1: nové tabulky a sloupec recipes.group_id (jen CREATE … IF NOT EXISTS / ADD COLUMN IF NOT EXISTS). */
+export async function migrateD1Schema(client: PoolClient): Promise<void> {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS groups (
+      id serial PRIMARY KEY,
+      name text NOT NULL,
+      created_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      legacy_family boolean NOT NULL DEFAULT false,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      updated_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      CONSTRAINT groups_name_check CHECK (char_length(name) BETWEEN 1 AND 80)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS groups_one_legacy_family
+      ON groups (legacy_family) WHERE legacy_family;
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS group_members (
+      group_id integer NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      role text NOT NULL DEFAULT 'member',
+      joined_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      CONSTRAINT group_members_pkey PRIMARY KEY (group_id, user_id),
+      CONSTRAINT group_members_role_check CHECK (role IN ('owner', 'admin', 'member'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS group_members_one_owner
+      ON group_members (group_id) WHERE role = 'owner';
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS group_invites (
+      id serial PRIMARY KEY,
+      group_id integer NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      email text,
+      role text NOT NULL DEFAULT 'member',
+      created_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      expires_at timestamp with time zone NOT NULL,
+      max_uses integer NOT NULL DEFAULT 1,
+      uses integer NOT NULL DEFAULT 0,
+      revoked_at timestamp with time zone,
+      CONSTRAINT group_invites_role_check CHECK (role IN ('admin', 'member')),
+      CONSTRAINT group_invites_max_uses_check CHECK (max_uses BETWEEN 1 AND 20)
+    );
+    CREATE INDEX IF NOT EXISTS idx_group_invites_group ON group_invites (group_id);
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS uploads (
+      key text PRIMARY KEY,
+      user_id text REFERENCES "user"(id) ON DELETE SET NULL,
+      bytes integer NOT NULL,
+      placeholder boolean NOT NULL DEFAULT false,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads (user_id);
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      name text PRIMARY KEY,
+      done_at timestamp with time zone NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await client.query(`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS group_id integer;`);
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipes_group_id_groups_id_fk') THEN
+        ALTER TABLE recipes ADD CONSTRAINT recipes_group_id_groups_id_fk
+          FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL;
+      END IF;
+    END $$;
+    CREATE INDEX IF NOT EXISTS idx_recipes_group_id
+      ON recipes (group_id) WHERE group_id IS NOT NULL;
+  `);
+}
+
+/**
+ * D1: data (PRODUKCE.md 2.4). Žádná ID ani jména účtů v kódu, vše najdou dotazy.
+ * 1–3 jednorázově (app_migrations 'skupina-rodina'):
+ *   - předpoklad: recepty má nejvýš jeden vlastník, jinak chyba (transakce se vrátí, nic se nezmění);
+ *   - prázdná DB bez účtů: krok se přeskočí a nezapíše (proběhne při dalším spuštění, až účty budou);
+ *   - skupina „Rodina“ (legacy_family), created_by = vlastník receptů (bez receptů nejstarší admin, jinak nejstarší účet);
+ *   - členové: všechny účty v okamžiku migrace, vlastník receptů 'owner', ostatní 'admin';
+ *   - recepty: group_id Rodiny, když jsou 'public' nebo patří členovi. visibility beze změny (převod je D2).
+ * Opakovaně při každém běhu (idempotentní):
+ *   - recept člena Rodiny bez group_id dostane group_id (pojistka pro recepty uložené starým buildem během nasazení;
+ *     D2 musí tenhle krok zamknout, až členství začne mít význam a lidé budou moct Rodinu opustit);
+ *   - uploads: řádek pro každou fotku, na kterou odkazuje recept nebo variace a ještě v uploads není
+ *     (velikost = plná + náhled z disku; chybějící soubor se přeskočí a jen spočítá).
+ */
+export async function migrateD1Data(
+  client: PoolClient,
+  opts: { uploadDir?: string; log?: (msg: string) => void } = {},
+): Promise<D1Stats> {
+  const log = opts.log ?? (() => {});
+  const stats: D1Stats = { rodina: "uz-bylo", clenove: 0, receptySkupinou: 0, doplnenoReceptu: 0, uploadsNove: 0, uploadsChybiSoubor: 0 };
+
+  const done = await client.query(`SELECT 1 FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]);
+  if (done.rowCount === 0) {
+    const users = await client.query<{ n: string }>(`SELECT count(*) AS n FROM "user"`);
+    if (Number(users.rows[0].n) === 0) {
+      stats.rodina = "preskoceno";
+      log("Rodina: v DB není žádný účet, krok se přeskočil (proběhne při dalším spuštění).");
+    } else {
+      const owners = await client.query<{ user_id: string }>(
+        `SELECT DISTINCT user_id FROM recipes WHERE user_id IS NOT NULL`
+      );
+      if (owners.rows.length > 1) {
+        throw new Error(
+          `D1 Rodina: recepty mají ${owners.rows.length} vlastníky, návrh počítá s jedním. Nic se nezměnilo, rozhodnout ručně.`
+        );
+      }
+      await client.query(`
+        INSERT INTO groups (name, created_by, legacy_family)
+        SELECT 'Rodina',
+               coalesce(
+                 (SELECT user_id FROM recipes WHERE user_id IS NOT NULL LIMIT 1),
+                 (SELECT id FROM "user" ORDER BY is_admin DESC, created_at, id LIMIT 1)
+               ),
+               true
+        WHERE NOT EXISTS (SELECT 1 FROM groups WHERE legacy_family)
+      `);
+      const members = await client.query(`
+        INSERT INTO group_members (group_id, user_id, role)
+        SELECT g.id, u.id, CASE WHEN u.id = g.created_by THEN 'owner' ELSE 'admin' END
+        FROM groups g CROSS JOIN "user" u
+        WHERE g.legacy_family
+        ON CONFLICT (group_id, user_id) DO NOTHING
+      `);
+      const recs = await client.query(`
+        UPDATE recipes r SET group_id = g.id
+        FROM groups g
+        WHERE g.legacy_family AND r.group_id IS NULL
+          AND (r.visibility = 'public'
+               OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = r.user_id))
+      `);
+      await client.query(`INSERT INTO app_migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`, [MIGRACE_RODINA]);
+      stats.rodina = "hotovo";
+      stats.clenove = members.rowCount ?? 0;
+      stats.receptySkupinou = recs.rowCount ?? 0;
+      log(`Rodina: založena, členů ${stats.clenove}, receptů se skupinou ${stats.receptySkupinou}.`);
+    }
+  }
+
+  const doplnit = await client.query(`
+    UPDATE recipes r SET group_id = g.id
+    FROM groups g
+    WHERE g.legacy_family AND r.group_id IS NULL
+      AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = r.user_id)
+  `);
+  stats.doplnenoReceptu = doplnit.rowCount ?? 0;
+  if (stats.rodina === "uz-bylo" && stats.doplnenoReceptu > 0) {
+    log(`Rodina: doplněno group_id u ${stats.doplnenoReceptu} receptů členů.`);
+  }
+
+  // uploads ze stávajících fotek (jen klíče, které v uploads ještě nejsou)
+  const uploadDir = opts.uploadDir ?? process.env.MIGRATE_UPLOAD_DIR ?? path.join(process.cwd(), "data", "uploads");
+  const missing = await client.query<{ key: string; user_id: string | null; placeholder: boolean }>(`
+    SELECT DISTINCT ON (k.key) k.key, k.user_id, k.placeholder
+    FROM (
+      SELECT r.photo_key AS key, r.user_id, r.photo_placeholder AS placeholder, 0 AS pri, r.id AS ord
+      FROM recipes r WHERE r.photo_key IS NOT NULL AND r.photo_key <> ''
+      UNION ALL
+      SELECT v.photo_key, coalesce(v.created_by, r.user_id), false, 1, v.id
+      FROM recipe_variations v JOIN recipes r ON r.id = v.recipe_id
+      WHERE v.photo_key IS NOT NULL AND v.photo_key <> ''
+    ) k
+    WHERE NOT EXISTS (SELECT 1 FROM uploads u WHERE u.key = k.key)
+    ORDER BY k.key, k.pri, k.ord
+  `);
+  for (const row of missing.rows) {
+    const safe = path.basename(row.key);
+    const full = await fileSize(path.join(uploadDir, safe));
+    if (full === null) {
+      stats.uploadsChybiSoubor++;
+      continue;
+    }
+    const thumb = (await fileSize(path.join(uploadDir, "thumb", safe))) ?? 0;
+    const ins = await client.query(
+      `INSERT INTO uploads (key, user_id, bytes, placeholder) VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING`,
+      [row.key, row.user_id, full + thumb, row.placeholder]
+    );
+    stats.uploadsNove += ins.rowCount ?? 0;
+  }
+  if (stats.uploadsNove > 0 || stats.uploadsChybiSoubor > 0) {
+    log(`uploads: nově ${stats.uploadsNove}, soubor chybí ${stats.uploadsChybiSoubor} (adresář ${uploadDir}).`);
+  }
+  return stats;
+}
+
+async function fileSize(p: string): Promise<number | null> {
+  try {
+    const st = await fs.stat(p);
+    return st.isFile() ? st.size : null;
+  } catch {
+    return null;
+  }
 }
 
 async function runStandalone() {
@@ -125,7 +354,7 @@ async function runStandalone() {
   try {
     console.log("[MIGRATE-APPKA] Migrace pro mobilní appku…");
     await client.query("BEGIN");
-    await migrateAppka(client);
+    await migrateAppka(client, { log: (m) => console.log(`[MIGRATE-APPKA] ${m}`) });
     await client.query("COMMIT");
     console.log("[MIGRATE-APPKA] Hotovo.");
   } catch (err) {

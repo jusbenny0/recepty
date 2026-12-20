@@ -5,6 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { recipes, recipeVariations, user as userTable } from "@/db/schema";
 import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
+import { familyGroupIdFor } from "@/lib/rodina";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
 import { getRecipeAccess, type AccessViewer } from "@/lib/recipe-access";
 import { normalizeTags } from "@/lib/recipe-input";
@@ -132,19 +133,20 @@ export async function copyRecipe(
 
   const created: string[] = [];
   try {
-    let photoKey = await copyPhotoFile(source.photo_key);
+    let photoKey = await copyPhotoFile(source.photo_key, { userId: viewer.id, placeholder: source.photo_placeholder });
     let placeholder = source.photo_placeholder;
     if (!photoKey) {
       // zdrojový soubor chybí: kopie dostane zástupnou fotku
       photoKey = await processAndSavePhoto(
-        await placeholderPhoto(source.title, placeholderIndex(source.title), placeholderLabel(source.tags ?? []))
+        await placeholderPhoto(source.title, placeholderIndex(source.title), placeholderLabel(source.tags ?? [])),
+        { userId: viewer.id, placeholder: true }
       );
       placeholder = true;
     }
     created.push(photoKey);
     const variationPhotos = new Map<number, string | null>();
     for (const v of variations) {
-      const key = v.photo_key ? await copyPhotoFile(v.photo_key) : null;
+      const key = v.photo_key ? await copyPhotoFile(v.photo_key, { userId: viewer.id }) : null;
       if (key) created.push(key);
       variationPhotos.set(v.id, key);
     }
@@ -167,6 +169,8 @@ export async function copyRecipe(
           copied_from: source.id,
           copied_from_title: source.title,
           copied_from_owner: ownerLabel(owner),
+          // D1: kopie člena Rodiny patří do Rodiny jako každý jeho nový recept (zůstává soukromá)
+          group_id: familyGroupIdFor(viewer.id),
         })
         .returning({ id: recipes.id });
       if (variations.length > 0) {

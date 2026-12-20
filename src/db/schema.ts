@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export interface Ingredient {
@@ -111,12 +111,15 @@ export const recipes = pgTable('recipes', {
   copied_from_owner: text('copied_from_owner'),
   // Koš (migrace migrate-appka.ts): čas odstranění; NULL = recept žije. Po TRASH_DAYS se smaže natrvalo.
   deleted_at: timestamp('deleted_at', { withTimezone: true }),
+  // Skupina receptu (D1, migrace migrate-appka.ts). V D1 ji kód jen plní, nečte; význam dostane v D2 (visibility 'group').
+  group_id: integer('group_id').references((): AnyPgColumn => groups.id, { onDelete: 'set null' }),
 }, (table) => [
   check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
   check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
   index('idx_recipes_user_id').on(table.user_id),
   index('idx_recipes_visibility').on(table.visibility),
   index('idx_recipes_deleted_at').on(table.deleted_at).where(sql`${table.deleted_at} IS NOT NULL`),
+  index('idx_recipes_group_id').on(table.group_id).where(sql`${table.group_id} IS NOT NULL`),
 ]);
 
 export const recipeVariations = pgTable('recipe_variations', {
@@ -219,6 +222,84 @@ export const recipeEditors = pgTable('recipe_editors', {
   index('idx_recipe_editors_user_id').on(table.user_id),
 ]);
 
+// ==========================================
+// Skupiny, pozvánky, nahrané fotky (D1, docs/PRODUKCE.md kap. 2.2; SQL v src/scripts/migrate-appka.ts)
+// V D1 se tabulky jen plní (migrace, zakládání účtu a receptu, photos.ts); oprávnění z nich čte až D2.
+// ==========================================
+
+export const GROUP_ROLES = ['owner', 'admin', 'member'] as const;
+export type GroupRole = (typeof GROUP_ROLES)[number];
+
+export const groups = pgTable('groups', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  created_by: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  // true = skupina „Rodina“ z migrace stávajících dat (nejvýš jedna, hledá se podle příznaku, ne podle jména)
+  legacy_family: boolean('legacy_family').notNull().default(false),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check('groups_name_check', sql`char_length(${table.name}) BETWEEN 1 AND 80`),
+  uniqueIndex('groups_one_legacy_family').on(table.legacy_family).where(sql`${table.legacy_family}`),
+]);
+
+export const groupMembers = pgTable('group_members', {
+  group_id: integer('group_id')
+    .notNull()
+    .references(() => groups.id, { onDelete: 'cascade' }),
+  user_id: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  role: text('role').$type<GroupRole>().notNull().default('member'),
+  joined_at: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ name: 'group_members_pkey', columns: [table.group_id, table.user_id] }),
+  check('group_members_role_check', sql`${table.role} IN ('owner', 'admin', 'member')`),
+  index('idx_group_members_user').on(table.user_id),
+  uniqueIndex('group_members_one_owner').on(table.group_id).where(sql`${table.role} = 'owner'`),
+]);
+
+/** Pozvánky do skupiny (API přijde v D5). V DB jen sha256 tokenu, samotný token je jen v odkazu. */
+export const groupInvites = pgTable('group_invites', {
+  id: serial('id').primaryKey(),
+  group_id: integer('group_id')
+    .notNull()
+    .references(() => groups.id, { onDelete: 'cascade' }),
+  token_hash: text('token_hash').notNull().unique(),
+  // NULL = odkaz pro kohokoli, jinak jen pro tuhle adresu
+  email: text('email'),
+  role: text('role').$type<Exclude<GroupRole, 'owner'>>().notNull().default('member'),
+  created_by: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  max_uses: integer('max_uses').notNull().default(1),
+  uses: integer('uses').notNull().default(0),
+  revoked_at: timestamp('revoked_at', { withTimezone: true }),
+}, (table) => [
+  check('group_invites_role_check', sql`${table.role} IN ('admin', 'member')`),
+  check('group_invites_max_uses_check', sql`${table.max_uses} BETWEEN 1 AND 20`),
+  index('idx_group_invites_group').on(table.group_id),
+]);
+
+/** Nahrané fotky s vlastníkem a velikostí (kvóty, export, smazání účtu). key = photo_key (<uuid>.webp). */
+export const uploads = pgTable('uploads', {
+  key: text('key').primaryKey(),
+  user_id: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  // plná fotka + náhled v bajtech
+  bytes: integer('bytes').notNull(),
+  // zástupná (vygenerovaná) fotka, do kvóty se nepočítá
+  placeholder: boolean('placeholder').notNull().default(false),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('idx_uploads_user').on(table.user_id),
+]);
+
+/** Jednorázové datové migrace: zapsaný název = krok proběhl a migrate-appka.ts ho přeskočí. */
+export const appMigrations = pgTable('app_migrations', {
+  name: text('name').primaryKey(),
+  done_at: timestamp('done_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Recipe = typeof recipes.$inferSelect;
@@ -235,3 +316,11 @@ export type RecipeShare = typeof recipeShares.$inferSelect;
 export type NewRecipeShare = typeof recipeShares.$inferInsert;
 export type RecipeEditor = typeof recipeEditors.$inferSelect;
 export type NewRecipeEditor = typeof recipeEditors.$inferInsert;
+export type Group = typeof groups.$inferSelect;
+export type NewGroup = typeof groups.$inferInsert;
+export type GroupMember = typeof groupMembers.$inferSelect;
+export type NewGroupMember = typeof groupMembers.$inferInsert;
+export type GroupInvite = typeof groupInvites.$inferSelect;
+export type NewGroupInvite = typeof groupInvites.$inferInsert;
+export type Upload = typeof uploads.$inferSelect;
+export type NewUpload = typeof uploads.$inferInsert;

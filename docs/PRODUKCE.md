@@ -1,9 +1,9 @@
-# Receptář pro kohokoli: návrh a stav (D3 je implementovaná ve větvi `produkce`, zbytek je návrh)
+# Receptář pro kohokoli: návrh a stav (D1 a D3 jsou implementované ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
 
-Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
+Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v kódu a ověřená na kopii produkční DB (kap. 2.6), D3 hotová v kódu, na Hermesovi čeká na instalaci (kap. 7, 8,
 `deploy/hermes/INSTALACE.md`). Vychází z větve `produkce` (commit `1f6124e`, ten samý commit běží na produkci).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
@@ -223,6 +223,60 @@ UPDATE recipes SET visibility = 'private' WHERE visibility = 'public' AND group_
     na neexistující `@recepty.local`, proto `sendChangeEmailConfirmation` nenastavovat.
   - `sendResetPassword`, `sendVerificationEmail` a všechny šablony **nic neposílají** na adresy `@recepty.local` (jen log). Dokud účet nemá skutečný e-mail,
     funguje dnešní reset přes admina (`/api/zapomenute-heslo`).
+
+---
+
+### 2.6 D1: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+**Co je v kódu.** Schéma v `src/db/schema.ts` (`groups`, `groupMembers`, `groupInvites`, `uploads`, `appMigrations`, `recipes.group_id`),
+SQL v `src/scripts/migrate-appka.ts` (`migrateD1Schema`, `migrateD1Data`): jen `CREATE … IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, FK přes `DO $$ … IF NOT EXISTS`.
+`visibility` a CHECK `recipes_visibility_check` beze změny, oprávnění (`recipe-access.ts`) nové tabulky nečtou. O3 (štítek „Soukromé“) model nepotřebuje, je to jen UI v D2.
+
+**Odchylky od 2.4 (rozhodnuté při implementaci):**
+- Krok 0: víc vlastníků receptů = chyba a rollback (nic se nezmění, `nasadit.sh` skončí před buildem). Bez účtů (čerstvá DB) se krok přeskočí a **nezapíše**,
+  proběhne při dalším běhu. Bez receptů je zakladatelem Rodiny nejstarší admin.
+- Krok 3: `group_id` dostanou recepty `public` **nebo** recepty členů Rodiny (i soukromé). `group_id` je „domovská“ skupina, kdo recept vidí, určuje v D2 dál
+  `visibility`. Kdyby soukromý recept `group_id` neměl, po přepnutí na `public` mezi D1 a D2 by ho převod v D2 udělal soukromým.
+- Opakovaný krok při každém běhu: recept člena Rodiny bez `group_id` ho dostane (pojistka pro recepty uložené starým buildem během nasazení).
+  **D2/D5 ho musí zamknout** (`app_migrations`), až půjde Rodinu opustit, jinak by vracel do Rodiny recepty bývalého člena.
+- `uploads` se doplňují při každém běhu podle klíčů v DB (`recipes.photo_key`, `recipe_variations.photo_key`), ne průchodem adresáře. Velikost = plná + náhled
+  z `data/uploads` (jiný adresář: proměnná `MIGRATE_UPLOAD_DIR`). Chybějící soubor se přeskočí a vypíše počet. Vlastník fotky receptu = vlastník receptu,
+  fotky variace = `created_by` variace (jinak vlastník receptu).
+
+**Kód aplikace plní nové sloupce (chování se nemění, nic je nečte):**
+- `POST /api/recipes` a kopie (`copyRecipe`): `group_id` = Rodina, když je autor jejím členem (`familyGroupIdFor` v `src/lib/rodina.ts`), jinak NULL.
+  Kopie zůstává soukromá. Zdůvodnění: bez toho by recepty založené mezi D1 a D2 neměly skupinu a převod v D2 by je skryl rodině.
+- `createUser` (Správa): nový účet se ve stejné transakci přidá do Rodiny (správce aplikace s rolí `admin`, ostatní `member`). Dnes každý účet vidí všechny
+  „veřejné“ recepty, po D2 jen člen. Bez toho by účet založený mezi D1 a D2 po D2 recepty rodiny ztratil. Bez Rodiny (čerstvá DB) nic.
+- `src/lib/photos.ts`: `processAndSavePhoto` a `copyPhotoFile` zapíšou řádek do `uploads` (vlastník = kdo nahrál, velikost, příznak zástupné),
+  `deletePhotoFile` ho smaže. Zápis je best-effort: chyba se zaloguje a nahrávání nikdy neshodí.
+- Odpovědi API, které vracejí celý řádek receptu, mají navíc pole `group_id` (web ani appka ho nečtou).
+
+**Testy:** `scripts/test-model.ts` (bez serveru, v transakci s ROLLBACK: stav jako produkce, migrace 1× a 2×, počty, md5 receptů a CHECK beze změny,
+víc vlastníků = chyba, prázdná DB = přeskočeno) a `scripts/test-model.sh` (přes API: nový recept člena má `group_id`, nečlena NULL, kopie, `uploads` u nahrané,
+zástupné i kopírované fotky, smazání z Koše řádek uklidí). Obojí v `scripts/test-all.sh`. Testovací DB potřebuje předem `migrate-appka`.
+
+**Kopie produkce [prod] (20. 12., `pg_dump -Fc | pg_restore -f -` na Hermesovi, rourou do lokální DB, pak smazáno):** před migrací 164 receptů, 2 účty.
+Po 1. běhu: Rodina 1, členové 2 (vlastník receptů `owner`, admin `admin`), `group_id` u 164 z 164 receptů, `uploads` 172 řádků (100 zástupných, 17 969 630 B,
+soubory nasimulované prázdnými soubory stejných jmen a velikostí jako na Hermesovi, fotky se nestahovaly), `app_migrations` = `skupina-rodina`.
+2. běh nic nezměnil. md5 receptů bez `group_id` (včetně `visibility`, `updated_at`) a md5 účtů, variací, lístečků, oblíbených a rozhodnutí před a po stejné,
+CHECK `recipes_visibility_check` stejný, všech 164 receptů dál `public`.
+
+**Nasazení:** běžný `scripts/nasadit.sh` (záloha → merge → install → `migrate-appka` → build). Migrace musí proběhnout **před** startem nového buildu
+(nový kód čte `recipes.group_id` při `select()`); `nasadit.sh` to tak dělá. Ve výpisu kroku 5 má být „Rodina: založena, členů 2, receptů se skupinou 164“
+a „uploads: nově 172, soubor chybí 0“. Kontrola po nasazení (jen SELECT):
+`SELECT (SELECT count(*) FROM recipes WHERE group_id IS NOT NULL), (SELECT count(*) FROM group_members), (SELECT count(*) FROM uploads);` → 164, 2, 172
+(pokud mezitím nikdo nepřidal recept).
+
+**Návrat D1** (D1 je aditivní, starý build nové tabulky ani sloupec nezná, takže návrat buildu stačí; tohle je jen pro úplné odstranění):
+```sql
+BEGIN;
+ALTER TABLE recipes DROP CONSTRAINT IF EXISTS recipes_group_id_groups_id_fk;
+DROP INDEX IF EXISTS idx_recipes_group_id;
+ALTER TABLE recipes DROP COLUMN IF EXISTS group_id;
+DROP TABLE IF EXISTS group_invites, group_members, uploads, app_migrations, groups;
+COMMIT;
+```
+Pozor: další běh `migrate-appka` (nasazení kódu s D1) vše založí a naplní znovu.
 
 ---
 
@@ -499,7 +553,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 
 | dávka | co | soubory | testy | riziko | Adam |
 |---|---|---|---|---|---|
-| **D1 model** | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`) | `scripts/test-migrace-skupiny.ts`: 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
+| **D1 model** (**hotovo v kódu 20. 12.**, ověřeno na kopii produkce, kap. 2.6; nasazení čeká) | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`), `src/lib/rodina.ts`, `POST /api/recipes`, `copyRecipe`, `createUser` | `scripts/test-model.ts` + `scripts/test-model.sh` (místo `test-migrace-skupiny.ts`): 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
 | **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; admin vidí i cizí soukromé recepty, ale se štítkem „Soukromé“ (O3); `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
 | **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
 | **D4 e-mail** (po D2) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |

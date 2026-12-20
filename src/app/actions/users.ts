@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { requireAdmin, requireAuthorizedSession } from "@/lib/auth-access";
 import { applyTemporaryPassword, countPasswordResetRequests } from "@/lib/password-reset";
+import { addToFamilySql } from "@/lib/rodina";
 
 function handleUniqueConstraintError(err: unknown): never {
   const errorObj = err as {
@@ -142,6 +143,10 @@ export async function createUser(input: {
         createdAt: now,
         updatedAt: now,
       });
+
+      // D1: účet založený adminem patří do Rodiny (dnes vidí všechny „veřejné“ recepty, po D2 je uvidí jen člen).
+      // Bez Rodiny (čerstvá DB) nic. Správce aplikace dostane roli admin, ostatní member.
+      await tx.execute(addToFamilySql(userId, input.isAdmin ? "admin" : "member"));
     });
   } catch (err) {
     handleUniqueConstraintError(err);

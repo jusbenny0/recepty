@@ -2,7 +2,37 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import sharp, { Metadata } from "sharp";
+import { pool } from "@/db";
 export { getPhotoUrl } from "./photo-utils";
+
+/** Kdo fotku nahrál (tabulka uploads, D1). Nepovinné: bez userId se řádek zapíše s user_id NULL. */
+export interface UploadOwner {
+  userId?: string | null;
+  placeholder?: boolean;
+}
+
+/**
+ * Zapíše fotku do tabulky uploads (vlastník, velikost plné fotky + náhledu). D1 tabulku jen plní,
+ * nic ji nečte; proto se chyba jen zaloguje a nahrávání fotky nikdy neshodí (chování beze změny).
+ */
+async function recordUpload(key: string, bytes: number, owner: UploadOwner | undefined): Promise<void> {
+  try {
+    await pool.query(
+      `INSERT INTO uploads (key, user_id, bytes, placeholder) VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING`,
+      [key, owner?.userId ?? null, bytes, Boolean(owner?.placeholder)]
+    );
+  } catch (err) {
+    console.error(`[uploads] záznam fotky ${key} se nepodařilo uložit:`, err);
+  }
+}
+
+async function forgetUpload(key: string): Promise<void> {
+  try {
+    await pool.query(`DELETE FROM uploads WHERE key = $1`, [key]);
+  } catch (err) {
+    console.error(`[uploads] záznam fotky ${key} se nepodařilo smazat:`, err);
+  }
+}
 
 export const UPLOAD_DIR = path.join(process.cwd(), "data", "uploads");
 export const THUMB_DIR = path.join(UPLOAD_DIR, "thumb");
@@ -24,7 +54,7 @@ export async function ensureUploadDir(): Promise<void> {
   await fs.mkdir(THUMB_DIR, { recursive: true });
 }
 
-export async function processAndSavePhoto(buffer: Buffer): Promise<string> {
+export async function processAndSavePhoto(buffer: Buffer, owner?: UploadOwner): Promise<string> {
   if (buffer.length > MAX_PHOTO_SIZE_BYTES) {
     throw new Error("Soubor přesahuje maximální povolenou velikost 10 MB");
   }
@@ -74,6 +104,7 @@ export async function processAndSavePhoto(buffer: Buffer): Promise<string> {
 
   await fs.writeFile(filePath, processedBuffer);
   await fs.writeFile(thumbPath, thumbBuffer);
+  await recordUpload(photoKey, processedBuffer.length + thumbBuffer.length, owner);
 
   return photoKey;
 }
@@ -100,6 +131,7 @@ export async function deletePhotoFile(photoKey: string): Promise<void> {
       console.error(`Chyba při mazání souboru miniatury ${thumbPath}:`, err);
     }
   }
+  await forgetUpload(safeFilename);
 }
 
 export async function getPhotoBuffer(photoKey: string, isThumb = false): Promise<Buffer | null> {
@@ -145,7 +177,7 @@ export async function getPhotoBuffer(photoKey: string, isThumb = false): Promise
  * Zkopíruje fotku (i miniaturu) pod nový klíč, aby kopie receptu nezávisela na originálu.
  * Vrací nový klíč, nebo null, když zdrojový soubor chybí.
  */
-export async function copyPhotoFile(photoKey: string): Promise<string | null> {
+export async function copyPhotoFile(photoKey: string, owner?: UploadOwner): Promise<string | null> {
   if (!photoKey) return null;
   const safeFilename = path.basename(photoKey);
   const ext = path.extname(safeFilename) || ".webp";
@@ -159,5 +191,7 @@ export async function copyPhotoFile(photoKey: string): Promise<string | null> {
   }
   // miniatura je nepovinná (getPhotoBuffer ji případně vytvoří z plné fotky)
   await fs.copyFile(path.join(THUMB_DIR, safeFilename), path.join(THUMB_DIR, newKey)).catch(() => {});
+  const size = async (p: string) => (await fs.stat(p).catch(() => null))?.size ?? 0;
+  await recordUpload(newKey, (await size(path.join(UPLOAD_DIR, newKey))) + (await size(path.join(THUMB_DIR, newKey))), owner);
   return newKey;
 }

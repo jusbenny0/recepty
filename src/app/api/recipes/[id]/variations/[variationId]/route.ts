@@ -44,7 +44,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     const removePhoto = form.get("remove_photo") === "true";
     const photo = form.get("photo");
-    if (photo instanceof File && photo.size > 0) newPhotoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()));
+    if (photo instanceof File && photo.size > 0) newPhotoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
     const photoKey = newPhotoKey ?? (removePhoto ? null : existing.photo_key);
     const [updated] = await db.update(recipeVariations).set({
       name, description, changes, instructions_override: instructions, photo_key: photoKey, updated_at: new Date(),
