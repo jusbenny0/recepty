@@ -59,7 +59,9 @@ export async function getUsers() {
       passwordResetRequestedAt: userTable.passwordResetRequestedAt,
       createdAt: userTable.createdAt,
       updatedAt: userTable.updatedAt,
-      lastLoginAt: sql<Date | null>`(SELECT max(${sessionTable.createdAt}) FROM ${sessionTable} WHERE ${sessionTable.userId} = ${userTable.id})`,
+      // Sloupce v poddotazu ručně s tabulkou: drizzle je v dotazu nad jednou tabulkou píše bez ní
+      // a "id" by se pak vázalo na session.id → poslední přihlášení vždy „nikdy“.
+      lastLoginAt: sql<Date | null>`(SELECT max(s.created_at) FROM ${sessionTable} s WHERE s.user_id = "user".id)`,
     })
     .from(userTable)
     .orderBy(userTable.createdAt);

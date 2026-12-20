@@ -52,13 +52,18 @@ export function DeleteRecipeButton({
       {/* Overlay mimo prvky s backdrop-blur/transform — fixed se musí vztahovat k viewportu */}
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="w-full max-w-md space-y-4 rounded-sm bg-paper p-6 sm:p-8">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="smazat-title"
+            className="w-full max-w-md space-y-4 rounded-sm bg-paper p-6 sm:p-8"
+          >
             <div className="flex items-center gap-3.5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-danger-wash text-danger">
                 <AlertTriangle className="h-6 w-6" />
               </span>
               <div>
-                <h3 className="font-heading text-lg font-semibold text-ink">
+                <h3 id="smazat-title" className="font-heading text-lg font-semibold text-ink">
                   Smazat recept?
                 </h3>
                 <p className="text-base text-ink-2">Tato akce je nevratná.</p>

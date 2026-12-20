@@ -3,7 +3,7 @@ import { Navbar } from "@/components/Navbar";
 export default function RecipeDetailLoading() {
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={false} />
+      <Navbar showAddButton={false} authPending />
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-10 px-5 py-6 pb-28 lg:px-10 lg:py-10 lg:pb-16">
         {/* Back link skeleton */}

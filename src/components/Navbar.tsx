@@ -22,9 +22,11 @@ interface NavbarProps {
   sidebarRecipes?: SidebarRecipe[];
   /** „Náhodný recept“ v liště. Na úzkém mobilu jen bez tlačítka Přidat (jinak není místo). Na /recepty je tlačítko u nadpisu. */
   showRandom?: boolean;
+  /** Kostra při načítání (loading.tsx): přihlášení ještě neznáme, vpravo nic, ať přihlášený nevidí „Přihlásit“. */
+  authPending?: boolean;
 }
 
-export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom = true }: NavbarProps) {
+export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom = true, authPending = false }: NavbarProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Správce: počet žádostí „Zapomněla jste heslo?“ jako značka u odkazu Správa.
   const [resetRequests, setResetRequests] = useState(0);
@@ -98,7 +100,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
           )}
 
           <div className="flex items-center gap-1 sm:gap-2">
-            {user ? (
+            {authPending ? null : user ? (
               <>
                 {showRandom && (
                   // Obyčejný odkaz, ne <Link>: los dělá route handler přesměrováním, prefetch by ho provedl dopředu
@@ -124,7 +126,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
                         title="Žádosti o nové heslo"
                       >
                         {resetRequests}
-                        <span className="sr-only"> žádostí o nové heslo</span>
+                        <span className="sr-only">{resetRequests === 1 ? " žádost" : resetRequests <= 4 ? " žádosti" : " žádostí"} o nové heslo</span>
                       </span>
                     )}
                   </Link>

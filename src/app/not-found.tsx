@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
+import { getSessionAccess } from "@/lib/auth-access";
 
 export const metadata: Metadata = {
   title: "Stránka nenalezena",
 };
 
-export default function NotFound() {
+export default async function NotFound() {
+  // Přihlášený (smazaný recept, cizí soukromý) má v liště vidět své akce, ne „Přihlásit“.
+  const { session } = await getSessionAccess();
   return (
     <div className="min-h-screen flex flex-col bg-paper">
-      <Navbar showAddButton={false} />
+      <Navbar showAddButton={false} user={session?.user} />
 
       <main className="flex-1 flex items-center justify-center px-5 py-20">
         <div className="w-full max-w-md rounded-sm bg-wash p-8 text-center sm:p-10">

@@ -295,7 +295,10 @@ export function AdminUserManagement({
         <form onSubmit={handleCreateUser} className="max-w-xl space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="create-username">Uživatelské jméno</Label>
+              {/* stejná výška řádku jako u hesla (tlačítko Vygenerovat), aby pole lícovala */}
+              <div className="flex min-h-[44px] items-center">
+                <Label htmlFor="create-username">Uživatelské jméno</Label>
+              </div>
               <Input
                 id="create-username"
                 type="text"
@@ -338,7 +341,7 @@ export function AdminUserManagement({
               type="checkbox"
               checked={newIsAdmin}
               onChange={(e) => setNewIsAdmin(e.target.checked)}
-              className="h-5 w-5 rounded-sm border-line text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+              className="h-5 w-5 shrink-0 rounded-sm border-line text-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
               disabled={isCreating}
             />
             <Label htmlFor="create-is-admin" className="cursor-pointer font-normal text-ink-2">

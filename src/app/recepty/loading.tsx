@@ -3,7 +3,7 @@ import { Navbar } from "@/components/Navbar";
 export default function RecipesLoading() {
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={true} />
+      <Navbar showAddButton={true} authPending />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
           <div className="h-8 w-40 rounded-sm bg-wash lg:h-10 lg:w-64" />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -75,6 +75,13 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Chyba se vypisuje nahoře formuláře, tlačítko je dole: bez posunu by se po odeslání „nic nestalo“.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!errorMessage || !errorRef.current) return;
+    errorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    errorRef.current.focus({ preventScroll: true });
+  }, [errorMessage]);
 
   const addTag = (text: string) => {
     const trimmed = tagKey(text);
@@ -217,7 +224,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       </div>
 
       {errorMessage && (
-        <p className="text-base text-danger" role="alert">
+        <p ref={errorRef} tabIndex={-1} className="text-base text-danger outline-none" role="alert">
           {errorMessage}
         </p>
       )}
@@ -434,7 +441,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     type="button"
                     onClick={() => removeTag(idx)}
                     className="-my-2 flex min-h-[44px] min-w-[44px] items-center justify-center text-ink-3 transition-colors hover:text-danger"
-                    aria-label={`Odebrat štítek ${tag}`}
+                    aria-label={`Odebrat štítek ${tagLabel(tag)}`}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

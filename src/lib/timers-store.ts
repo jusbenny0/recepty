@@ -210,9 +210,11 @@ export function getSnapshot(): TimerRecord[] {
   return timers;
 }
 
-/** SSR snapshot = prázdné pole, žádné hydration chyby. */
+/** SSR snapshot = prázdné pole, žádné hydration chyby. Vždy stejné pole: nové pole při každém
+ * volání React hlásí jako „getServerSnapshot should be cached“ (hrozí nekonečná smyčka). */
+const SERVER_SNAPSHOT: TimerRecord[] = [];
 export function getServerSnapshot(): TimerRecord[] {
-  return [];
+  return SERVER_SNAPSHOT;
 }
 
 export function startTimer(
