@@ -79,7 +79,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full border-b border-rule bg-wash">
+      <header className="sticky top-0 z-40 border-b border-rule bg-wash pt-safe bleed-x-safe">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-5 lg:px-10">
           {sidebarRecipes && sidebarRecipes.length > 0 ? (
             <button

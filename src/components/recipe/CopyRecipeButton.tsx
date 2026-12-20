@@ -71,7 +71,7 @@ export function CopyRecipeButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !busy) setOpen(false);
           }}

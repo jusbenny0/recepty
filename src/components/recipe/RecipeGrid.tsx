@@ -205,7 +205,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
     <div className="space-y-8">
       {headingRow}
       {/* Běžící minutka z detailu: plovoucí pilulka zpět na recept */}
-      <div className="fixed bottom-4 right-4 z-30 pb-safe">
+      <div className="fixed bottom-4 right-[max(1rem,var(--safe-right))] z-30 pb-safe">
         <TimerBar compact />
       </div>
       {/* Hledání a ovládání */}

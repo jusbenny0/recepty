@@ -15,6 +15,9 @@ export const viewport: Viewport = {
   themeColor: "#2a1a12",
   width: "device-width",
   initialScale: 1,
+  // Stránka až k okrajům displeje (iPhone s výřezem, web přidaný na plochu). Odsazení od výřezu
+  // a home indikátoru řeší proměnné --safe-* v globals.css; bez výřezu jsou 0 a nic se nemění.
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
@@ -31,6 +34,8 @@ export const metadata: Metadata = {
   },
   description: "Osobní rodinný receptář s fotografiemi, variacemi receptů, poznámkami a interaktivním režimem vaření.",
   manifest: "/manifest.json",
+  // iPhone, web přidaný na plochu: „default“ = světlý stavový řádek s tmavým textem nad stránkou
+  // (čitelný proti krémové hlavičce). „black-translucent“ by dal bílý text přes hlavičku, nečitelné.
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -41,7 +46,8 @@ export const metadata: Metadata = {
       { url: "/favicon.ico", sizes: "any" },
       { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
     ],
-    apple: "/apple-touch-icon.png",
+    // 180×180 bez průhlednosti (scripts/generate-pwa-icons.ts)
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     type: "website",

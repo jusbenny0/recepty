@@ -157,7 +157,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       />
       {/* Drawer: jediný tichý stín tónovaný do zelené */}
       <aside
-        className="fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper shadow-[8px_0_24px_rgba(42,26,18,0.12)]"
+        className="fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper pt-safe pb-[var(--safe-bottom)] pl-[var(--safe-left)] shadow-[8px_0_24px_rgba(42,26,18,0.12)]"
         style={{ animation: "sidebar-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
         role="dialog"
         aria-modal="true"

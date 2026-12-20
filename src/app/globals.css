@@ -80,7 +80,57 @@
 }
 
 .pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-bottom: max(1rem, var(--safe-bottom));
+}
+
+/* Safe area (iPhone s výřezem a home indikátorem, hlavně web přidaný na plochu).
+   viewport-fit=cover (layout.tsx) pustí stránku až k okrajům displeje; tyhle proměnné
+   vrací, kolik místa nechat volné. Bez výřezu (běžný prohlížeč, počítač) jsou 0,
+   takže max(…) dá původní odsazení a nic se nemění. Všechna odsazení jdou přes ně. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* Obsah v toku stránky: boční výřez při otočení na šířku */
+body {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* Horní okraj jen o výšku výřezu (hlavička, režim vaření, šuplík) */
+@utility pt-safe {
+  padding-top: var(--safe-top);
+}
+
+/* Boční odsazení přesně o výřez (pozadí jde až k okraji, obsah ne) */
+@utility px-inset-safe {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* Prvek přes celou šířku uvnitř body (hlavička): pozadí až k okraji displeje, obsah mimo výřez */
+@utility bleed-x-safe {
+  margin-left: calc(-1 * var(--safe-left));
+  margin-right: calc(-1 * var(--safe-right));
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* px-safe-4 = px-4, ale aspoň o výřez (fixní lišty, toasty) */
+@utility px-safe-* {
+  padding-left: max(--spacing(--value(integer)), var(--safe-left));
+  padding-right: max(--spacing(--value(integer)), var(--safe-right));
+}
+
+/* p-safe-4 = p-4, ale aspoň o výřez na každé straně (překryvy dialogů) */
+@utility p-safe-* {
+  padding-top: max(--spacing(--value(integer)), var(--safe-top));
+  padding-right: max(--spacing(--value(integer)), var(--safe-right));
+  padding-bottom: max(--spacing(--value(integer)), var(--safe-bottom));
+  padding-left: max(--spacing(--value(integer)), var(--safe-left));
 }
 
 /* Seznam vedlejších akcí (ui/action-list.tsx): linka mezi řádky, ne nad dialogem (position: fixed) */

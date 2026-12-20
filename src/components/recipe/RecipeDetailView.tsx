@@ -533,14 +533,14 @@ export function RecipeDetailView({
   const toastView = toast && (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4",
+        "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-safe-4",
         isCookingMode
           ? recipeTimers.length > 0
-            ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))]"
-            : "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]"
+            ? "bottom-[calc(8.5rem+var(--safe-bottom))]"
+            : "bottom-[calc(5.5rem+var(--safe-bottom))]"
           : recipeTimers.length > 0
-            ? "bottom-[calc(8.5rem+max(1rem,env(safe-area-inset-bottom)))] lg:bottom-24"
-            : "bottom-[calc(5.5rem+max(1rem,env(safe-area-inset-bottom)))] lg:bottom-8"
+            ? "bottom-[calc(8.5rem+max(1rem,var(--safe-bottom)))] lg:bottom-24"
+            : "bottom-[calc(5.5rem+max(1rem,var(--safe-bottom)))] lg:bottom-8"
       )}
     >
       <div
@@ -566,8 +566,8 @@ export function RecipeDetailView({
     const currentStep = Math.min(activeStep + 1, Math.max(stepCount, 1));
     const isLastStep = activeStep >= stepCount - 1;
     return (
-      <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper">
-        <div className="sticky top-0 z-20 bg-paper">
+      <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-inset-safe">
+        <div className="sticky top-0 z-20 bg-paper pt-safe">
         <header className="border-b border-rule bg-paper px-4 pt-3 pb-3 sm:px-8">
           <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -769,7 +769,7 @@ export function RecipeDetailView({
 
 
         {/* Lišta pro jednu ruku: minutky + Předchozí krok / Další krok (2 : 1) */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-4 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-safe-4 pt-2 pb-[calc(0.75rem+var(--safe-bottom))] sm:px-safe-8">
           <div className="mx-auto w-full max-w-3xl">
             {recipeTimers.length > 0 && (
               <TimerBar recipeId={recipe.id} className="mb-2" />
@@ -1144,13 +1144,13 @@ export function RecipeDetailView({
 
       {/* Pruh běžících minutek nad spodní lištou (mobil i desktop) */}
       {recipeTimers.length > 0 && (
-        <div className="fixed inset-x-0 bottom-[calc(61px+max(1rem,env(safe-area-inset-bottom)))] z-30 border-t border-rule bg-paper px-3 py-2 lg:bottom-0 lg:px-10 lg:py-3">
+        <div className="fixed inset-x-0 bottom-[calc(61px+max(1rem,var(--safe-bottom)))] z-30 border-t border-rule bg-paper px-safe-3 py-2 lg:bottom-0 lg:px-safe-10 lg:py-3">
           <TimerBar recipeId={recipe.id} className="mx-auto max-w-[1200px]" />
         </div>
       )}
 
       {/* Spodní lišta na mobilu: Začít vařit + oblíbené (ikona s textem) */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-rule bg-paper p-3 pb-safe lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-rule bg-paper px-safe-3 pt-3 pb-safe lg:hidden">
         <Button type="button" onClick={() => void handleStartCooking()} disabled={cookBusy} className="flex-1 gap-2">
           <ChefHat className="stroke-[2.25]" />
           <span>{startCookingLabel}</span>

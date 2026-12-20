@@ -124,7 +124,7 @@ export function ShoppingListButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 px-inset-safe pt-safe sm:items-center sm:p-safe-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -170,7 +170,7 @@ export function ShoppingListButton({
               )}
             </div>
 
-            <div className="space-y-3 border-t border-rule px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-7 sm:pb-6">
+            <div className="space-y-3 border-t border-rule px-5 pt-4 pb-[calc(1rem+var(--safe-bottom))] sm:px-7 sm:pb-6">
               <p className="nums text-base text-ink-2" aria-live="polite">
                 {mam.length === 0
                   ? `Koupit ${koupit.length} ${koupit.length === 1 ? "surovinu" : koupit.length >= 2 && koupit.length <= 4 ? "suroviny" : "surovin"}`

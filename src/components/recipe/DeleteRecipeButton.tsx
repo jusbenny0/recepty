@@ -51,7 +51,7 @@ export function DeleteRecipeButton({
 
       {/* Overlay mimo prvky s backdrop-blur/transform — fixed se musí vztahovat k viewportu */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4">
           <div role="dialog" aria-modal="true" aria-labelledby="odstranit-nadpis" className="w-full max-w-md space-y-4 rounded-sm bg-wash p-6 sm:p-8">
             <div className="flex items-center gap-3.5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm bg-danger-wash text-danger">

@@ -553,7 +553,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         </Button>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 bg-paper px-5 pb-safe pt-3 sm:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-paper px-safe-5 pb-safe pt-3 sm:hidden">
         <Button type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? (
             <>
