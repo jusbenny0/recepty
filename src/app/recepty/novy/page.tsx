@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { recipes, user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { compareRecipeTitles } from "@/lib/utils";
+import { tagKey } from "@/lib/tag-labels";
 
 export const dynamic = "force-dynamic";
 
@@ -42,14 +43,15 @@ export default async function NewRecipePage() {
   const tagSet = new Set<string>();
   for (const row of tagRows) {
     for (const tag of row.tags ?? []) {
-      tagSet.add(tag);
+      const key = tagKey(tag);
+      if (key) tagSet.add(key);
     }
   }
   const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
 
   return (
     <div className="min-h-screen flex flex-col bg-paper">
-      <Navbar showAddButton={false} user={session.user} />
+      <Navbar showAddButton={false} user={session.user} showRandom={false} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
         <RecipeForm existingTags={existingTags} />
       </main>

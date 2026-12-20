@@ -8,7 +8,7 @@ import { Heart } from "lucide-react";
 import { getPhotoUrl } from "@/lib/photo-utils";
 import { Ingredient } from "@/db/schema";
 import { cn } from "@/lib/utils";
-import { tagLabel } from "@/lib/tag-labels";
+import { tagKeys, tagLabel } from "@/lib/tag-labels";
 import { PhotoPlaceholder } from "@/components/recipe/PhotoPlaceholder";
 
 export interface RecipeCardItem {
@@ -61,7 +61,7 @@ export function RecipeCard({
     currentUserId && recipe.user_id !== currentUserId && recipe.visibility === "public"
   );
   const variationCount = recipe.variations_count ?? 0;
-  const tags = (recipe.tags ?? []).slice(0, 2);
+  const tags = tagKeys(recipe.tags).slice(0, 2);
   const authorLabel = isForeignPublic ? recipe.owner_name : null;
   const cookedRecently = Boolean(recipe.cooked_recently);
   const myCopyId = recipe.my_copy_id ?? null;

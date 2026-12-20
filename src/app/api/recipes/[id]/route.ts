@@ -6,7 +6,7 @@ import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
-import { parsePrepMinutes } from "@/lib/recipe-input";
+import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
@@ -246,7 +246,7 @@ export async function PATCH(
         } catch {
           tags = rawStr.split(",").map((t) => t.trim()).filter(Boolean);
         }
-        updateData.tags = tags;
+        updateData.tags = normalizeTags(tags);
       }
 
       const rawServings = formData.get("servings");
@@ -326,7 +326,7 @@ export async function PATCH(
             tags = body.tags.split(",").map((t: string) => t.trim()).filter(Boolean);
           }
         }
-        updateData.tags = tags;
+        updateData.tags = normalizeTags(tags);
       }
 
       if (body.servings !== undefined) {

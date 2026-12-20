@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { findDurations } from "@/lib/timers";
 import { parseInstructionSteps } from "@/lib/steps";
 import { cookedFact, cookingNote, formatPrepMinutes } from "@/lib/cooking-text";
-import { tagLabel } from "@/lib/tag-labels";
+import { tagKeys, tagLabel } from "@/lib/tag-labels";
 import { ActionList, ActionRow, ActionRowLink } from "@/components/ui/action-list";
 import { PhotoPlaceholder } from "@/components/recipe/PhotoPlaceholder";
 import { RecipeFacts, type RecipeFact } from "@/components/recipe/RecipeFacts";
@@ -722,7 +722,7 @@ export function RecipeDetailView({
   metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
   const note = cookingNote(cooking);
   if (note) metaParts.push(note);
-  const tagText = (recipe.tags ?? []).filter((t) => t.trim()).map(tagLabel).join(" · ");
+  const tagText = tagKeys(recipe.tags).map(tagLabel).join(" · ");
   const showPhotoPlaceholder = Boolean(recipe.photo_placeholder) && !selectedVariation?.photo_key;
   const canCopy = isLoggedIn && !isOwner && Boolean(myCopyId || recipe.visibility !== "private" || canDelete);
   const showShare = Boolean(share) || canShare;

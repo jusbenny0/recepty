@@ -1,16 +1,15 @@
 /**
  * Kontrola vstupů receptu společná pro POST a PATCH /api/recipes (plán 6.11).
  */
-import { normalizeText } from "@/lib/utils";
+import { tagKeys } from "@/lib/tag-labels";
 
-/** Štítky: malá písmena, bez diakritiky, bez mezer na okrajích, bez duplicit. */
+/**
+ * Štítky pro uložení: známé štítky a aliasy na klíč bez diakritiky („Bez-masa“, „Bezmasé“ → „bezmasa“,
+ * „polivka“ → „polevka“), vlastní štítky jen trim + malá písmena; bez prázdných a bez duplicit.
+ * Jediné místo normalizace: POST/PATCH /api/recipes a kopie receptu.
+ */
 export function normalizeTags(tags: unknown[]): string[] {
-  const out: string[] = [];
-  for (const t of tags) {
-    const n = normalizeText(String(t ?? "")).replace(/\s+/g, " ");
-    if (n && !out.includes(n)) out.push(n);
-  }
-  return out;
+  return tagKeys(tags.map((t) => String(t ?? "")));
 }
 
 /** prep_minutes: celé číslo 1–1440; prázdné nebo neplatné → null (neplatné se ignoruje). */
