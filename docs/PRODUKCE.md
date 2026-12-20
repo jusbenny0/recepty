@@ -260,7 +260,7 @@ user: {
 ### 3.2 Odesílání (nové `src/lib/email.ts`, `src/lib/email-sablony.ts`)
 - `posliEmail({ to, subject, text, html })`: `fetch("https://api.resend.com/emails", { Authorization: Bearer RESEND_API_KEY })`, bez SDK (žádná nová závislost).
   Timeout 10 s, chyba do logu, nikdy nespadne request (Better Auth volá přes `runInBackgroundOrAwait`).
-- Odesílatel `EMAIL_FROM` (výchozí `Receptář <no-reply@send.bmq.cz>`), `EMAIL_REPLY_TO` (viz O6).
+- Odesílatel `EMAIL_FROM` (výchozí `Receptář <no-reply@send.bmq.cz>`), `EMAIL_REPLY_TO` = `adam@bmq.cz` (O6).
 - Bez `RESEND_API_KEY`: jen `console.info("[email] <šablona> pro <doména adresy>")`. Odkaz s tokenem do logu jen při `NODE_ENV !== "production"`.
 - Adresy `@recepty.local` a `*.local` se přeskočí vždy.
 - Šablony česky, text + jednoduché HTML bez obrázků a sledování:
@@ -367,9 +367,9 @@ Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [ne
 - Vlastní `POST/PATCH/DELETE /api/*` s cookie (ne bearer): v `src/proxy.ts` odmítnout, když `Origin` chybí nebo není v `resolveTrustedOrigins()`. Appka posílá bearer, nedotkne se jí to.
 - Server Actions (`src/app/actions/*`) kontroluje Next sám [kód Next 16, ověřit v `node_modules/next/dist/docs` při implementaci].
 
-### 5.5 Doména (viz O1)
-- **Doporučení: zůstat na `recepty.bmq.cz`.** Nic se nemění: `BETTER_AUTH_URL`, cookies, appka (adresa je v ní natvrdo), tunel, sdílené odkazy `/s/…`.
-- Kdyby appka šla na apex `bmq.cz` [prod: dnes tam běží jiný web]:
+### 5.5 Doména (O1 rozhodnuto 20. 12.: zůstává `recepty.bmq.cz`)
+- **Zůstává `recepty.bmq.cz`.** Nic se nemění: `BETTER_AUTH_URL`, cookies, appka (adresa je v ní natvrdo), tunel, sdílené odkazy `/s/…`.
+- Pro případ pozdější změny: kdyby appka šla na apex `bmq.cz` [prod: dnes tam běží jiný web]:
   1. Cloudflare tunel: `bmq.cz` → `127.0.0.1:3010` (místo dnešního cíle), `recepty.bmq.cz` dál směrovat na appku (nebo 301 na `bmq.cz`, ale ne pro `/api/*`, kvůli appce).
   2. `.env`: `BETTER_AUTH_URL=https://bmq.cz`, `NEXT_PUBLIC_APP_URL=https://bmq.cz`, `TRUSTED_ORIGINS` doplnit `https://recepty.bmq.cz`.
   3. Cookies jsou vázané na host: všichni se na nové doméně přihlásí znovu (web). Appka s bearer tokenem ne, pokud bude dál volat `recepty.bmq.cz`.
@@ -513,7 +513,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 
 ### 10.1 D9 katalog a nahlašování (specifikace, Adam 20. 12.; implementace v D9 po D7)
 - **Zveřejnění (opt-in):** autor u receptu „Zveřejnit v katalogu“ → `catalog_status = 'ceka'`; admin ve Správě schválí (`'zverejneno'`) nebo zamítne
-  (`'zamitnuto'`, s důvodem). Autor zveřejnění kdykoli zruší (`'soukrome'`). Katalog `/katalog` vidí přihlášené účty; jen `zverejneno` a ne skryté.
+  (`'zamitnuto'`, s důvodem). Autor zveřejnění kdykoli zruší (`'soukrome'`). Katalog `/katalog` ukazuje jen `zverejneno` a ne skryté. **Otevřené (Adam):** vidí katalog jen přihlášené účty (návrh), nebo i nepřihlášení?
 - **Nahlásit:** tlačítko u každého veřejného receptu a u každé fotky (katalog i sdílený odkaz `/s/<token>`). Formulář: důvod (výběr + text), Turnstile.
 - **Nahlášení hned skryje** recept nebo fotku z katalogu i ze sdílených odkazů, dokud admin nerozhodne (Obnovit / Smazat). Autor svůj recept dál vidí
   se štítkem „Čeká na kontrolu“. Výjimky, kdy se nic neskryje (nahlášení jen čeká ve frontě): vlastní obsah nahlašovatele, obsah admina,

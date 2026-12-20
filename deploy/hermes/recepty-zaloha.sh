@@ -76,8 +76,7 @@ psql --no-password -X -A -t -v ON_ERROR_STOP=1 "$DATABASE_URL" \
   -c "select 'recepty=' || count(*) from recipes" -c "select 'uzivatele=' || count(*) from \"user\"" > "$POCTY.part" \
   || chyba "počty z DB se nepodařilo zjistit"
 grep -qE '^recepty=[0-9]+$' "$POCTY.part" && grep -qE '^uzivatele=[0-9]+$' "$POCTY.part" || chyba "počty z DB mají špatný tvar"
-mv -f "$DUMP.part" "$DUMP"; mv -f "$POCTY.part" "$POCTY"
-log "DB: $(stat -c %s "$DUMP") B, tabulek s daty $TAB, $(tr '\n' ' ' < "$POCTY")"
+log "DB: $(stat -c %s "$DUMP.part") B, tabulek s daty $TAB, $(tr '\n' ' ' < "$POCTY.part")"
 
 # ---- 2. Fotky ----------------------------------------------------------------------------------------
 posledni_adresar() { # nejnovější hotová složka RRRR-MM-DD v $1 (může být i dnešní při opakovaném běhu)
@@ -92,7 +91,9 @@ rsync -a --delete "${LINK[@]}" "$FOTKY_ZDROJ/" "$CIL_FOTKY.part/" || chyba "rsyn
 N_ZDROJ=$(find "$FOTKY_ZDROJ" -type f | wc -l)
 N_CIL=$(find "$CIL_FOTKY.part" -type f | wc -l)
 [[ $N_ZDROJ -eq $N_CIL ]] || chyba "fotky: ve zdroji $N_ZDROJ souborů, v kopii $N_CIL"
+# dump i fotky se zveřejní až spolu, aby v denni nezůstal dump bez fotek
 rm -rf -- "$CIL_FOTKY"; mv "$CIL_FOTKY.part" "$CIL_FOTKY"
+mv -f "$DUMP.part" "$DUMP"; mv -f "$POCTY.part" "$POCTY"
 log "Fotky: $N_CIL souborů, $(du -sm "$CIL_FOTKY" | cut -f1) MB (hardlinky z ${PRED:-žádné předchozí})"
 
 # ---- 3. Týdenní a měsíční ----------------------------------------------------------------------------

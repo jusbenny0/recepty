@@ -28,7 +28,8 @@ Staré soubory `db-*.sql.gz` a `uploads-*.tar.gz` ve stejné složce nový skrip
 APP=/srv/projects/claude/vlastni/recepty
 cd "$APP" && git fetch -q origin produkce
 REF=origin/produkce
-git log --oneline -1 "$REF"          # má být commit s D3 (viz hlášení session)
+git log --oneline -1 "$REF" || { echo "origin/produkce chybí, dál nepokračovat"; false; }   # má být commit z hlášení session
+git show "$REF:deploy/hermes/recepty-zaloha.sh" | head -1 | grep -q '^#!/usr/bin/env bash' || echo "STOP: soubor v $REF chybí"
 
 for f in zaloha test-obnovy kontrola upozorneni; do
   git show "$REF:deploy/hermes/recepty-$f.sh" > "/usr/local/sbin/recepty-$f"
@@ -121,7 +122,8 @@ Téma a token nepatří do vaultu ani do gitu.
 
 Endpoint je v kódu větve `produkce`. Na produkci se objeví až běžným nasazením (merge do `master` a `bash scripts/nasadit.sh`,
 jen s Adamovým „ano“). Při tom prvním nasazení ještě běží stará verze `nasadit.sh` (bash čte původní soubor i po `git merge`),
-takže kontrolu `/api/health` po startu dělá `nasadit.sh` až od dalšího nasazení. Po nasazení ručně:
+takže kontrolu `/api/health` po startu dělá `nasadit.sh` až od dalšího nasazení (chování bashe ověřeno lokálně
+na skriptu, který se sám přepíše `git merge --ff-only`; samotný nový blok kontrol v `nasadit.sh` prošel jen `bash -n`). Po nasazení ručně:
 
 ```bash
 curl -s -w ' %{http_code}\n' http://127.0.0.1:3010/api/health   # {"ok":true,"db":true,"verze":"<sha>"} 200
