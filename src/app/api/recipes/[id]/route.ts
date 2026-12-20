@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
+import { kontrolaFotky, kontrolaTextuReceptu } from "@/lib/kvoty";
 import { moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
@@ -260,6 +261,9 @@ export async function PATCH(
       }
 
       if (photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0) {
+        // D7: místo pro fotky a limit 30 / h (kap. 5.2, 5.3)
+        const zamitnuto = await kontrolaFotky(currentUser.id);
+        if (zamitnuto) return zamitnuto;
         const arrayBuffer = await photoFile.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
         newPhotoKey = await processAndSavePhoto(buffer, { userId: currentUser.id });
@@ -398,6 +402,19 @@ export async function PATCH(
           if (prep !== null) updateData.prep_minutes = prep;
         }
       }
+    }
+
+    // D7 (kap. 5.3): délky textů jen u posílaných polí; nově nahraná fotka se při chybě smaže.
+    const chybaTextu = kontrolaTextuReceptu({
+      title: updateData.title,
+      description: updateData.description,
+      instructions: updateData.instructions,
+      ingredients: updateData.ingredients as unknown[] | undefined,
+      tags: updateData.tags as string[] | undefined,
+    });
+    if (chybaTextu) {
+      if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+      return NextResponse.json({ error: chybaTextu }, { status: 400 });
     }
 
     try {

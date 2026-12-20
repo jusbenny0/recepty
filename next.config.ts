@@ -18,14 +18,17 @@ function verzeBuildu(): string {
  * 'unsafe-inline' u skriptů kvůli vloženým skriptům Next.js (bez nonce); obrázky i blob: (náhled fotky
  * před nahráním) a data: (SVG zástupné fotky). frame-ancestors v Report-Only nic nevynucuje,
  * vložení do rámu blokuje X-Frame-Options.
+ * D7: Cloudflare Turnstile (skript, rámeček widgetu a jeho požadavky) z challenges.cloudflare.com.
  */
+const TURNSTILE = "https://challenges.cloudflare.com";
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline' ${TURNSTILE}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self' ${TURNSTILE}`,
+  `frame-src ${TURNSTILE}`,
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

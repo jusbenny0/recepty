@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
+import { kontrolaFotky, kontrolaNovehoReceptu, kontrolaTextuReceptu } from "@/lib/kvoty";
 import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
@@ -203,6 +204,12 @@ export async function POST(request: Request) {
     }
     // malá písmena, bez diakritiky, bez duplicit (aby „Oběd“ z appky bylo „obed“)
     tags = normalizeTags(tags);
+
+    // D7 (kap. 5.2, 5.3): délky textů, kvóta receptů a limit 60 / h, u fotky místo a limit 30 / h.
+    const chybaTextu = kontrolaTextuReceptu({ title, description, instructions, ingredients, tags });
+    if (chybaTextu) return NextResponse.json({ error: chybaTextu }, { status: 400 });
+    const zamitnuto = (await kontrolaNovehoReceptu(user.id)) ?? (hasPhoto ? await kontrolaFotky(user.id) : null);
+    if (zamitnuto) return zamitnuto;
     const prep_minutes = parsePrepMinutes(formData.get("prep_minutes"));
 
     let servings = 4;

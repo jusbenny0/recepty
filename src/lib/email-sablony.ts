@@ -4,7 +4,7 @@
  * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
  */
 
-export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka";
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet";
 
 export interface EmailZprava {
   sablona: NazevSablony;
@@ -44,7 +44,8 @@ interface Obsah {
   uvod: string[];
   tlacitko: string;
   odkaz: string;
-  platnost: string;
+  /** Jak dlouho odkaz platí; bez platnosti (odkaz na stránku, ne token) se věta vynechá. */
+  platnost?: string;
 }
 
 function sestav(o: Obsah): EmailZprava {
@@ -54,7 +55,7 @@ function sestav(o: Obsah): EmailZprava {
     ...o.uvod.flatMap((p) => [p, ""]),
     `${o.tlacitko}: ${o.odkaz}`,
     "",
-    `Odkaz platí ${o.platnost}.`,
+    ...(o.platnost ? [`Odkaz platí ${o.platnost}.`] : []),
     "Pokud jste o nic nežádali, e-mail ignorujte.",
     "",
     "Receptář",
@@ -84,7 +85,7 @@ ${o.uvod.map((u) => p(escapeHtml(u))).join("\n")}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td style="background:${BARVY.cihla};border-radius:2px;">
 <a href="${url}" style="display:inline-block;padding:13px 22px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;">${escapeHtml(o.tlacitko)}</a>
 </td></tr></table>
-${p(`Odkaz platí ${escapeHtml(o.platnost)}. Když tlačítko nefunguje, zkopírujte do prohlížeče tuto adresu:<br><a href="${url}" style="color:${BARVY.cihla};word-break:break-all;">${url}</a>`, maly)}
+${p(`${o.platnost ? `Odkaz platí ${escapeHtml(o.platnost)}. ` : ""}Když tlačítko nefunguje, zkopírujte do prohlížeče tuto adresu:<br><a href="${url}" style="color:${BARVY.cihla};word-break:break-all;">${url}</a>`, maly)}
 ${p("Pokud jste o nic nežádali, e-mail ignorujte.", `${maly}margin-bottom:0;`)}
 </td></tr>
 </table>
@@ -158,5 +159,24 @@ export function pozvanka(to: string, odkaz: string, o: { kdo: string; skupina: s
     tlacitko: "Otevřít pozvánku",
     odkaz,
     platnost: o.platnostDni === 1 ? "1 den" : o.platnostDni < 5 ? `${o.platnostDni} dny` : `${o.platnostDni} dní`,
+  });
+}
+
+/**
+ * Registrace na adresu, která už má účet (D7, kap. 3.1 `onExistingUserSignUp`). Stránka registrace odpoví stejně
+ * jako u nové adresy (nikdo nezjistí, kdo má účet); majitel adresy dostane tenhle e-mail s cestou k heslu.
+ */
+export function uzMateUcet(to: string, odkaz: string): EmailZprava {
+  return sestav({
+    sablona: "uzMateUcet",
+    to,
+    subject: "Účet v Receptáři už máte",
+    nadpis: "Účet už máte",
+    uvod: [
+      "Někdo (nejspíš vy) se právě pokusil v Receptáři založit účet s touto e-mailovou adresou. Účet s ní už ale existuje, nový se nezaložil.",
+      "Přihlaste se svým účtem. Pokud si heslo nepamatujete, nastavíte si nové přes odkaz níže.",
+    ],
+    tlacitko: "Zapomenuté heslo",
+    odkaz,
   });
 }

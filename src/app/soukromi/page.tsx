@@ -33,8 +33,9 @@ export default function SoukromiPage() {
       <Oddil id="udaje" nadpis="Jaké údaje ukládáme">
         <ul>
           <li>
-            <strong>Účet:</strong> uživatelské jméno, jméno, které ostatní vidí, e-mail (jen pokud ho doplníte) a heslo. Heslo ukládáme jen
-            jako otisk (hash), v čitelné podobě ho nezná nikdo, ani provozovatel.
+            <strong>Účet:</strong> jméno, které ostatní vidí, e-mail, heslo a u účtu založeného správcem uživatelské jméno. Účet
+            z registrace e-mail mít musí, u účtu od správce je e-mail nepovinný. Heslo ukládáme jen jako otisk (hash), v čitelné podobě
+            ho nezná nikdo, ani provozovatel. U registrace si pamatujeme, kdy jste souhlasili s podmínkami.
           </li>
           <li>
             <strong>Co do Receptáře napíšete:</strong> recepty, jejich verze, lístečky s poznámkami, oblíbené recepty a záznamy o vaření
@@ -101,7 +102,9 @@ export default function SoukromiPage() {
         <ul>
           <li>
             <strong>Cloudflare</strong> zajišťuje spojení mezi internetem a naším serverem (doménu a šifrované připojení). Přes jeho síť
-            proto prochází veškerý provoz, včetně vaší IP adresy.
+            proto prochází veškerý provoz, včetně vaší IP adresy. Pokud zapneme ochranu proti robotům (Cloudflare Turnstile), ověří
+            Cloudflare při registraci, při žádosti o nové heslo a po několika chybných přihlášeních, že formulář nevyplňuje robot.
+            Zpracuje přitom technické údaje o vašem prohlížeči a výsledek nám jen potvrdí.
           </li>
           <li>
             <strong>Resend</strong> bude rozesílat e-maily (potvrzení adresy, obnovení hesla, pozvánky), až e-maily zapneme. Dostane jen

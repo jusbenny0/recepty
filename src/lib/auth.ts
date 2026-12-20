@@ -2,6 +2,8 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
 import { bearer } from "better-auth/plugins/bearer";
+import { captcha } from "better-auth/plugins/captcha";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
@@ -9,6 +11,17 @@ import { CLIENT_IP_HEADERS } from "@/lib/client-ip";
 import { posliEmail } from "@/lib/email";
 import * as sablony from "@/lib/email-sablony";
 import { eq } from "drizzle-orm";
+import { registraceOtevrena } from "@/lib/registrace";
+import { overTurnstile, siteverifyOverride, turnstileZapnuty } from "@/lib/turnstile";
+import { chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
+import { LIMITY, povolit } from "@/lib/limit";
+import { clientIpFromHeaders } from "@/lib/client-ip";
+
+/** Přihlášení, u kterých se počítají chyby a po 5 chybách chce captcha (kap. 5.1). */
+const PRIHLASENI = new Set(["/sign-in/username", "/sign-in/email"]);
+
+/** Turnstile se čte při startu (jako vypínač registrace): klíče do .env → restart služby. */
+const sTurnstile = turnstileZapnuty();
 
 const baseURL = resolveAuthBaseUrl();
 
@@ -31,8 +44,10 @@ function druhOverovacihoTokenu(token: string): "zmena" | "overeni" {
 
 /**
  * Better Auth configuration for recepty.
- * Přihlášení jménem (plugin username) i e-mailem, registrace vypnutá (D7). D4: e-maily (src/lib/email.ts),
- * reset hesla odkazem, ověření a změna e-mailu. Role jen isAdmin a mustChangePassword.
+ * Přihlášení jménem (plugin username) i e-mailem. D4: e-maily (src/lib/email.ts), reset hesla odkazem, ověření
+ * a změna e-mailu. D7: registrace e-mailem za vypínačem (src/lib/registrace.ts), Turnstile jen s klíči
+ * (src/lib/turnstile.ts), captcha u přihlášení až po chybách (src/lib/prihlaseni-limit.ts), limity kap. 5.2.
+ * Role jen isAdmin a mustChangePassword.
  */
 export const auth = betterAuth({
   secret: betterAuthSecret,
@@ -58,8 +73,8 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    // Registrace zůstává vypnutá až do D7 (docs/PRODUKCE.md kap. 10).
-    disableSignUp: true,
+    // D7: otevřená jen s REGISTRACE=zapnuta a funkčními e-maily (src/lib/registrace.ts); čte se při startu.
+    disableSignUp: !registraceOtevrena(),
     requireEmailVerification: true,
     // Platí pro nová hesla (reset, změna); stávající kratší hesla dál fungují, přihlášení délku nekontroluje.
     minPasswordLength: 8,
@@ -68,6 +83,10 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 60 * 60,
     sendResetPassword: async ({ user, url }) => {
       await posliEmail(sablony.resetHesla(user.email, url), { userId: user.id });
+    },
+    // Registrace na existující adresu: stránka odpoví stejně jako u nové, majitel dostane e-mail (kap. 3.1).
+    onExistingUserSignUp: async ({ user }) => {
+      await posliEmail(sablony.uzMateUcet(user.email, `${baseURL}/zapomenute-heslo`), { userId: user.id });
     },
     // Po resetu odkazem: žádná vynucená změna hesla a žádost správci (pokud byla) je vyřízená.
     onPasswordReset: async ({ user }) => {
@@ -78,6 +97,8 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
+    // Ověřovací e-mail hned po registraci (D7); bez něj se účet nepřihlásí (requireEmailVerification).
+    sendOnSignUp: true,
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60 * 24,
     // Jedna funkce pro ověření účtu i pro potvrzení nové adresy při změně e-mailu (user.email je tehdy nová adresa).
@@ -104,7 +125,91 @@ export const auth = betterAuth({
     // Mobilní appka: přihlášení tokenem v hlavičce Authorization (token z hlavičky set-auth-token).
     // requireSignature: nepodepsaný token se odmítne (jinak by si ho plugin podepsal sám).
     bearer({ requireSignature: true }),
+    // D7 (kap. 5.1): captcha na registraci a na přímé HTTP volání žádosti o reset hesla (web používá
+    // /api/zapomenute-heslo, které ověřuje Turnstile samo). Na přihlášení ne (appka nemá widget), tam hook níže.
+    ...(sTurnstile
+      ? [
+          captcha({
+            provider: "cloudflare-turnstile",
+            secretKey: process.env.TURNSTILE_SECRET_KEY!.trim(),
+            endpoints: ["/sign-up/email", "/request-password-reset"],
+            siteVerifyURLOverride: siteverifyOverride(),
+          }),
+        ]
+      : []),
   ],
+  // Limity Better Auth platí jen v produkci (výchozí `enabled: isProduction`). D7 (kap. 5.2): registrace 5 / h / IP.
+  // Změna e-mailu 5 / den / účet je v hooku níže (limit Better Auth počítá jen podle IP).
+  rateLimit: {
+    customRules: {
+      "/sign-up/email": { window: 60 * 60, max: 5 },
+    },
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Registrace: souhlas s podmínkami a zásadami je povinný i na serveru (zaškrtávátko na /registrace).
+      if (ctx.path === "/sign-up/email") {
+        const body = ctx.body as { souhlas?: unknown; name?: unknown } | undefined;
+        if (body?.souhlas !== true) {
+          throw new APIError("BAD_REQUEST", { code: "SOUHLAS_CHYBI", message: "Je potřeba souhlasit s podmínkami." });
+        }
+        // Jméno pro zobrazení 1–60 znaků bez řídicích znaků (kap. 5.3).
+        const jmeno = typeof body.name === "string" ? body.name.trim() : "";
+        if (!jmeno || jmeno.length > 60 || /[\u0000-\u001f\u007f]/.test(jmeno)) {
+          throw new APIError("BAD_REQUEST", { code: "JMENO_NEPLATNE", message: "Jméno musí mít 1 až 60 znaků." });
+        }
+        return;
+      }
+      // Přihlášení po 5 chybách chce captchu, ale jen když Turnstile je (bez klíčů by ji nikdo nevyplnil).
+      if (PRIHLASENI.has(ctx.path) && sTurnstile && ctx.request) {
+        const ip = clientIpFromHeaders(ctx.request.headers);
+        if (chceCaptchu(identifikatorPrihlaseni(ctx.body), ip)) {
+          const token = ctx.request.headers.get("x-captcha-response");
+          if (!(await overTurnstile(token, ip))) {
+            throw new APIError("FORBIDDEN", {
+              code: "CAPTCHA_REQUIRED",
+              message: "Po několika chybných pokusech je potřeba potvrdit, že nejste robot.",
+            });
+          }
+        }
+        return;
+      }
+      // Změna e-mailu: nejvýš 5 / den / účet (kap. 5.2).
+      if (ctx.path === "/change-email") {
+        const session = await getSessionFromCtx(ctx);
+        if (session && !povolit(`zmenaEmailu:${session.user.id}`, LIMITY.zmenaEmailu)) {
+          throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho změn e-mailu, zkuste to zítra." });
+        }
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (!PRIHLASENI.has(ctx.path) || !ctx.request) return;
+      const ident = identifikatorPrihlaseni(ctx.body);
+      const vysledek = ctx.context.returned;
+      if (isAPIError(vysledek)) {
+        // Chybné údaje (401) i neověřený e-mail (403); limit 429 a vlastní CAPTCHA_REQUIRED se nepočítají.
+        const status = vysledek.statusCode;
+        if (status === 401 || (status === 403 && (vysledek.body as { code?: string } | undefined)?.code !== "CAPTCHA_REQUIRED")) {
+          zaznamenejChybu(ident, clientIpFromHeaders(ctx.request.headers));
+        }
+      } else if (vysledek) {
+        zaznamenejUspech(ident);
+      }
+    }),
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // Účet z registrace: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno,
+        // přihlašuje se e-mailem; autor receptu a člen skupiny se ukazuje podle display_username).
+        before: async (data, context) => {
+          if (context?.path !== "/sign-up/email") return;
+          const jmeno = typeof data.name === "string" ? data.name.trim() : "";
+          return { data: { termsAcceptedAt: new Date(), ...(jmeno ? { displayUsername: jmeno } : {}) } };
+        },
+      },
+    },
+  },
   user: {
     // Bez sendChangeEmailConfirmation: u ověřeného účtu jde odkaz rovnou na novou adresu a e-mail se změní
     // až po kliknutí (stará adresa je u stávajících účtů vymyšlená @recepty.local). Viz docs/PRODUKCE.md kap. 2.5.
@@ -121,6 +226,12 @@ export const auth = betterAuth({
         type: "boolean",
         required: false,
         defaultValue: false,
+        input: false,
+      },
+      // D7: čas souhlasu s podmínkami (zapisuje databaseHooks při registraci; účty ze Správy NULL).
+      termsAcceptedAt: {
+        type: "date",
+        required: false,
         input: false,
       },
     },

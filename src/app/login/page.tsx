@@ -7,6 +7,8 @@ import { bezpecnyNavrat } from "@/lib/navrat";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { registraceOtevrena } from "@/lib/registrace";
+import { turnstileSiteKey, turnstileZapnuty } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -42,7 +44,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <Suspense fallback={<div className="min-h-screen bg-paper" />}>
-      <LoginForm />
+      <LoginForm registrace={registraceOtevrena()} turnstileSiteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />
     </Suspense>
   );
 }

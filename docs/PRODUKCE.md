@@ -757,7 +757,7 @@ Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (vidite
 - Vlastník skupiny s dalšími členy si účet sám nesmaže (zadání D6); plán 6.1 krok 1 (automatické předání) platí jen pro smazání ve Správě.
 - Posledního admina aplikace nejde smazat ani sám (Správa to hlídala už dřív).
 - Export bez `fflate` (vlastní ZIP, viz výše). Test se jmenuje `scripts/test-gdpr.ts` (plán: `test-smazani-uctu.ts`) a pokrývá i export a stránky.
-- `terms_accepted_at` jen sloupec; zaškrtávátko a zápis v D7 (registrace). **D7 musí doplnit do `/soukromi` Turnstile** (Cloudflare) a souhlas při registraci.
+- `terms_accepted_at` jen sloupec; zaškrtávátko a zápis v D7 (registrace). Turnstile a souhlas při registraci doplněné v D7 (čeká na schválení textu Adamem).
 - Retence journald (kap. 8) **ještě není nastavená** (Adam 20. 12.: zatím vynechat), proto `/soukromi` neslibuje 30 dní, jen „po dobu potřebnou k řešení
   poruch a zabezpečení, automaticky přepisované“ (výchozí rotace journald podle velikosti). Po nastavení MaxRetentionSec lze vrátit konkrétní lhůtu.
   „Ze záloh zhruba do 6 měsíců“ platí jen s nainstalovanými timery D3 (jsou); dumpy z `nasadit.sh` maže úklid po nasazení (starší 30 dní, vždy 10 nejnovějších), takže jednotlivý dump může zůstat i déle a staré `db-*.sql.gz` se mažou jen ručně (kap. 7).
@@ -913,6 +913,25 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
   skrytý recept nejde přes `/s/<token>` ani `/s/<token>/foto`, Obnovit vrátí viditelnost.
 
 ---
+
+### 10.2 D7 implementace (20. 12., bez migrace)
+- **Vypínač:** registrace je otevřená, jen když `REGISTRACE=zapnuta` **a zároveň** jsou zapnuté e-maily (`RESEND_API_KEY` v produkci;
+  `src/lib/registrace.ts`). Bez Resendu by ověřovací odkaz nikdy nedošel a účet by nešel použít, proto se bez e-mailů registrace
+  neotevře ani se zapnutým vypínačem. `/registrace` pak ukáže „Registrace zatím není otevřená“ a přihlášení nemá odkaz „Založit účet“.
+- **Turnstile:** zapnutý jen s oběma klíči `TURNSTILE_SITE_KEY` (nebo `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) a `TURNSTILE_SECRET_KEY`
+  (`src/lib/turnstile.ts`). Bez nich se nic neověřuje a přihlášení nikdy nechce captchu. S klíči: registrace
+  a `/request-password-reset` (plugin captcha Better Auth), `/api/zapomenute-heslo` a přihlášení po 5 chybách za 15 min
+  na jméno/e-mail nebo IP (`src/lib/prihlaseni-limit.ts`, 403 `CAPTCHA_REQUIRED`). `TURNSTILE_SITEVERIFY_URL` platí jen mimo produkci (testy).
+- **Registrace:** `/registrace` (jméno ≤ 60, e-mail, heslo ≥ 8 dvakrát, souhlas). Server vyžaduje `souhlas: true` (400 `SOUHLAS_CHYBI`)
+  a zapíše `terms_accepted_at` a `display_username` = jméno; účet nemá uživatelské jméno, přihlašuje se e-mailem po ověření.
+  Existující e-mail dostane stejnou odpověď a majitel e-mail „Účet už máte“ (`uzMateUcet`). Limit 5 registrací / h na IP.
+- **Ochrana:** Origin kontrola v `src/proxy.ts` pro cookie POST/PUT/PATCH/DELETE na `/api/*` (bearer appky a `/api/auth/*`
+  výjimky, 403 `ORIGIN`). CSP zůstává Report-Only, přidán `https://challenges.cloudflare.com`. Kvóty a délky v `src/lib/kvoty.ts`
+  (500 receptů vč. Koše, 200 MB fotek, 10 variací, 20 lístečků, postup 20 000 znaků, 100 surovin, 20 štítků; 413 `quota`),
+  limity 60 receptů/h, 30 fotek/h, 5 změn e-mailu/den (429). `/api/users` ukazuje i účty bez uživatelského jména.
+- **Testy:** `scripts/test-registrace.ts vypnuto|zapnuto`, test-all spouští server dvakrát (podruhé s vypínačem, klíči a náhradou siteverify).
+- **Spuštění (až po Resendu a Turnstile):** do `.env` na Hermesovi `REGISTRACE=zapnuta`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`
+  (a `RESEND_API_KEY` z D4), restart služby, ruční zkouška registrace cizím e-mailem.
 
 ## 11. Rozhodnutí Adama (O1–O6 rozhodnuté 20. 12.)
 1. **O1 Doména:** zůstává `recepty.bmq.cz` (appka má adresu natvrdo, odkazy fungují).

@@ -6,6 +6,7 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
 import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { EMPTY_VARIATION_CHANGES, parseVariationChanges } from "@/lib/variations";
+import { KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
 
 async function visibleRecipe(recipeId: number) {
   const { session } = await getSessionAccess();
@@ -54,7 +55,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         changes = parsed;
       } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
     }
+    // D7 (kap. 5.3): nejvýš 10 variací na recept; fotka variace = místo a limit 30 / h.
+    const [pocetVariaci] = await db.select({ n: sql<number>`count(*)::int` })
+      .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
+    if ((pocetVariaci?.n ?? 0) >= KVOTY.variaci) return odpovedKvota(`Recept může mít nejvýš ${KVOTY.variaci} variací.`);
+    if (instructions && instructions.length > KVOTY.postup) return NextResponse.json({ error: `Postup může mít nejvýš ${KVOTY.postup} znaků` }, { status: 400 });
     const photo = form.get("photo");
+    if (photo instanceof File && photo.size > 0) {
+      const zamitnuto = await kontrolaFotky(user.id);
+      if (zamitnuto) return zamitnuto;
+    }
     if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
     const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
       .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));

@@ -7,6 +7,7 @@
  * - vytvořit pozvánku: 20 / den / účet, z toho s e-mailem 10 / den,
  * - přijmout pozvánku: 10 pokusů / h / účet (počítá se i neúspěšný, proti zkoušení odkazů).
  * D6: export dat 1 / 10 min / účet, smazání účtu (zkoušení hesla) 5 / 15 min / účet.
+ * D7 (kap. 5.2): nový recept a kopie 60 / h / účet, nahrání fotky 30 / h / účet, změna e-mailu 5 / den / účet.
  */
 
 const DEN = 24 * 60 * 60 * 1000;
@@ -24,6 +25,10 @@ export const LIMITY = {
   // D6 (kap. 6.2): export dat 1× za 10 minut na účet; pokusy o smazání účtu (ověření hesla) 5 za 15 minut.
   exportDat: { max: 1, oknoMs: 10 * 60 * 1000 },
   smazaniUctu: { max: 5, oknoMs: 15 * 60 * 1000 },
+  // D7 (kap. 5.2)
+  novyRecept: { max: 60, oknoMs: HODINA },
+  fotka: { max: 30, oknoMs: HODINA },
+  zmenaEmailu: { max: 5, oknoMs: DEN },
 } satisfies Record<string, Limit>;
 
 const zasahy = new Map<string, number[]>();
@@ -48,6 +53,11 @@ export function povolit(klic: string, limit: Limit, now = Date.now()): boolean {
   zasahy.set(klic, recent);
   if (zasahy.size > 10_000) uklid(now);
   return true;
+}
+
+/** Smaže počítadlo klíče (např. po úspěšném přihlášení). */
+export function vynuluj(klic: string): void {
+  zasahy.delete(klic);
 }
 
 /** Úklid prázdných klíčů, ať mapa neroste donekonečna (nejdelší okno je den). */

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { NO_STORE, badRequest, notFound, parseId, requireApiUser, serverError } from "@/lib/appka-api";
 import { copyRecipe } from "@/lib/recipe-editors";
+import { kontrolaNovehoReceptu, odpovedKvota, smiDalsiFotku } from "@/lib/kvoty";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireApiUser();
@@ -13,6 +14,12 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const id = parseId((await params).id);
   if (id === null) return badRequest("Neplatné ID receptu.");
   try {
+    // D7 (kap. 5.2, 5.3): kopie je nový recept (kvóta a limit 60 / h) a kopíruje soubory fotek (místo).
+    const zamitnuto = await kontrolaNovehoReceptu(auth.user.id);
+    if (zamitnuto) return zamitnuto;
+    if (!(await smiDalsiFotku(auth.user.id))) {
+      return odpovedKvota("Místo pro fotky je plné (200 MB). Smažte prosím nějaké recepty s fotkou.");
+    }
     const copy = await copyRecipe(id, auth.user);
     if (!copy) return notFound();
     if (copy === "forbidden") {

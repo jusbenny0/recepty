@@ -4,6 +4,7 @@ import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
+import { KVOTY, odpovedKvota } from "@/lib/kvoty";
 
 export async function GET(
   _request: Request,
@@ -107,6 +108,18 @@ export async function POST(
         },
         { status: 400 }
       );
+    }
+
+    // D7 (kap. 5.3): nejvýš 20 lístečků na recept, text lístečku nejvýš 2000 znaků.
+    if (text.length > 2000) {
+      return NextResponse.json({ error: "Lísteček může mít nejvýš 2000 znaků" }, { status: 400 });
+    }
+    const [pocet] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(stickyNotes)
+      .where(eq(stickyNotes.recipe_id, recipeId));
+    if ((pocet?.n ?? 0) >= KVOTY.listecku) {
+      return odpovedKvota(`Recept může mít nejvýš ${KVOTY.listecku} lístečků.`);
     }
 
     // Get max sort_order for this recipe

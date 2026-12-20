@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { auth } from "@/lib/auth";
 import { bezpecnyNavrat } from "@/lib/navrat";
+import { checkTrustedOrigin, resolveAuthBaseUrl, resolveTrustedOrigins } from "@/lib/auth-origins";
+
+const MENICI_METODY = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
  * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
  * - Blocks anonymous users across all routes:
  *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /overeno, /reset-hesla, /api/health, /pozvanka/<token>,
- *   /podminky, /soukromi)
+ *   /podminky, /soukromi, /registrace)
  *   - /api/* returns 401 Unauthorized (except /api/auth/*)
  *   - Pages redirect to /login with ?redirect=...
  * - Authenticated users with mustChangePassword are redirected to /set-password
@@ -60,7 +63,8 @@ export async function proxy(request: NextRequest) {
   }
 
   // 1c'''. D6: podmínky používání a ochrana soukromí, veřejné texty (přesná shoda cest). Přihlášenému se ukážou stejně.
-  if (pathname === "/podminky" || pathname === "/soukromi") {
+  // D7: stránka registrace (sama ukáže „není otevřená“, když je vypínač vypnutý; přihlášeného pošle na /recepty).
+  if (pathname === "/podminky" || pathname === "/soukromi" || pathname === "/registrace") {
     return NextResponse.next();
   }
 
@@ -116,6 +120,20 @@ export async function proxy(request: NextRequest) {
         { error: "Vyžadováno přihlášení (Unauthorized)" },
         { status: 401 }
       );
+    }
+
+    // D7 (kap. 5.4): požadavek s cookie, který něco mění, musí přijít z vlastního webu (hlavička Origin).
+    // Appka posílá bearer token (cookie nemá, CSRF se jí netýká), /api/auth/* hlídá Better Auth sám (výše).
+    if (!hasBearer && MENICI_METODY.has(request.method)) {
+      const povolen = checkTrustedOrigin({
+        origin: request.headers.get("origin"),
+        baseURL: resolveAuthBaseUrl(),
+        extraOrigins: resolveTrustedOrigins(),
+        isDev: process.env.NODE_ENV !== "production",
+      });
+      if (povolen.length === 0) {
+        return NextResponse.json({ error: "Požadavek nepřišel z Receptáře", code: "ORIGIN" }, { status: 403 });
+      }
     }
 
     try {

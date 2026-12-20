@@ -6,14 +6,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, CheckCircle2, CookingPot, Loader2 } from "lucide-react";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 
 // Stejný text vrací /api/zapomenute-heslo; tady jen pro případ, že odpověď text nemá.
 const DEFAULT_MESSAGE =
   "Žádost jsme přijali. Pokud máte u účtu e-mail, poslali jsme vám na něj odkaz na nové heslo. " +
   "Jinak vám správce nastaví dočasné heslo, které si po přihlášení změníte.";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ turnstileSiteKey = null }: { turnstileSiteKey?: string | null }) {
   const [username, setUsername] = useState("");
+  // D7: token Turnstile (jen se zapnutým Turnstile; jinak null a server ho nechce)
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
@@ -28,15 +32,22 @@ export function ForgotPasswordForm() {
       return;
     }
 
+    if (turnstileSiteKey && !captcha) {
+      setError("Potvrďte prosím, že nejste robot (políčko nad tlačítkem).");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/zapomenute-heslo", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(captcha ? { "x-captcha-response": captcha } : {}) },
         body: JSON.stringify({ identifikator: cleanUsername }),
       });
       const data = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
-      if (res.status === 429) {
+      if (res.status === 403) {
+        setError("Ověření, že nejste robot, se nepovedlo. Zkuste to prosím znovu.");
+      } else if (res.status === 429) {
         setError(data?.error ?? "Příliš mnoho žádostí. Zkuste to prosím za chvíli znovu.");
       } else if (!res.ok) {
         setError("Žádost se nepodařilo odeslat. Zkuste to prosím znovu.");
@@ -47,6 +58,8 @@ export function ForgotPasswordForm() {
       setError("Nepodařilo se spojit se serverem. Zkontrolujte připojení k internetu a zkuste to znovu.");
     } finally {
       setLoading(false);
+      // token Turnstile platí jen jednou
+      if (turnstileSiteKey) setCaptchaReset((n) => n + 1);
     }
   };
 
@@ -93,6 +106,8 @@ export function ForgotPasswordForm() {
                 className="bg-paper"
               />
             </div>
+
+            <TurnstileWidget siteKey={turnstileSiteKey} onToken={setCaptcha} resetKlic={captchaReset} />
 
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? (

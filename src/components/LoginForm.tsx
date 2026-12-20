@@ -11,8 +11,13 @@ import { Label } from "@/components/ui/label";
 import { CookingPot, Loader2 } from "lucide-react";
 import { bezpecnyNavrat } from "@/lib/navrat";
 import { PravniOdkazy } from "@/components/PravniOdkazy";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 
-export function LoginForm() {
+/**
+ * D7: `registrace` = odkaz „Založit účet“ (jen s otevřenou registrací); `turnstileSiteKey` = po 5 chybných pokusech
+ * server chce captchu (403 CAPTCHA_REQUIRED), formulář pak ukáže widget a token pošle v `x-captcha-response`.
+ */
+export function LoginForm({ registrace = false, turnstileSiteKey = null }: { registrace?: boolean; turnstileSiteKey?: string | null }) {
   // D5: z pozvánky do skupiny se po přihlášení vrací na /pozvanka/<token> (jen tento tvar, src/lib/navrat.ts)
   const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
   const redirectUrl = navrat ?? "/recepty";
@@ -23,6 +28,9 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [chceCaptchu, setChceCaptchu] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,15 +44,37 @@ export function LoginForm() {
       return;
     }
 
+    if (chceCaptchu && turnstileSiteKey && !captcha) {
+      setError("Potvrďte prosím, že nejste robot (políčko nad tlačítkem).");
+      setLoading(false);
+      return;
+    }
+
     try {
       // D4: s „@“ přihlášení e-mailem (ověřený e-mail z profilu), jinak jménem jako dřív.
+      // D7: po chybných pokusech token Turnstile v hlavičce.
+      const fetchOptions = captcha ? { headers: { "x-captcha-response": captcha } } : undefined;
       const res = cleanUsername.includes("@")
-        ? await signIn.email({ email: cleanUsername.toLowerCase(), password })
-        : await signIn.username({ username: cleanUsername, password });
+        ? await signIn.email({ email: cleanUsername.toLowerCase(), password, fetchOptions })
+        : await signIn.username({ username: cleanUsername, password, fetchOptions });
+      if (captcha) {
+        setCaptcha(null);
+        setCaptchaReset((n) => n + 1);
+      }
 
       if (res?.error) {
         // Text z knihovny (anglicky) se nikdy neukazuje, jen česká hláška podle stavu (N13a).
         const status = res.error.status;
+        if (res.error.code === "CAPTCHA_REQUIRED") {
+          setChceCaptchu(true);
+          setError(
+            turnstileSiteKey
+              ? "Po několika chybných pokusech potvrďte, že nejste robot, a přihlaste se znovu."
+              : "Příliš mnoho chybných pokusů. Zkuste to prosím za 15 minut."
+          );
+          setLoading(false);
+          return;
+        }
         setError(
           status === 429
             ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím za chvíli znovu."
@@ -87,7 +117,9 @@ export function LoginForm() {
           <p className="max-w-[28ch] text-base text-ink-2">
             {navrat
               ? "Přihlaste se a pak pozvánku do skupiny přijmete."
-              : "Rodinná kuchařka. Účty zakládá správce."}
+              : registrace
+                ? "Rodinná kuchařka."
+                : "Rodinná kuchařka. Účty zakládá správce."}
           </p>
         </div>
 
@@ -119,6 +151,8 @@ export function LoginForm() {
             />
           </div>
 
+          {chceCaptchu && <TurnstileWidget siteKey={turnstileSiteKey} onToken={setCaptcha} resetKlic={captchaReset} />}
+
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? (
               <>
@@ -144,6 +178,14 @@ export function LoginForm() {
               Zapomněla jste heslo?
             </Link>
           </div>
+          {registrace && (
+            <p className="text-center text-base text-ink-2">
+              Nemáte účet?{" "}
+              <Link href="/registrace" className="inline-flex min-h-[44px] items-center font-semibold text-green hover:underline">
+                Založit účet
+              </Link>
+            </p>
+          )}
         </form>
         {smazano && (
           <p className="mt-5 rounded-sm border border-rule bg-paper p-4 text-base text-ink" role="status">

@@ -1,6 +1,7 @@
 /**
  * GET /api/users: seznam účtů pro výběr editora (jen přihlášeným).
  * D2: jen spolučlenové mých skupin (a já, pokud jsem v nějaké skupině); cizí účty se neukazují.
+ * D7: i účty z registrace (bez uživatelského jména, jméno je v display_username).
  * Vrací jen id, username a displayUsername, nic citlivého (e-mail, role, stav hesla ne).
  */
 import { NextResponse } from "next/server";
@@ -13,7 +14,7 @@ export async function GET() {
   try {
     const res = await pool.query(
       `SELECT u.id, u.username, u.display_username FROM "user" u
-       WHERE u.username IS NOT NULL
+       WHERE (u.username IS NOT NULL OR u.display_username IS NOT NULL)
          AND EXISTS (SELECT 1 FROM group_members a JOIN group_members b ON b.group_id = a.group_id
                      WHERE a.user_id = $1 AND b.user_id = u.id)
        ORDER BY lower(coalesce(u.display_username, u.username))`,
