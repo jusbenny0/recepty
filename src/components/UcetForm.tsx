@@ -119,7 +119,7 @@ function EmailSekce({ email, emailyZapnute }: { email: string | null; emailyZapn
 
       {!emailyZapnute ? (
         <p className="mt-4 text-base text-ink-2">
-          Posílání e-mailů zatím není zapnuté, e-mail půjde doplnit později.
+          Posílání e-mailů zatím není zapnuté, e-mail půjde {email ? "změnit" : "doplnit"} později.
         </p>
       ) : odeslano ? (
         <div className="mt-4">
