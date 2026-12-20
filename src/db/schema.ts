@@ -104,6 +104,9 @@ export const recipes = pgTable('recipes', {
   prep_minutes: integer('prep_minutes'),
   // true = recept nemá vlastní fotku, photo_key je vygenerovaná zástupná
   photo_placeholder: boolean('photo_placeholder').notNull().default(false),
+  // Odkud je fotka, když ji doplnil skript scripts/fotky-z-webu.ts (stránka souboru na Commons / receptu);
+  // NULL = fotka nahraná v appce nebo zástupná. Migrace migrate-appka.ts.
+  photo_source: text('photo_source'),
   // Kopie receptu (migrace migrate-appka.ts): z jakého receptu vznikla; po smazání originálu NULL
   copied_from: integer('copied_from').references((): AnyPgColumn => recipes.id, { onDelete: 'set null' }),
   // Snímek názvu a autora originálu v okamžiku kopie (věta „Podle receptu …“ i po smazání originálu)

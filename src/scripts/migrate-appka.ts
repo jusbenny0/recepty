@@ -6,6 +6,7 @@
  * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
  * - sloupec "user".password_reset_requested_at (žádost „Zapomněla jste heslo?“).
  * - sloupec recipes.deleted_at a částečný index (Koš: odstraněné recepty, 30 dní na obnovení).
+ * - sloupec recipes.photo_source (zdroj fotky doplněné skriptem scripts/fotky-z-webu.ts).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -42,6 +43,8 @@ export async function migrateAppka(client: PoolClient): Promise<void> {
       ADD COLUMN IF NOT EXISTS prep_minutes integer,
       ADD COLUMN IF NOT EXISTS photo_placeholder boolean NOT NULL DEFAULT false;
   `);
+  // zdroj fotky z webu (scripts/fotky-z-webu.ts); NULL = vlastní nebo zástupná fotka
+  await client.query(`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS photo_source text;`);
   await client.query(`
     DO $$
     BEGIN

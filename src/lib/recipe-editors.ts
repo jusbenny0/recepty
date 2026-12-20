@@ -159,6 +159,7 @@ export async function copyRecipe(
           instructions: source.instructions,
           photo_key: photoKey,
           photo_placeholder: placeholder,
+          photo_source: placeholder ? null : source.photo_source,
           tags: normalizeTags(source.tags ?? []),
           servings: source.servings,
           prep_minutes: source.prep_minutes,
