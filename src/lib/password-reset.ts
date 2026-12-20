@@ -1,5 +1,5 @@
 /**
- * „Zapomněla jste heslo?“ bez e-mailů: žádost jen zapíše čas do "user".password_reset_requested_at,
+ * „Zapomněla jste heslo?“ přes správce (účty bez skutečného e-mailu; e-mailová cesta je v src/lib/zapomenute-heslo.ts): žádost jen zapíše čas do "user".password_reset_requested_at,
  * správce ve Správě uživatelů nastaví dočasné heslo (resetUserPassword) a tím žádost vynuluje.
  *
  * Záměrně mimo soubor s "use server": každá exportovaná funkce tam je veřejně volatelná akce,
@@ -10,9 +10,13 @@ import { db } from "@/db";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 
-/** Jediná odpověď na žádost, ať účet existuje, nebo ne. */
+/**
+ * Jediná odpověď na žádost, ať účet existuje, nebo ne, a ať šla e-mailem, nebo správci (D4).
+ * Neprozradí, kterou cestou žádost šla.
+ */
 export const FORGOT_PASSWORD_MESSAGE =
-  "Správce dostal žádost. Nastaví vám dočasné heslo, které si po přihlášení změníte.";
+  "Žádost jsme přijali. Pokud máte u účtu e-mail, poslali jsme vám na něj odkaz na nové heslo. " +
+  "Jinak vám správce nastaví dočasné heslo, které si po přihlášení změníte.";
 
 /** Novější žádost téhož účtu než tohle se ignoruje (nepřepíše čas). */
 export const REQUEST_COOLDOWN_MS = 10 * 60 * 1000;

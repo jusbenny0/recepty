@@ -35,6 +35,7 @@ run "test-vareni" bash scripts/test-vareni.sh
 run "test-health" bash scripts/test-health.sh
 run "test-model (D1 přes API)" bash scripts/test-model.sh
 run "test-skupiny-pristup (D2)" "${NODE[@]}" scripts/test-skupiny-pristup.ts
+run "test-email (D4)" "${NODE[@]}" scripts/test-email.ts
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi

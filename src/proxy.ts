@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth";
 /**
  * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
  * - Blocks anonymous users across all routes:
- *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /api/health)
+ *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /overeno, /reset-hesla, /api/health)
  *   - /api/* returns 401 Unauthorized (except /api/auth/*)
  *   - Pages redirect to /login with ?redirect=...
  * - Authenticated users with mustChangePassword are redirected to /set-password
@@ -35,6 +35,16 @@ export async function proxy(request: NextRequest) {
   // 1c. Zapomenuté heslo: stránka a její jediný endpoint bez přihlášení (přesná shoda cest).
   if (pathname === "/zapomenute-heslo" || pathname === "/api/zapomenute-heslo") {
     return NextResponse.next();
+  }
+
+  // 1c'. D4: potvrzení e-mailu a nové heslo z e-mailu, bez přihlášení (přesná shoda cest). Token je v adrese:
+  // bez Referer na cizí weby a bez ukládání do cache.
+  if (pathname === "/overeno" || pathname === "/reset-hesla") {
+    const res = NextResponse.next();
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
   }
 
   // 1d. Kontrola dostupnosti (D3): /api/health bez přihlášení, přesná shoda cesty. Vrací jen ok/db/verze.
