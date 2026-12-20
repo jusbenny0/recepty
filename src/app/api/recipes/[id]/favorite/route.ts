@@ -30,6 +30,7 @@ export async function POST(
         id: recipes.id,
         user_id: recipes.user_id,
         visibility: recipes.visibility,
+        group_id: recipes.group_id,
         deleted_at: recipes.deleted_at,
       })
       .from(recipes)
@@ -39,7 +40,7 @@ export async function POST(
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
 
-    // A user can only favorite recipes visible to them (public, own or edited private)
+    // A user can only favorite recipes visible to them (own, edited, or group recipe of a member)
     if (!(await getRecipeAccess(recipe, user)).canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }

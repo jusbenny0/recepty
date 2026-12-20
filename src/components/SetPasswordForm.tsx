@@ -18,7 +18,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [staleReload, setStaleReload] = useState(false);
 
-  const isLengthValid = newPassword.length >= 6;
+  const isLengthValid = newPassword.length >= 8;
   const hasConfirmStarted = confirmPassword.length > 0;
   const passwordsMatch = newPassword === confirmPassword && hasConfirmStarted;
   const canSubmit = isLengthValid && passwordsMatch && !loading;
@@ -26,8 +26,8 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (newPassword.length < 6) {
-      setError("Heslo musí mít alespoň 6 znaků.");
+    if (newPassword.length < 8) {
+      setError("Heslo musí mít alespoň 8 znaků.");
       return;
     }
 
@@ -101,10 +101,10 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
               name="newPassword"
               autoComplete="new-password"
               required
-              minLength={6}
+              minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimálně 6 znaků"
+              placeholder="Minimálně 8 znaků"
               disabled={loading}
               className="bg-paper"
             />
@@ -117,7 +117,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
               name="confirmPassword"
               autoComplete="new-password"
               required
-              minLength={6}
+              minLength={8}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Zadejte heslo znovu"

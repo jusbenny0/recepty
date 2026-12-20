@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { X, Search, Heart, Globe } from "lucide-react";
+import { X, Search, Heart, Users } from "lucide-react";
 import { tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,8 @@ interface SidebarDrawerProps {
   open: boolean;
   onClose: () => void;
   recipes: SidebarRecipe[];
+  /** D5: popisek filtru „recepty ze skupin“: název jediné skupiny účtu (Rodina), při víc skupinách „Skupiny“ */
+  groupFilterLabel?: string;
 }
 
 /** Normalizace pro diacritics-insensitive hledání (ěščřžýáíé → escrzyaie). */
@@ -29,9 +31,9 @@ function normalize(s: string): string {
 
 /**
  * Vysouvací sidebar (klik na logo) — obsah kuchařky: hledání, filtry (štítky, oblíbené,
- * veřejné/soukromé) a prokliky na všechny recepty.
+ * rodinné/soukromé) a prokliky na všechny recepty.
  */
-export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
+export function SidebarDrawer({ open, onClose, recipes, groupFilterLabel = "Rodina" }: SidebarDrawerProps) {
   const [query, setQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [onlyFav, setOnlyFav] = useState(false);
@@ -110,7 +112,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
     return normalized
       .filter(({ r, title, tags, keys }) => {
         if (onlyFav && !r.is_favorite) return false;
-        if (onlyPublic && r.visibility !== "public") return false;
+        if (onlyPublic && r.visibility === "private") return false;
         if (selectedTag && !keys.includes(selectedTag)) return false;
         if (q && !(title.includes(q) || tags.some((t) => t.includes(q)))) return false;
         return true;
@@ -226,8 +228,8 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
                 onlyPublic ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
               )}
             >
-              <Globe className="h-4 w-4" />
-              Veřejné
+              <Users className="h-4 w-4 shrink-0" />
+              <span className="max-w-[16ch] truncate">{groupFilterLabel}</span>
             </button>
             {hasFilters && (
               <button

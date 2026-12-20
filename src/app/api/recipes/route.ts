@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { familyGroupIdFor } from "@/lib/rodina";
+import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 import { parseIngredientsText } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
@@ -85,7 +85,7 @@ export async function GET(request?: Request) {
         first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
         // mobilní appka (plán 6.9): suroviny pro hledání, autor, doba, zástupná fotka
         ingredients: recipes.ingredients,
-        owner_name: sql<string | null>`(select coalesce(${userTable.displayUsername}, ${userTable.username}, ${userTable.name}) from ${userTable} where ${userTable.id} = ${recipes.user_id})`,
+        owner_name: sql<string | null>`coalesce((select coalesce(${userTable.displayUsername}, ${userTable.username}, ${userTable.name}) from ${userTable} where ${userTable.id} = ${recipes.user_id}), ${recipes.author_name})`,
         // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
         my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} and cp.deleted_at is null order by cp.created_at desc, cp.id desc limit 1)`,
         prep_minutes: recipes.prep_minutes,
@@ -125,8 +125,23 @@ export async function POST(request: Request) {
     const rawTags = formData.get("tags");
     const rawServings = formData.get("servings");
     const rawFavorite = formData.get("is_favorite");
-    const rawVisibility = (formData.get("visibility") as string)?.trim();
-    const visibility = rawVisibility === "public" ? "public" : "private";
+    // D2 (PRODUKCE.md kap. 9): 'group' i 'public' (dnešní APK posílá vždy 'public') → skupina autora;
+    // autor bez skupiny → soukromý. Chybějící pole → soukromý (jako dřív).
+    // D5: s 'group' lze poslat i group_id (výběr ve formuláři, když je autor ve víc skupinách); musí to být autorova skupina.
+    // Bez group_id výchozí skupina autora (poslední použitá, jinak Rodina, jinak nejstarší členství).
+    const wantedVisibility = parseVisibilityInput(formData.get("visibility")) ?? "private";
+    const wantedGroupId = parseGroupIdInput(formData.get("group_id"));
+    if (wantedGroupId === undefined) {
+      return NextResponse.json({ error: "Neplatná skupina" }, { status: 400 });
+    }
+    let groupId = await defaultGroupIdFor(user.id);
+    if (wantedVisibility === "group" && wantedGroupId !== null) {
+      if (!(await isGroupMember(wantedGroupId, user.id))) {
+        return NextResponse.json({ error: "Do vybrané skupiny nepatříte" }, { status: 400 });
+      }
+      groupId = wantedGroupId;
+    }
+    const visibility = wantedVisibility === "group" && groupId !== null ? "group" : "private";
 
     if (!title) {
       return NextResponse.json(
@@ -233,10 +248,12 @@ export async function POST(request: Request) {
         visibility,
         prep_minutes,
         photo_placeholder: !hasPhoto,
-        // D1: člen Rodiny → group_id Rodiny (jinak NULL); viditelnost se tím nemění, čte to až D2
-        group_id: familyGroupIdFor(user.id),
+        // skupina autora (u soukromého „domovská“: kam recept půjde, když ho autor dá skupině); bez skupiny NULL
+        group_id: groupId,
       })
       .returning();
+
+    if (visibility === "group" && groupId !== null) await rememberLastGroup(user.id, groupId);
 
     if (is_favorite) {
       await db

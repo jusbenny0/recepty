@@ -8,6 +8,8 @@
 #   → build do .next-new (provoz běží dál) → chown → stop, výměna .next, start → kontroly.
 # Cokoli selže před výměnou: konec, běžící verze zůstává. Selže kontrola po startu: návrat
 # na předchozí build (.next-old). Databázi skript nikdy neobnovuje sám – záloha je vypsaná.
+# Úklid záloh (jen po úspěšném nasazení): smaže dumpy recepty-*-pred-*.dump starší 30 dní, vždy ale
+# ponechá 10 nejnovějších. Jiné soubory v $ZALOHY (noční zálohy D3, ruční dumpy) nechává být.
 set -euo pipefail
 
 APP=${APP:-/srv/projects/claude/vlastni/recepty}
@@ -20,6 +22,17 @@ SUCHY=0
 
 krok() { printf '\n== %s\n' "$*"; }
 chyba() { printf 'CHYBA: %s\n' "$*" >&2; exit 1; }
+# Vypíše (a s argumentem 1 smaže) dumpy z nasazení starší 30 dní mimo 10 nejnovějších.
+uklid_zaloh() {
+  local smazat=${1:-0} i=0 f n=0
+  while IFS= read -r f; do
+    i=$((i+1)); [ $i -le 10 ] && continue
+    [ -n "$(find "$f" -maxdepth 0 -mmin +$((30*24*60)))" ] || continue
+    n=$((n+1))
+    if [ "$smazat" = 1 ]; then rm -f -- "$f" && echo "smazáno: $f"; else echo "ke smazání: $f"; fi
+  done < <(ls -1t "$ZALOHY"/recepty-*-pred-*.dump 2>/dev/null || true)
+  echo "úklid záloh z nasazení: $n souborů ($([ "$smazat" = 1 ] && echo smazáno || echo jen výpis)), ponecháno 10 nejnovějších a posledních 30 dní"
+}
 http() { curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$PORT$1" || echo 000; }
 
 cd "$APP"
@@ -47,6 +60,7 @@ git log --oneline HEAD..origin/master | head -30
 git diff --stat HEAD origin/master -- package.json package-lock.json src/db src/scripts/migrate-appka.ts | tail -5
 
 if [ $SUCHY = 1 ]; then
+  uklid_zaloh 0
   krok "Suchý běh: nic se nezměnilo. Bez --suchy proběhne záloha, merge, install, migrace, build a restart."
   exit 0
 fi
@@ -101,6 +115,7 @@ if [ $OK = 1 ]; then
   echo "chyb v logu za 2 min: $CHYBY"
   [ "$CHYBY" = 0 ] || journalctl -u "$SLUZBA" --since "-2 min" --no-pager | grep -iE "error|exception" | head -5
   rm -rf .next-old
+  uklid_zaloh 1
   krok "Hotovo: $STARY → $NOVY, záloha $Z"
   exit 0
 fi

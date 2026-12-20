@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { auth } from "@/lib/auth";
+import { bezpecnyNavrat } from "@/lib/navrat";
 
 /**
  * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
  * - Blocks anonymous users across all routes:
- *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /api/health)
+ *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /overeno, /reset-hesla, /api/health, /pozvanka/<token>,
+ *   /podminky, /soukromi)
  *   - /api/* returns 401 Unauthorized (except /api/auth/*)
  *   - Pages redirect to /login with ?redirect=...
  * - Authenticated users with mustChangePassword are redirected to /set-password
@@ -37,13 +39,39 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 1c'. D4: potvrzení e-mailu a nové heslo z e-mailu, bez přihlášení (přesná shoda cest). Token je v adrese:
+  // bez Referer na cizí weby a bez ukládání do cache.
+  if (pathname === "/overeno" || pathname === "/reset-hesla") {
+    const res = NextResponse.next();
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
+  }
+
+  // 1c''. D5: pozvánka do skupiny /pozvanka/<token> (jen stránka, GET nic nemění). Bez přihlášení ukáže, ať se přihlásíte.
+  // Token je v adrese: bez Referer, bez cache, bez indexování. API přijetí (/api/pozvanky/…) dál vyžaduje přihlášení.
+  if (/^\/pozvanka\/[A-Za-z0-9_-]{1,64}$/.test(pathname)) {
+    const res = NextResponse.next();
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
+  }
+
+  // 1c'''. D6: podmínky používání a ochrana soukromí, veřejné texty (přesná shoda cest). Přihlášenému se ukážou stejně.
+  if (pathname === "/podminky" || pathname === "/soukromi") {
+    return NextResponse.next();
+  }
+
   // 1d. Kontrola dostupnosti (D3): /api/health bez přihlášení, přesná shoda cesty. Vrací jen ok/db/verze.
   if (pathname === "/api/health") {
     return NextResponse.next();
   }
 
-  // 2. Login page
+  // 2. Login page (?navrat=/pozvanka/<token> z pozvánky: bez Referer a cache, token je v adrese)
   if (pathname === "/login") {
+    const navrat = bezpecnyNavrat(request.nextUrl.searchParams.get("navrat"));
     if (sessionCookie) {
       try {
         const session = await auth.api.getSession({
@@ -54,13 +82,18 @@ export async function proxy(request: NextRequest) {
           if ((session.user as { mustChangePassword?: boolean })?.mustChangePassword) {
             return NextResponse.redirect(new URL("/set-password", request.url));
           }
-          return NextResponse.redirect(new URL("/recepty", request.url));
+          return NextResponse.redirect(new URL(navrat ?? "/recepty", request.url));
         }
       } catch (err) {
         console.error("[proxy] Error checking session on /login:", err);
       }
     }
-    return NextResponse.next();
+    const res = NextResponse.next();
+    if (navrat) {
+      res.headers.set("Referrer-Policy", "no-referrer");
+      res.headers.set("Cache-Control", "private, no-store");
+    }
+    return res;
   }
 
   // 3. Set-password page

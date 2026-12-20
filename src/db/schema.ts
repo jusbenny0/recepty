@@ -36,6 +36,11 @@ export const user = pgTable('user', {
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   // „Zapomněla jste heslo?“: čas poslední žádosti o dočasné heslo; reset správcem ji vynuluje.
   passwordResetRequestedAt: timestamp('password_reset_requested_at'),
+  // D5: skupina, kam účet naposledy uložil skupinový recept (výchozí volba pro nový recept a pro 'public' ze staré appky).
+  // Bez FK: neplatná nebo cizí hodnota se ignoruje (defaultGroupIdFor ověřuje členství). Better Auth ho nezná ani nečte.
+  lastGroupId: integer('last_group_id'),
+  // D6: kdy účet přijal podmínky a vzal na vědomí zásady (zaškrtávátko u registrace v D7). NULL = účet z doby před registrací.
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -104,6 +109,11 @@ export const recipes = pgTable('recipes', {
   prep_minutes: integer('prep_minutes'),
   // true = recept nemá vlastní fotku, photo_key je vygenerovaná zástupná
   photo_placeholder: boolean('photo_placeholder').notNull().default(false),
+  // Odkud je fotka, když ji doplnil skript scripts/fotky-z-webu.ts (stránka souboru na Commons / receptu);
+  // NULL = fotka nahraná v appce nebo zástupná. Migrace migrate-appka.ts.
+  photo_source: text('photo_source'),
+  // Hotový text autorství k photo_source, např. „Jan Sapák, CC BY-SA 4.0“ (řádek „Foto: …“ pod fotkou). NULL s photo_source.
+  photo_credit: text('photo_credit'),
   // Kopie receptu (migrace migrate-appka.ts): z jakého receptu vznikla; po smazání originálu NULL
   copied_from: integer('copied_from').references((): AnyPgColumn => recipes.id, { onDelete: 'set null' }),
   // Snímek názvu a autora originálu v okamžiku kopie (věta „Podle receptu …“ i po smazání originálu)
@@ -111,10 +121,15 @@ export const recipes = pgTable('recipes', {
   copied_from_owner: text('copied_from_owner'),
   // Koš (migrace migrate-appka.ts): čas odstranění; NULL = recept žije. Po TRASH_DAYS se smaže natrvalo.
   deleted_at: timestamp('deleted_at', { withTimezone: true }),
-  // Skupina receptu (D1, migrace migrate-appka.ts). V D1 ji kód jen plní, nečte; význam dostane v D2 (visibility 'group').
+  // Skupina receptu (D1, migrace migrate-appka.ts). Od D2: visibility 'group' = recept vidí členové této skupiny.
+  // U soukromého receptu je to „domovská“ skupina autora (kam recept půjde, když ho přepne na skupinu).
   group_id: integer('group_id').references((): AnyPgColumn => groups.id, { onDelete: 'set null' }),
+  // D6 (O2): jméno autora v okamžiku smazání jeho účtu; skupinový recept pak má user_id NULL a ukazuje tohle jméno.
+  author_name: text('author_name'),
 }, (table) => [
-  check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
+  // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
+  // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).
+  check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'group', 'public')`),
   check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
   index('idx_recipes_user_id').on(table.user_id),
   index('idx_recipes_visibility').on(table.visibility),
@@ -224,7 +239,7 @@ export const recipeEditors = pgTable('recipe_editors', {
 
 // ==========================================
 // Skupiny, pozvánky, nahrané fotky (D1, docs/PRODUKCE.md kap. 2.2; SQL v src/scripts/migrate-appka.ts)
-// V D1 se tabulky jen plní (migrace, zakládání účtu a receptu, photos.ts); oprávnění z nich čte až D2.
+// D1 tabulky založila a naplnila; od D2 z group_members čte oprávnění src/lib/recipe-access.ts (visibility 'group').
 // ==========================================
 
 export const GROUP_ROLES = ['owner', 'admin', 'member'] as const;

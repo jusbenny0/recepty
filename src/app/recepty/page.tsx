@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PravniOdkazy } from "@/components/PravniOdkazy";
 import { Navbar } from "@/components/Navbar";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { db } from "@/db";
@@ -6,6 +7,7 @@ import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTabl
 import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
+import { groupChoicesFor } from "@/lib/skupiny";
 import { countTrash } from "@/lib/trash";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
@@ -53,7 +55,8 @@ export default async function RecipesPage() {
       first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
       // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
       my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} and cp.deleted_at is null order by cp.created_at desc, cp.id desc limit 1)`,
-      owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username})`,
+      // D6: po smazání účtu autora snímek jména (recipes.author_name)
+      owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username}, ${recipes.author_name})`,
     })
     .from(recipes)
     .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
@@ -70,6 +73,9 @@ export default async function RecipesPage() {
   const cooking = await getCookingInfo(recipeList.map((r) => r.id), session.user.id, new Date());
   const listWithCooking = recipeList.map((r) => ({ ...r, cooked_recently: cooking.get(r.id)?.in_cooldown ?? false }));
 
+  // D5: filtr „ze skupin“ nese název jediné skupiny (Rodina), při víc skupinách obecně „Skupiny“
+  const myGroups = await groupChoicesFor(session.user.id);
+  const groupFilterLabel = myGroups.length === 1 ? myGroups[0].name : "Skupiny";
   const sidebarRecipes = recipeList.map((r) => ({
     id: r.id,
     title: r.title,
@@ -81,7 +87,7 @@ export default async function RecipesPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} showRandom={false} />
+      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} groupFilterLabel={groupFilterLabel} showRandom={false} />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
         <RecipeGrid
           initialRecipes={listWithCooking}
@@ -95,8 +101,8 @@ export default async function RecipesPage() {
             </div>
           }
         />
-        {trashCount > 0 && (
-          <p className="mt-10 border-t border-rule pt-5 text-base text-ink-3">
+        <footer className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-rule pt-5 text-base text-ink-3">
+          {trashCount > 0 ? (
             <Link
               href="/kos"
               className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
@@ -104,8 +110,12 @@ export default async function RecipesPage() {
               <Trash2 className="h-5 w-5" aria-hidden="true" />
               <span>Koš ({trashCount})</span>
             </Link>
-          </p>
-        )}
+          ) : (
+            <span />
+          )}
+          {/* D6: podmínky a soukromí */}
+          <PravniOdkazy />
+        </footer>
       </main>
     </div>
   );

@@ -103,13 +103,13 @@ grep -q "/s/$TP/foto" "$TMP/out" && bad "soukromý recept má na stránce fotku"
 check "soukromý: /s/<token>/foto" "$(anon "/s/$TP/foto")" 404
 curl -s -o "$TMP/out" -w '' "${A[@]}" -F 'title=Test: bez fotky sdílený' -F 'instructions=Uvařit.' -F 'ingredients=1 ks cibule' -F 'visibility=public' -F 'tags=obed' "$BASE_URL/api/recipes"
 PH=$(jq -r .id "$TMP/out")
-jqok "recept se zástupnou fotkou založen" '.photo_placeholder==true and .visibility=="public"'
+jqok "recept se zástupnou fotkou založen (D2: public → group)" '.photo_placeholder==true and .visibility=="group"'
 check "share receptu se zástupnou fotkou" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$PH/share")" 200
 TPH=$(token_of)
 check "zástupná fotka: /s/<token>/foto" "$(anon "/s/$TPH/foto")" 404
 check "zástupná fotka: stránka" "$(anon "/s/$TPH")" 200
 grep -q "/s/$TPH/foto" "$TMP/out" && bad "stránka ukazuje zástupnou fotku" || ok "stránka bez zástupné fotky"
-check "B sdílí veřejný recept A" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
+check "B (člen skupiny) sdílí skupinový recept A" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 check "B ruší odkaz, který vytvořil" "$(req -X DELETE "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 
 echo

@@ -8,6 +8,7 @@ import type { Ingredient } from "@/db/schema";
 import { requireAuthorizedSession } from "@/lib/auth-access";
 import { visibleRecipeSql } from "@/lib/recipe-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING, type CookingInfo } from "@/lib/cooking";
+import { SkupinaChyba } from "@/lib/skupiny";
 
 export const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -98,6 +99,9 @@ export interface ApiRecipe {
   instructions: string;
   photo_key: string;
   photo_placeholder: boolean;
+  /** stránka zdroje fotky doplněné z webu a „autor, licence“; jinak null */
+  photo_source: string | null;
+  photo_credit: string | null;
   tags: string[];
   servings: number;
   prep_minutes: number | null;
@@ -117,7 +121,7 @@ export interface ApiRecipe {
 export async function loadApiRecipes(ids: number[], userId: string, now: Date): Promise<ApiRecipe[]> {
   if (ids.length === 0) return [];
   const res = await pool.query(
-    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.photo_key, r.photo_placeholder,
+    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit,
             r.tags, r.servings, r.prep_minutes, r.user_id, r.visibility, r.created_at, r.updated_at,
             (f.id IS NOT NULL) AS is_favorite
      FROM recipes r
@@ -136,6 +140,8 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
       instructions: r.instructions,
       photo_key: r.photo_key,
       photo_placeholder: Boolean(r.photo_placeholder),
+      photo_source: r.photo_source ?? null,
+      photo_credit: r.photo_credit ?? null,
       tags: r.tags ?? [],
       servings: r.servings,
       prep_minutes: r.prep_minutes,
@@ -153,4 +159,23 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
 
 export async function loadApiRecipe(id: number, userId: string, now: Date): Promise<ApiRecipe | null> {
   return (await loadApiRecipes([id], userId, now))[0] ?? null;
+}
+
+// ───────────────────────── skupiny (D5) ─────────────────────────
+
+/** Chyba ze src/lib/skupiny.ts → `{ error, code }` se správným stavem; cokoli jiného → 500 (zaloguje se). */
+export function skupinaErrorResponse(err: unknown, kde: string) {
+  if (err instanceof SkupinaChyba) return apiError(err.status, err.code, err.message);
+  console.error(`${kde} error:`, err);
+  return serverError();
+}
+
+/** Tělo požadavku jako JSON objekt (nevalidní / chybějící → {}). */
+export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = await request.json();
+    return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }

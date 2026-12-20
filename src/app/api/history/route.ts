@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import { NO_STORE, badRequest, parseIntParam, requireApiUser, serverError } from "@/lib/appka-api";
 import { COOKING, pragueDate } from "@/lib/cooking";
-import { visibleRecipeSql } from "@/lib/recipe-access";
+import { householdDecisionSql, visibleRecipeSql } from "@/lib/recipe-access";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/history — co se vařilo (plán 6.8). Jen decision = 'cook'.
  * Parametry: limit (1–100, výchozí 30), before (ISO čas; vrátí starší).
- * Rozsah podle COOLDOWN_SCOPE: domácnost = záznamy všech účtů k receptům, které vidím.
+ * Rozsah podle COOLDOWN_SCOPE: domácnost = moje záznamy a záznamy spolučlenů skupiny receptu (D2), u receptů, které vidím.
  */
 export async function GET(request: Request) {
   const auth = await requireApiUser();
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     if (Number.isNaN(before.getTime())) return badRequest("Neplatný čas.");
   }
 
-  const scopeSql = COOKING.COOLDOWN_SCOPE === "user" ? "AND d.user_id = $1" : "";
+  const scopeSql = COOKING.COOLDOWN_SCOPE === "user" ? "AND d.user_id = $1" : `AND ${householdDecisionSql("d", "$1")}`;
 
   try {
     const res = await pool.query(

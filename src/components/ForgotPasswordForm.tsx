@@ -9,7 +9,8 @@ import { ArrowLeft, CheckCircle2, CookingPot, Loader2 } from "lucide-react";
 
 // Stejný text vrací /api/zapomenute-heslo; tady jen pro případ, že odpověď text nemá.
 const DEFAULT_MESSAGE =
-  "Správce dostal žádost. Nastaví vám dočasné heslo, které si po přihlášení změníte.";
+  "Žádost jsme přijali. Pokud máte u účtu e-mail, poslali jsme vám na něj odkaz na nové heslo. " +
+  "Jinak vám správce nastaví dočasné heslo, které si po přihlášení změníte.";
 
 export function ForgotPasswordForm() {
   const [username, setUsername] = useState("");
@@ -23,7 +24,7 @@ export function ForgotPasswordForm() {
 
     const cleanUsername = username.trim();
     if (!cleanUsername) {
-      setError("Zadejte své uživatelské jméno.");
+      setError("Zadejte své uživatelské jméno nebo e-mail.");
       return;
     }
 
@@ -32,7 +33,7 @@ export function ForgotPasswordForm() {
       const res = await fetch("/api/zapomenute-heslo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: cleanUsername }),
+        body: JSON.stringify({ identifikator: cleanUsername }),
       });
       const data = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
       if (res.status === 429) {
@@ -61,7 +62,7 @@ export function ForgotPasswordForm() {
           </h1>
           {!sentMessage && (
             <p className="max-w-[30ch] text-base text-ink-2">
-              Napište své uživatelské jméno. Správce vám nastaví dočasné heslo.
+              Napište své uživatelské jméno nebo e-mail. Pošleme vám odkaz na nové heslo, nebo vám dočasné heslo nastaví správce.
             </p>
           )}
         </div>
@@ -79,13 +80,13 @@ export function ForgotPasswordForm() {
         ) : (
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             <div className="space-y-1.5">
-              <Label htmlFor="username">Uživatelské jméno</Label>
+              <Label htmlFor="username">Uživatelské jméno nebo e-mail</Label>
               <Input
                 id="username"
                 type="text"
                 autoComplete="username"
                 required
-                maxLength={100}
+                maxLength={254}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 disabled={loading}

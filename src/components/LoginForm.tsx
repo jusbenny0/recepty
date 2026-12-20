@@ -2,15 +2,22 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { CookingPot, Loader2 } from "lucide-react";
+import { bezpecnyNavrat } from "@/lib/navrat";
+import { PravniOdkazy } from "@/components/PravniOdkazy";
 
 export function LoginForm() {
-  const redirectUrl = "/recepty";
+  // D5: z pozvánky do skupiny se po přihlášení vrací na /pozvanka/<token> (jen tento tvar, src/lib/navrat.ts)
+  const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
+  const redirectUrl = navrat ?? "/recepty";
+  // D6: po smazání účtu přesměrování sem s ?smazano=1
+  const smazano = useSearchParams().get("smazano") === "1";
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,16 +31,16 @@ export function LoginForm() {
 
     const cleanUsername = username.trim();
     if (!cleanUsername || !password) {
-      setError("Zadejte uživatelské jméno a heslo.");
+      setError("Zadejte uživatelské jméno nebo e-mail a heslo.");
       setLoading(false);
       return;
     }
 
     try {
-      const res = await signIn.username({
-        username: cleanUsername,
-        password,
-      });
+      // D4: s „@“ přihlášení e-mailem (ověřený e-mail z profilu), jinak jménem jako dřív.
+      const res = cleanUsername.includes("@")
+        ? await signIn.email({ email: cleanUsername.toLowerCase(), password })
+        : await signIn.username({ username: cleanUsername, password });
 
       if (res?.error) {
         // Text z knihovny (anglicky) se nikdy neukazuje, jen česká hláška podle stavu (N13a).
@@ -41,9 +48,11 @@ export function LoginForm() {
         setError(
           status === 429
             ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím za chvíli znovu."
-            : status >= 400 && status < 500
-              ? "Nesprávné přihlašovací údaje (uživatelské jméno nebo heslo)."
-              : "Přihlášení se nepovedlo. Zkuste to prosím znovu."
+            : res.error.code === "EMAIL_NOT_VERIFIED"
+              ? "E-mail u účtu ještě není potvrzený. Přihlaste se uživatelským jménem."
+              : status >= 400 && status < 500
+                ? "Nesprávné přihlašovací údaje (uživatelské jméno, e-mail nebo heslo)."
+                : "Přihlášení se nepovedlo. Zkuste to prosím znovu."
         );
         setLoading(false);
         return;
@@ -76,13 +85,15 @@ export function LoginForm() {
             Receptář
           </h1>
           <p className="max-w-[28ch] text-base text-ink-2">
-            Rodinná kuchařka. Účty zakládá správce.
+            {navrat
+              ? "Přihlaste se a pak pozvánku do skupiny přijmete."
+              : "Rodinná kuchařka. Účty zakládá správce."}
           </p>
         </div>
 
         <form onSubmit={handleLogin} className="mt-7 space-y-5">
           <div className="space-y-1.5">
-            <Label htmlFor="username">Uživatelské jméno</Label>
+            <Label htmlFor="username">Uživatelské jméno nebo e-mail</Label>
             <Input
               id="username"
               type="text"
@@ -134,6 +145,12 @@ export function LoginForm() {
             </Link>
           </div>
         </form>
+        {smazano && (
+          <p className="mt-5 rounded-sm border border-rule bg-paper p-4 text-base text-ink" role="status">
+            Váš účet je smazaný a všude jste odhlášeni.
+          </p>
+        )}
+        <PravniOdkazy className="mt-6 justify-center border-t border-rule pt-4" />
       </div>
     </div>
   );

@@ -200,7 +200,7 @@ export function AdminUserManagement({
   };
 
   const handleDeleteUser = async (userId: string, username: string) => {
-    if (!confirm(`Opravdu chcete smazat uživatele '${username}'?`)) {
+    if (!confirm(`Opravdu chcete smazat uživatele '${username}'?\n\nJeho soukromé recepty se smažou natrvalo i s fotkami. Recepty ve skupině (Rodina) zůstanou skupině bez autora.`)) {
       return;
     }
 
@@ -325,10 +325,10 @@ export function AdminUserManagement({
               <PasswordInput
                 id="create-password"
                 required
-                minLength={6}
+                minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min. 6 znaků"
+                placeholder="Min. 8 znaků"
                 disabled={isCreating}
                 className="bg-paper"
               />
@@ -406,10 +406,10 @@ export function AdminUserManagement({
               <PasswordInput
                 id="reset-password-input"
                 required
-                minLength={6}
+                minLength={8}
                 value={resetPasswordVal}
                 onChange={(e) => setResetPasswordVal(e.target.value)}
-                placeholder="Minimálně 6 znaků"
+                placeholder="Minimálně 8 znaků"
                 disabled={isResetting}
                 className="bg-paper"
               />

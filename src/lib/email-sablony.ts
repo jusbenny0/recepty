@@ -1,0 +1,162 @@
+/**
+ * Šablony e-mailů (D4, docs/PRODUKCE.md kap. 3.2): česky, vykání, bez emoji, text + jednoduché HTML
+ * bez obrázků a sledování. Barvy podle docs/DESIGN.md („Cihlová“). Každý e-mail říká, proč přišel,
+ * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
+ */
+
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka";
+
+export interface EmailZprava {
+  sablona: NazevSablony;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Odkaz s tokenem; do logu jen mimo produkci (src/lib/email.ts). */
+  odkaz: string;
+}
+
+const BARVY = {
+  paper: "#f3e1d3",
+  wash: "#fffaf4",
+  ink: "#2a1a12",
+  ink2: "#5c4436",
+  ink3: "#6b5243",
+  rule: "#ead5c4",
+  cihla: "#9c3b22",
+};
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+interface Obsah {
+  sablona: NazevSablony;
+  to: string;
+  subject: string;
+  nadpis: string;
+  /** Odstavce před tlačítkem (prostý text). */
+  uvod: string[];
+  tlacitko: string;
+  odkaz: string;
+  platnost: string;
+}
+
+function sestav(o: Obsah): EmailZprava {
+  const text = [
+    "Dobrý den,",
+    "",
+    ...o.uvod.flatMap((p) => [p, ""]),
+    `${o.tlacitko}: ${o.odkaz}`,
+    "",
+    `Odkaz platí ${o.platnost}.`,
+    "Pokud jste o nic nežádali, e-mail ignorujte.",
+    "",
+    "Receptář",
+  ].join("\n");
+
+  const p = (obsah: string, extra = "") =>
+    `<p style="margin:0 0 16px;${extra}">${obsah}</p>`;
+  const maly = `font-size:14px;line-height:1.5;color:${BARVY.ink2};`;
+  const url = escapeHtml(o.odkaz);
+
+  const html = `<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(o.subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:${BARVY.paper};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BARVY.paper};">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background:${BARVY.wash};border:1px solid ${BARVY.rule};border-radius:4px;">
+<tr><td style="padding:28px 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:${BARVY.ink};">
+${p("Receptář", `font-size:14px;font-weight:600;color:${BARVY.ink3};margin-bottom:8px;`)}
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;font-weight:600;color:${BARVY.ink};">${escapeHtml(o.nadpis)}</h1>
+${p("Dobrý den,")}
+${o.uvod.map((u) => p(escapeHtml(u))).join("\n")}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td style="background:${BARVY.cihla};border-radius:2px;">
+<a href="${url}" style="display:inline-block;padding:13px 22px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;">${escapeHtml(o.tlacitko)}</a>
+</td></tr></table>
+${p(`Odkaz platí ${escapeHtml(o.platnost)}. Když tlačítko nefunguje, zkopírujte do prohlížeče tuto adresu:<br><a href="${url}" style="color:${BARVY.cihla};word-break:break-all;">${url}</a>`, maly)}
+${p("Pokud jste o nic nežádali, e-mail ignorujte.", `${maly}margin-bottom:0;`)}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+
+  return { sablona: o.sablona, to: o.to, subject: o.subject, text, html, odkaz: o.odkaz };
+}
+
+/** Ověření e-mailu účtu (registrace v D7; dnes jen u účtu s neověřeným e-mailem). */
+export function overeni(to: string, odkaz: string): EmailZprava {
+  return sestav({
+    sablona: "overeni",
+    to,
+    subject: "Potvrďte e-mail pro Receptář",
+    nadpis: "Potvrďte svůj e-mail",
+    uvod: ["Tento e-mail přišel, protože jste ho zadali u účtu v Receptáři. Potvrďte prosím, že adresa patří vám."],
+    tlacitko: "Potvrdit e-mail",
+    odkaz,
+    platnost: "24 hodin",
+  });
+}
+
+/** Odkaz na nové heslo (zapomenuté heslo). */
+export function resetHesla(to: string, odkaz: string): EmailZprava {
+  return sestav({
+    sablona: "resetHesla",
+    to,
+    subject: "Nové heslo do Receptáře",
+    nadpis: "Nastavte si nové heslo",
+    uvod: [
+      "Někdo (nejspíš vy) požádal o nové heslo k vašemu účtu v Receptáři.",
+      "Na odkazu si zvolíte nové heslo. Dosavadní heslo platí, dokud ho nezměníte.",
+    ],
+    tlacitko: "Nastavit nové heslo",
+    odkaz,
+    platnost: "1 hodinu",
+  });
+}
+
+/** Potvrzení nové adresy při doplnění nebo změně e-mailu (posílá se na novou adresu). */
+export function zmenaEmailu(to: string, odkaz: string): EmailZprava {
+  return sestav({
+    sablona: "zmenaEmailu",
+    to,
+    subject: "Potvrďte nový e-mail pro Receptář",
+    nadpis: "Potvrďte nový e-mail",
+    uvod: [
+      "U účtu v Receptáři někdo zadal tuto adresu jako nový e-mail.",
+      "E-mail se u účtu změní, až kliknete na odkaz. Do té doby zůstává původní.",
+    ],
+    tlacitko: "Potvrdit nový e-mail",
+    odkaz,
+    platnost: "24 hodin",
+  });
+}
+
+/** Pozvánka do skupiny (D5, kap. 4). Odkaz přijme jen přihlášený účet s touto ověřenou adresou. */
+export function pozvanka(to: string, odkaz: string, o: { kdo: string; skupina: string; platnostDni: number }): EmailZprava {
+  return sestav({
+    sablona: "pozvanka",
+    to,
+    subject: `Pozvánka do skupiny ${o.skupina} v Receptáři`,
+    nadpis: `Pozvánka do skupiny ${o.skupina}`,
+    uvod: [
+      `${o.kdo} vás zve do skupiny „${o.skupina}“ v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
+      "Pozvánku přijmete po přihlášení účtem s touto e-mailovou adresou. Pokud v Receptáři účet ještě nemáte, ozvěte se tomu, kdo vás pozval.",
+    ],
+    tlacitko: "Otevřít pozvánku",
+    odkaz,
+    platnost: o.platnostDni === 1 ? "1 den" : o.platnostDni < 5 ? `${o.platnostDni} dny` : `${o.platnostDni} dní`,
+  });
+}

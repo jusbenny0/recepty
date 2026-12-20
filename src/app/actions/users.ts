@@ -1,13 +1,14 @@
 "use server";
 
 import { db } from "@/db";
-import { user as userTable, account as accountTable, session as sessionTable, recipes as recipesTable } from "@/db/schema";
+import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { requireAdmin, requireAuthorizedSession } from "@/lib/auth-access";
 import { applyTemporaryPassword, countPasswordResetRequests } from "@/lib/password-reset";
 import { addToFamilySql } from "@/lib/rodina";
+import { deleteAccountWithRecipes } from "@/lib/ucet-smazani";
 
 function handleUniqueConstraintError(err: unknown): never {
   const errorObj = err as {
@@ -100,8 +101,8 @@ export async function createUser(input: {
   if (!/^[\p{L}\p{N}_.\s-]+$/u.test(rawUsername)) {
     throw new Error("Uživatelské jméno smí obsahovat jen písmena, čísla, mezery, tečky a pomlčky.");
   }
-  if (input.password.length < 6) {
-    throw new Error("Heslo musí mít alespoň 6 znaků.");
+  if (input.password.length < 8) {
+    throw new Error("Heslo musí mít alespoň 8 znaků.");
   }
 
   const existing = await db
@@ -174,8 +175,8 @@ export async function resetUserPassword(userId: string, tempPassword: string) {
     throw new Error("Uživatel nenalezen.");
   }
 
-  if (tempPassword.length < 6) {
-    throw new Error("Dočasné heslo musí mít alespoň 6 znaků.");
+  if (tempPassword.length < 8) {
+    throw new Error("Dočasné heslo musí mít alespoň 8 znaků.");
   }
 
   const hash = await hashPassword(tempPassword);
@@ -216,16 +217,8 @@ export async function deleteUser(userId: string) {
     }
   }
 
-  await db.transaction(async (tx) => {
-    // Reassign recipes to current admin so recipes are not orphaned
-    await tx
-      .update(recipesTable)
-      .set({ user_id: session.user.id })
-      .where(eq(recipesTable.user_id, userId));
-
-    // Delete user (cascades to session and account)
-    await tx.delete(userTable).where(eq(userTable.id, userId));
-  });
+  // D2 (O2): skupinové recepty zůstanou skupině bez autora, soukromé se smažou i s fotkami; žádný převod na admina.
+  await deleteAccountWithRecipes(userId);
 
   return { success: true };
 }
@@ -242,8 +235,8 @@ export async function setUserPassword(newPassword: string, confirmPassword: stri
     throw new Error("Nastavení počátečního hesla není vyžadováno.");
   }
 
-  if (!newPassword || newPassword.length < 6) {
-    throw new Error("Nové heslo musí mít alespoň 6 znaků.");
+  if (!newPassword || newPassword.length < 8) {
+    throw new Error("Nové heslo musí mít alespoň 8 znaků.");
   }
 
   if (newPassword !== confirmPassword) {

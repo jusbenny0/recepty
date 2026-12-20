@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { recipes, recipeVariations, user as userTable } from "@/db/schema";
 import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
-import { familyGroupIdFor } from "@/lib/rodina";
+import { defaultGroupIdFor } from "@/lib/skupiny";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
 import { getRecipeAccess, type AccessViewer } from "@/lib/recipe-access";
 import { normalizeTags } from "@/lib/recipe-input";
@@ -42,8 +42,17 @@ export async function listEditors(recipeId: number): Promise<RecipeEditorInfo[]>
 
 export type AddEditorResult = "ok" | "user_not_found" | "is_owner";
 
+/**
+ * D2 (PRODUKCE.md 2.3): editorem může být jen účet, se kterým je ten, kdo přidává, v nějaké skupině.
+ * Cizí účet = "user_not_found" (stejná odpověď jako neexistující, ať se nedá zjišťovat, kdo má účet).
+ */
 export async function addEditor(recipeId: number, ownerId: string | null, userId: string, addedBy: string): Promise<AddEditorResult> {
-  const u = await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+  const u = await pool.query(
+    `SELECT 1 FROM "user" u WHERE u.id = $1 AND EXISTS (
+       SELECT 1 FROM group_members a JOIN group_members b ON b.group_id = a.group_id
+       WHERE a.user_id = $2 AND b.user_id = u.id)`,
+    [userId, addedBy]
+  );
   if ((u.rowCount ?? 0) === 0) return "user_not_found";
   if (ownerId && ownerId === userId) return "is_owner";
   await pool.query(
@@ -75,14 +84,17 @@ export async function getCopiedFrom(
 ): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
     const res = await pool.query(
-      `SELECT r.id, r.user_id, r.visibility, r.deleted_at, r.title, u.username, u.display_username
+      `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.username, u.display_username
        FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
       [recipe.copied_from]
     );
     const orig = res.rows[0];
     if (orig) {
-      const access = await getRecipeAccess({ id: orig.id, user_id: orig.user_id, visibility: orig.visibility, deleted_at: orig.deleted_at }, viewer);
-      if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) };
+      const access = await getRecipeAccess(
+        { id: orig.id, user_id: orig.user_id, visibility: orig.visibility, group_id: orig.group_id, deleted_at: orig.deleted_at },
+        viewer
+      );
+      if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) ?? orig.author_name ?? null };
     }
   }
   if (!recipe.copied_from && !recipe.copied_from_title) return null;
@@ -105,8 +117,8 @@ export async function getMyCopyId(recipeId: number, viewerId: string): Promise<n
 /**
  * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
  * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
- * Soukromý recept smí zkopírovat jen vlastník nebo admin ("forbidden"): editor by kopii
- * mohl zveřejnit a obejít tak, že viditelnost originálu mění jen vlastník.
+ * Skupinový recept smí zkopírovat člen skupiny; soukromý jen vlastník nebo admin ("forbidden"): editor by kopii
+ * mohl dát skupině a obejít tak, že viditelnost originálu mění jen vlastník (access.canCopy).
  */
 export async function copyRecipe(
   sourceId: number,
@@ -116,7 +128,7 @@ export async function copyRecipe(
   if (!source) return null;
   const access = await getRecipeAccess(source, viewer);
   if (!access.canView) return null;
-  if (source.visibility !== "public" && !access.canChangeVisibility) return "forbidden";
+  if (!access.canCopy) return "forbidden";
 
   const [owner] = source.user_id
     ? await db
@@ -161,6 +173,8 @@ export async function copyRecipe(
           instructions: source.instructions,
           photo_key: photoKey,
           photo_placeholder: placeholder,
+          photo_source: placeholder ? null : source.photo_source,
+          photo_credit: placeholder ? null : source.photo_credit,
           tags: normalizeTags(source.tags ?? []),
           servings: source.servings,
           prep_minutes: source.prep_minutes,
@@ -168,9 +182,9 @@ export async function copyRecipe(
           visibility: "private",
           copied_from: source.id,
           copied_from_title: source.title,
-          copied_from_owner: ownerLabel(owner),
-          // D1: kopie člena Rodiny patří do Rodiny jako každý jeho nový recept (zůstává soukromá)
-          group_id: familyGroupIdFor(viewer.id),
+          copied_from_owner: ownerLabel(owner) ?? source.author_name ?? null,
+          // domovská skupina kopírujícího (kopie zůstává soukromá, group_id říká, kam by šla při přepnutí na skupinu)
+          group_id: await defaultGroupIdFor(viewer.id),
         })
         .returning({ id: recipes.id });
       if (variations.length > 0) {

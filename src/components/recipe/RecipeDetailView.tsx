@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import { PhotoCredit } from "./PhotoCredit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +18,7 @@ import {
   Timer,
   ChevronLeft,
   ChevronRight,
+  Lock,
 } from "lucide-react";
 import { Navbar, type NavbarUser } from "@/components/Navbar";
 import { IngredientsList } from "@/components/recipe/IngredientsList";
@@ -70,6 +72,8 @@ interface RecipeData {
   updated_at: Date | string;
   prep_minutes?: number | null;
   photo_placeholder?: boolean;
+  photo_source?: string | null;
+  photo_credit?: string | null;
 }
 
 interface RecipeDetailViewProps {
@@ -101,6 +105,10 @@ interface RecipeDetailViewProps {
   /** Sdílecí odkaz (plán 5.8): null = žádný; canShare = smí vytvořit */
   share?: ShareState | null;
   canShare?: boolean;
+  /** D2: název skupiny receptu (u skupinového receptu), např. „Rodina“ */
+  groupName?: string | null;
+  /** O3: admin aplikace vidí cizí soukromý recept jen díky roli admina → štítek „Soukromé“ */
+  adminPrivateLabel?: boolean;
   /** host webu pro patičku tisku, např. recepty.bmq.cz */
   siteHost?: string;
 }
@@ -137,6 +145,8 @@ export function RecipeDetailView({
   todayDecisionId = null,
   share = null,
   canShare = false,
+  groupName = null,
+  adminPrivateLabel = false,
   siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
@@ -819,7 +829,7 @@ export function RecipeDetailView({
   const metaParts: string[] = [];
   if (ownerName && !canDelete) metaParts.push(`Autorka: ${ownerName}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
-  metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
+  metaParts.push(recipe.visibility === "private" ? "Soukromý" : groupName ?? "Skupina");
   const note = cookingNote(cooking);
   if (note) metaParts.push(note);
   const tagText = tagKeys(recipe.tags).map(tagLabel).join(" · ");
@@ -910,6 +920,17 @@ export function RecipeDetailView({
         <div className="grid grid-cols-1 gap-6 pb-2 lg:grid-cols-2 lg:items-start lg:gap-12">
           <div className="order-2 flex flex-col gap-4 lg:order-1">
             <div className="space-y-3">
+              {adminPrivateLabel && (
+                <p>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-sm border-[1.5px] border-line bg-wash px-2.5 py-1 text-sm font-semibold text-ink-2"
+                    title="Cizí soukromý recept. Vidíte ho jen jako správce aplikace."
+                  >
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    Soukromé
+                  </span>
+                </p>
+              )}
               <h1 className="font-heading text-[30px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink break-words [overflow-wrap:anywhere] lg:text-[42px]">
                 {recipe.title}
               </h1>
@@ -969,6 +990,9 @@ export function RecipeDetailView({
                   unoptimized
                 />
               </div>
+            )}
+            {!showPhotoPlaceholder && !selectedVariation?.photo_key && (
+              <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} />
             )}
             {selectedVariation && (
               <p className="mt-2 text-sm text-ink-3">

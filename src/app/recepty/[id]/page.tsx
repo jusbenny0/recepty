@@ -11,7 +11,8 @@ import { getShareInfo } from "@/lib/shares";
 import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { pool } from "@/db";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { getRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
+import { groupName } from "@/lib/skupiny";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 
 export const dynamic = "force-dynamic";
@@ -33,12 +34,22 @@ export async function generateMetadata({
       title: recipes.title,
       description: recipes.description,
       photo_key: recipes.photo_key,
+      user_id: recipes.user_id,
+      visibility: recipes.visibility,
+      group_id: recipes.group_id,
+      deleted_at: recipes.deleted_at,
     })
     .from(recipes)
     .where(and(eq(recipes.id, id), isNull(recipes.deleted_at)));
 
   // Recept v Koši: název ani fotku neprozrazovat
   if (!recipe) {
+    return { title: "Recept nenalezen" };
+  }
+  // D2: název, popis ani fotku nesmí <head> prozradit nikomu, kdo recept nevidí (cizí soukromý, cizí skupina)
+  const { session } = await getSessionAccess();
+  const access = session?.user ? await getRecipeAccess(recipe, await viewerFromUserId(session.user.id)) : null;
+  if (!access?.canView) {
     return { title: "Recept nenalezen" };
   }
 
@@ -145,7 +156,7 @@ export default async function RecipeDetailPage({
     ? requestedVariationId
     : null;
 
-  // Vlastník receptu (pro cizí veřejné recepty ukazujeme, od koho recept je)
+  // Vlastník receptu (u cizích receptů ukazujeme, od koho recept je)
   let ownerName: string | null = null;
   if (recipe.user_id) {
     const [owner] = await db
@@ -157,6 +168,9 @@ export default async function RecipeDetailPage({
       .where(eq(userTable.id, recipe.user_id))
       .limit(1);
     ownerName = owner?.displayUsername || owner?.username || null;
+  } else {
+    // D6 (O2): autor smazal účet, recept zůstal skupině se snímkem jména
+    ownerName = recipe.author_name ?? null;
   }
 
   // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
@@ -201,7 +215,9 @@ export default async function RecipeDetailPage({
       cooking={cookingMap.get(id) ?? null}
       todayDecisionId={todayRes.rows[0]?.id ?? null}
       share={share}
-      canShare={recipe.visibility === "public" || access.canChangeVisibility}
+      canShare={access.canShare}
+      groupName={recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
+      adminPrivateLabel={access.viaAdminOnly && recipe.visibility === "private"}
       siteHost={siteHost}
     />
   );

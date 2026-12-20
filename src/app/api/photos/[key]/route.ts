@@ -23,6 +23,7 @@ export async function GET(
         id: recipes.id,
         user_id: recipes.user_id,
         visibility: recipes.visibility,
+        group_id: recipes.group_id,
         deleted_at: recipes.deleted_at,
       })
       .from(recipes)
@@ -40,16 +41,13 @@ export async function GET(
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
+    // D2: fotku vidí každý, kdo vidí recept (vlastník, editor, člen skupiny, admin; recept-access.ts).
     // Fotku receptu v Koši vidí jen vlastník a admin (náhled v Koši), jinak 404.
-    const isPrivate = recipe.visibility === "private" || recipe.deleted_at !== null;
-
-    if (isPrivate) {
-      // Soukromou fotku vidí vlastník, editor a admin (recipe-access.ts)
-      const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
-      if (!access.canView && !access.canRestore) {
-        return new NextResponse("Not Found", { status: 404 });
-      }
+    const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
+    if (!access.canView && !access.canRestore) {
+      return new NextResponse("Not Found", { status: 404 });
     }
+    const isPrivate = recipe.visibility === "private" || recipe.deleted_at !== null;
 
     const url = new URL(request.url);
     const isThumb = url.searchParams.has("thumb") || url.searchParams.get("size") === "thumb";

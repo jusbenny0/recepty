@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CookingPot, Plus, LogOut, Shield, Dices } from "lucide-react";
+import { CookingPot, Plus, LogOut, Shield, Dices, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
+import { odhlasit } from "@/lib/odhlaseni";
 
 export interface NavbarUser {
   username?: string | null;
@@ -20,13 +21,15 @@ interface NavbarProps {
   user?: NavbarUser;
   /** Recepty pro sidebar „Obsah\" (otevíraný klikem na logo). */
   sidebarRecipes?: SidebarRecipe[];
+  /** D5: popisek filtru skupinových receptů v postranním panelu (výchozí „Rodina“) */
+  groupFilterLabel?: string;
   /** „Náhodný recept“ v liště. Na úzkém mobilu jen bez tlačítka Přidat (jinak není místo). Na /recepty je tlačítko u nadpisu. */
   showRandom?: boolean;
   /** Kostra při načítání (loading.tsx): přihlášení ještě neznáme, vpravo nic, ať přihlášený nevidí „Přihlásit“. */
   authPending?: boolean;
 }
 
-export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom = true, authPending = false }: NavbarProps) {
+export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilterLabel, showRandom = true, authPending = false }: NavbarProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Správce: počet žádostí „Zapomněla jste heslo?“ jako značka u odkazu Správa.
   const [resetRequests, setResetRequests] = useState(0);
@@ -47,18 +50,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
 
   const handleSignOut = async () => {
     try {
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!response.ok) {
-        throw new Error(`Odhlášení selhalo (${response.status})`);
-      }
-      // Hard navigation clears all client/RSC auth state after invalidating the session.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/login");
+      await odhlasit();
     } catch (error) {
       console.error(error);
     }
@@ -99,7 +91,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
             </Link>
           )}
 
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 md:gap-2">
             {authPending ? null : user ? (
               <>
                 {showRandom && (
@@ -111,8 +103,9 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
                     title="Náhodný recept"
                   >
                     <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span className="sm:hidden">Náhodný</span>
-                    <span className="max-sm:hidden">Náhodný recept</span>
+                    {/* Plný popis až na širokém displeji, ať se lišta s odkazem Účet vejde i na 640 px. */}
+                    <span className="lg:hidden">Náhodný</span>
+                    <span className="max-lg:hidden">Náhodný recept</span>
                   </a>
                 )}
 
@@ -142,7 +135,13 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
                   </Link>
                 )}
 
-                <button type="button" onClick={handleSignOut} className={navActionClassName}>
+                <Link href="/ucet" className={navActionClassName} title="Můj účet">
+                  <UserRound className="h-5 w-5 shrink-0" />
+                  <span>Účet</span>
+                </Link>
+
+                {/* Na úzkém mobilu se do lišty nevejde i Účet; Odhlásit je tam na stránce Můj účet. */}
+                <button type="button" onClick={handleSignOut} className={cn(navActionClassName, "max-sm:hidden")}>
                   <LogOut className="h-5 w-5 shrink-0" />
                   <span>Odhlásit</span>
                 </button>
@@ -165,6 +164,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, showRandom 
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           recipes={sidebarRecipes}
+          groupFilterLabel={groupFilterLabel}
         />
       )}
     </>

@@ -86,7 +86,15 @@ async function purge(condition: string, params: unknown[]): Promise<number[]> {
   } finally {
     client.release();
   }
-  // Soubor smazat jen tehdy, když na něj už nic neodkazuje (pojistka; kopie mají vlastní soubory).
+  await deleteUnreferencedPhotos(photoKeys);
+  return ids;
+}
+
+/**
+ * Smaže soubory fotek (a řádky uploads), na které už neodkazuje žádný recept ani variace.
+ * Volat až po COMMIT mazání řádků (pojistka; kopie mají vlastní soubory).
+ */
+export async function deleteUnreferencedPhotos(photoKeys: Iterable<string>): Promise<void> {
   for (const key of new Set(photoKeys)) {
     const still = await pool.query(
       `SELECT 1 FROM recipes WHERE photo_key = $1 UNION ALL SELECT 1 FROM recipe_variations WHERE photo_key = $1 LIMIT 1`,
@@ -94,7 +102,6 @@ async function purge(condition: string, params: unknown[]): Promise<number[]> {
     );
     if ((still.rowCount ?? 0) === 0) await deletePhotoFile(key);
   }
-  return ids;
 }
 
 /** „Smazat natrvalo“: jen recept, který je v Koši. false = v Koši není. */
@@ -121,7 +128,7 @@ export async function purgeExpiredQuietly(): Promise<void> {
 export async function listTrash(viewer: AccessViewer, now: Date = new Date()): Promise<TrashItem[]> {
   const res = await pool.query(
     `SELECT r.id, r.title, r.photo_key, r.photo_placeholder, r.user_id, r.deleted_at,
-            coalesce(u.display_username, u.username) AS owner_name
+            coalesce(u.display_username, u.username, r.author_name) AS owner_name
      FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id
      WHERE r.deleted_at IS NOT NULL AND ($2::boolean OR r.user_id = $1)
      ORDER BY r.deleted_at DESC, r.id DESC`,
