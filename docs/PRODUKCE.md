@@ -276,7 +276,7 @@ ALTER TABLE recipes DROP COLUMN IF EXISTS group_id;
 DROP TABLE IF EXISTS group_invites, group_members, uploads, app_migrations, groups;
 COMMIT;
 ```
-Pozor: další běh `migrate-appka` (nasazení kódu s D1) vše založí a naplní znovu.
+Ověřeno 20. 12. na kopii testovací DB: po návratu 11 původních tabulek, `migrate-appka` pak vše znovu založí a naplní. Další běh `migrate-appka` (nasazení kódu s D1) vše založí a naplní znovu.
 
 ---
 
