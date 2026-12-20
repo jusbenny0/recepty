@@ -80,7 +80,7 @@ export default function SoukromiPage() {
           </li>
           <li>
             <strong>Recept ve skupině</strong> vidí všichni členové skupiny. Členové skupiny vidí i vaše jméno u receptů a v seznamu
-            členů.
+            členů a u receptů skupiny i to, kdy jste je vařila.
           </li>
           <li>
             <strong>Sdílený odkaz</strong> otevře kdokoli, kdo ho má, i bez účtu. Uvidí recept a fotku, ale ne vaše jméno, lístečky ani
@@ -117,14 +117,14 @@ export default function SoukromiPage() {
             <strong>Účet a obsah</strong> do doby, než účet smažete. Odstraněný recept je 30 dní v Koši, pak se smaže natrvalo.
           </li>
           <li>
-            <strong>Přihlášení na zařízení</strong> platí nejvýš rok, po odhlášení se záznam smaže.
+            <strong>Přihlášení na zařízení</strong> platí rok od posledního použití, po odhlášení se záznam smaže.
           </li>
           <li>
             <strong>Provozní záznamy serveru</strong> nejvýš 30 dní.
           </li>
           <li>
             <strong>Zálohy</strong> děláme každou noc a uchováváme je jen na našem serveru: 7 denních, 4 týdenní a 6 měsíčních. Starší
-            zálohy se postupně mažou, takže smazaná data zmizí i ze záloh, nejpozději zhruba za 6 měsíců. Ze zálohy data obnovujeme jen
+            zálohy se postupně mažou, takže smazaná data zmizí i ze záloh, zhruba do 6 měsíců. Ze zálohy data obnovujeme jen
             po poruše, nikdy proto, abychom vrátili něco, co jste smazali.
           </li>
         </ul>
@@ -149,7 +149,8 @@ export default function SoukromiPage() {
             svými údaji ve strojově čitelné podobě (JSON) a s fotkami, můžete je tak přenést i jinam.
           </li>
           <li>
-            <strong>Opravit údaje:</strong> jméno, e-mail a heslo změníte v Mém účtu, recepty přímo u receptu.
+            <strong>Opravit údaje:</strong> heslo změníte v Mém účtu, recepty přímo u receptu. E-mail si v Mém účtu doplníte nebo změníte,
+            až zapneme posílání e-mailů. Změnu jména a cokoli dalšího vám zařídíme, napište na {mail}.
           </li>
           <li>
             <strong>Výmaz:</strong> smazáním účtu, viz výše.

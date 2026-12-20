@@ -734,7 +734,7 @@ Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (vidite
   (ověření přes `auth.$context.password.verify` proti `account.password`, funguje s cookie i bearer), limit 5 pokusů / 15 min / účet.
   Jedna transakce: zamknout účet → **vlastník skupiny, ve které jsou další lidé, účet nesmaže** (409 `vlastnik_skupiny`, nic se nezmění; nejdřív
   „Předat vlastnictví skupiny“) → posledního admina aplikace nesmaže (409 `posledni_admin`) → skupina, kde je sám, se smaže (D5) → skupinové recepty
-  zůstanou skupině s `user_id = NULL` a **`author_name` = jméno autora** (O2) → ostatní recepty (soukromé, v Koši, ze smazané skupiny) natrvalo pryč →
+  zůstanou skupině s `user_id = NULL` a **`author_name` = jméno autora** (O2) → ostatní recepty (soukromé, **cokoli v Koši včetně skupinových**, ze smazané skupiny) natrvalo pryč →
   nepoužité tokeny resetu → účet (kaskády: relace = odhlášení všude, web i appka; oblíbené, vaření, členství, editoři). Po COMMIT soubory fotek a řádky
   `uploads` smazaných receptů, variací a nahraných fotek účtu, na které už nic neodkazuje. Odpověď maže cookie relace.
   `GET` = náhled pro dialog: co brání, a jinak přesné počty ze stejného kódu v transakci s ROLLBACK.
@@ -758,19 +758,22 @@ Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (vidite
 - Posledního admina aplikace nejde smazat ani sám (Správa to hlídala už dřív).
 - Export bez `fflate` (vlastní ZIP, viz výše). Test se jmenuje `scripts/test-gdpr.ts` (plán: `test-smazani-uctu.ts`) a pokrývá i export a stránky.
 - `terms_accepted_at` jen sloupec; zaškrtávátko a zápis v D7 (registrace). **D7 musí doplnit do `/soukromi` Turnstile** (Cloudflare) a souhlas při registraci.
-- Texty zásad tvrdí „provozní záznamy nejvýš 30 dní“: retence journald (kap. 8) **ještě není nastavená**, patří do nasazení D6 (níže), jinak text upravit.
+- Texty zásad tvrdí „provozní záznamy nejvýš 30 dní“: retence journald (kap. 8) **ještě není nastavená**. Otázka pro Adama (nastavení platí pro celý Hermes),
+  jinak větu ze `/soukromi` vyndat. „Ze záloh zhruba do 6 měsíců“ platí jen s nainstalovanými timery D3; nejnovější dump z `nasadit.sh` zůstává do dalšího
+  nasazení i déle a staré `db-*.sql.gz` se mažou jen ručně (kap. 7).
+- Skupinový recept, který autor už dal do Koše, se se smazáním účtu smaže (Koš vidí jen autor a admin; bez autora by ho neviděl nikdo).
 
-**Testy (lokálně 20. 12., `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-gdpr.ts` (nový, v `test-all.sh`) 83 ok: migrace D6 v transakci
+**Testy (lokálně 20. 12., `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-gdpr.ts` (nový, v `test-all.sh`) 84 ok: migrace D6 v transakci
 s ROLLBACK (bez sloupců → přidá, 2. běh nic, md5 receptů a účtů stejné); export (ZIP ověřený nezávisle `python3 zipfile.testzip`, moje recepty vč. Koše,
 lísteček, oblíbené, vaření, skupiny, fotky; cizí soukromý recept, postup cizího receptu, jméno a id cizího účtu, hash hesla a tokeny relací v archivu nejsou;
 `?userId=` cizího účtu se ignoruje; 2. export 429; bez přihlášení 401); smazání (vlastník skupiny 409 a nic se nezmění, cizí heslo a `userId` v těle 403,
-`/api/auth/delete-user` 404, náhled = skutečnost 3/1/1, špatné heslo 403, po smazání: účet a relace pryč, bearer 401, cookie → `/login`, přihlášení 401,
+`/api/auth/delete-user` 404, náhled = skutečnost 4/1/1 a nic nezmění (md5 receptů a členství), skupinový recept v Koši se smaže, špatné heslo 403, po smazání: účet a relace pryč, bearer 401, cookie → `/login`, přihlášení 401,
 cookie smazaná, soukromé recepty, Koš a skupina „sama“ pryč i se soubory a `uploads`, skupinový recept zůstal s `author_name`, Bára ho vidí se jménem
 v seznamu i detailu, poslední admin); stránky bez přihlášení 200, odkazy na přihlášení a v Mém účtu, věta u fotky. Celý `scripts/test-all.sh` prošel
 (všech 25 položek), `tsc`, `eslint` (0 chyb), `npm run build` OK. Snímky 390 px v poznámkách session (`recepty-app/d6/`), na 320 i 390 px nic nepřetéká.
 
 **Nasazení** (provede hlavní session po Adamově „ano“ k textům: merge `produkce` → `master`, na Hermesovi `scripts/nasadit.sh`). Nové proměnné nejsou.
-Před nasazením na Hermesovi (jednorázově, s Adamovým OK): retence logů podle textu zásad
+Před nasazením na Hermesovi (jednorázově, **jen s Adamovým OK, platí pro všechny služby na Hermesovi**): retence logů podle textu zásad
 `sudo mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/retence.conf && sudo systemctl restart systemd-journald`.
 Krok 5 `nasadit.sh` vypíše navíc „D6: sloupec recipes.author_name přidán.“ a „D6: sloupec "user".terms_accepted_at přidán.“ (jen poprvé). Po nasazení jen čtení:
 ```sql

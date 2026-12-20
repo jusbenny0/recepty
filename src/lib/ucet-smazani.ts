@@ -4,7 +4,7 @@
  *
  * - Skupinové recepty (visibility 'group', staré 'public', s group_id) zůstávají skupině: user_id → NULL (FK ON DELETE SET NULL),
  *   author_name = jméno autora v okamžiku smazání (D6), vidí je dál členové skupiny, upravují je správci skupiny a admin aplikace.
- * - Ostatní recepty účtu (soukromé, i v Koši) se smažou natrvalo včetně variací, lístečků atd. (kaskáda) a souborů fotek.
+ * - Ostatní recepty účtu (soukromé, cokoli v Koši, i skupinové) se smažou natrvalo včetně variací, lístečků atd. (kaskáda) a souborů fotek.
  * - Fotky: soubory a řádky uploads smazaných receptů a variací a nahrané fotky účtu, na které už nic neodkazuje.
  * - Kaskády účtu: session (= odhlášení všech zařízení, web i appka), account, user_favorites, recipe_decisions, recipe_editors,
  *   group_members. Žádný převod receptů na admina.
@@ -96,7 +96,7 @@ async function smazatVTransakci(
   const skupiny = await handOverGroupsBeforeDelete(c, userId);
 
   const own = await c.query<{ id: number; keep: boolean }>(
-    `SELECT id, (visibility IN ('group', 'public') AND group_id IS NOT NULL) AS keep
+    `SELECT id, (visibility IN ('group', 'public') AND group_id IS NOT NULL AND deleted_at IS NULL) AS keep
      FROM recipes WHERE user_id = $1 FOR UPDATE`,
     [userId]
   );

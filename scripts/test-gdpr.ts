@@ -265,7 +265,9 @@ async function testApi() {
   const aGroup = await newRecipe(a, M("A_GROUP"), { visibility: "group", group_id: String(g) }, "#3322aa");
   const aKos = await newRecipe(a, M("A_KOS"), { visibility: "private" }, "#22aa33");
   const aSolo = await newRecipe(a, M("A_SOLO"), { visibility: "group", group_id: String(solo) });
+  const aGroupKos = await newRecipe(a, M("A_GROUP_KOS"), { visibility: "group", group_id: String(g) });
   eq("recept do Koše", (await api(a, "DELETE", `/api/recipes/${aKos.id}`)).status, 200);
+  eq("skupinový recept do Koše", (await api(a, "DELETE", `/api/recipes/${aGroupKos.id}`)).status, 200);
   const bPriv = await newRecipe(b, M("B_PRIV"), { visibility: "private", instructions: M("B_PRIV_POSTUP") }, "#888888");
   const bGroup = await newRecipe(b, M("B_GROUP"), { visibility: "group", group_id: String(g), instructions: M("B_GROUP_POSTUP") });
   eq("recepty založené ve správných skupinách", (await pool.query(`SELECT visibility, group_id FROM recipes WHERE id = ANY($1::int[]) ORDER BY id`, [[aGroup.id, aSolo.id]])).rows.map((r) => [r.visibility, r.group_id]), [["group", g], ["group", solo]]);
@@ -294,7 +296,7 @@ async function testApi() {
   };
   eq("účet je Annin (parametr userId se ignoruje)", d.ucet.id, a.id);
   eq("vymyšlený @recepty.local e-mail se neexportuje", d.ucet.email, null);
-  eq("moje recepty (i Koš a skupinové)", d.recepty.map((r) => r.nazev).sort(), [M("A_GROUP"), M("A_KOS"), M("A_PRIV"), M("A_SOLO")].sort());
+  eq("moje recepty (i Koš a skupinové)", d.recepty.map((r) => r.nazev).sort(), [M("A_GROUP"), M("A_GROUP_KOS"), M("A_KOS"), M("A_PRIV"), M("A_SOLO")].sort());
   check("recept v Koši má v_kosi_od", Boolean(d.recepty.find((r) => r.nazev === M("A_KOS"))?.v_kosi_od));
   eq("lísteček u soukromého receptu", d.recepty.find((r) => r.nazev === M("A_PRIV"))?.listecky.map((l) => l.text), [M("A_LISTECEK")]);
   eq("oblíbené: id a název receptu Báry (vidím ho)", d.oblibene.map((f) => [f.recept_id, f.nazev_receptu]), [[bGroup.id, M("B_GROUP")]]);
@@ -328,6 +330,8 @@ async function testApi() {
     one(
       pool,
       `SELECT (SELECT count(*)::int FROM "user" WHERE id = $1) u, (SELECT count(*)::int FROM recipes WHERE user_id = $1) r,
+              (SELECT md5(string_agg(concat_ws('|', id, user_id, visibility, group_id, deleted_at, author_name), ',' ORDER BY id)) FROM recipes WHERE user_id = $1 OR group_id = $2) rm,
+              (SELECT md5(string_agg(concat_ws('|', group_id, user_id, role), ',' ORDER BY group_id, user_id)) FROM group_members WHERE user_id = $1 OR group_id = $2) gm,
               (SELECT count(*)::int FROM session WHERE user_id = $1) s, (SELECT count(*)::int FROM group_members WHERE user_id = $1) m,
               (SELECT count(*)::int FROM groups WHERE id = $2) g`,
       [a.id, solo]
@@ -347,13 +351,14 @@ async function testApi() {
 
   console.log("== Předání vlastnictví a smazání podle O2");
   eq("Anna předá Kuchyni Báře", (await api(a, "PATCH", `/api/skupiny/${g}/clenove/${b.id}`, { role: "owner" })).status, 200);
+  const predNahledem = await stav();
   const nahled2 = (await api(a, "GET", "/api/ucet/smazat")).json as { skupinyKPredani: unknown[]; posledniAdmin: boolean; stats: Record<string, number> };
   eq("náhled po předání", nahled2, {
     skupinyKPredani: [],
     posledniAdmin: false,
-    stats: { smazanoReceptu: 3, ponechanoSkupine: 1, smazanoSkupin: 1, predanoSkupin: 0 },
+    stats: { smazanoReceptu: 4, ponechanoSkupine: 1, smazanoSkupin: 1, predanoSkupin: 0 },
   });
-  eq("náhled nic nezměnil (ROLLBACK)", await stav(), pred);
+  eq("náhled nic nezměnil (ROLLBACK; recepty, členství, skupina)", await stav(), predNahledem);
 
   const cookieA = await cookieLogin(aBase);
   const spatne = await call({ cookie: cookieA }, "POST", "/api/ucet/smazat", { heslo: "spatne-heslo-123" });
@@ -364,7 +369,7 @@ async function testApi() {
   const soubory = async (key: string) => (await exists(path.join(UPLOAD_DIR, key))) || (await exists(path.join(THUMB_DIR, key)));
   check("fotky soukromých receptů před smazáním na disku", (await soubory(aPriv.photo_key)) && (await soubory(aKos.photo_key)));
   const del = await call({ cookie: cookieA }, "POST", "/api/ucet/smazat", { heslo: aBase.password });
-  eq("smazání → 200 a počty jako v náhledu", [del.status, del.json?.smazanoReceptu, del.json?.ponechanoSkupine, del.json?.smazanoSkupin], [200, 3, 1, 1]);
+  eq("smazání → 200 a počty jako v náhledu", [del.status, del.json?.smazanoReceptu, del.json?.ponechanoSkupine, del.json?.smazanoSkupin], [200, 4, 1, 1]);
   const smazaneCookie = del.headers.getSetCookie().filter((x) => /better-auth\.session_token=;/.test(x) && /Max-Age=0/i.test(x));
   check("odpověď maže cookie relace", smazaneCookie.length >= 1, del.headers.getSetCookie().join(" | "));
 
@@ -375,7 +380,7 @@ async function testApi() {
   check(`cookie Anny → /ucet přesměruje na přihlášení (${ucetCookie.status})`, ucetCookie.status === 307 && /\/login/.test(ucetCookie.headers.get("location") ?? ""));
   const prihlaseni = await signIn(aBase);
   check(`přihlášení Anny selže (${prihlaseni.status})`, prihlaseni.status === 401 && !prihlaseni.headers.get("set-auth-token"));
-  eq("soukromé recepty, Koš a recept ze skupiny „Sama“ smazané", await n(pool, `SELECT count(*) n FROM recipes WHERE id = ANY($1::int[])`, [[aPriv.id, aKos.id, aSolo.id]]), 0);
+  eq("soukromé recepty, Koš (i skupinový) a recept ze skupiny „Sama“ smazané", await n(pool, `SELECT count(*) n FROM recipes WHERE id = ANY($1::int[])`, [[aPriv.id, aKos.id, aSolo.id, aGroupKos.id]]), 0);
   eq("skupina „Sama“ smazaná", await n(pool, `SELECT count(*) n FROM groups WHERE id = $1`, [solo]), 0);
   check("soubory fotek smazaných receptů pryč", !(await soubory(aPriv.photo_key)) && !(await soubory(aKos.photo_key)) && !(await soubory(aSolo.photo_key)));
   eq("řádky uploads smazaných fotek pryč", await n(pool, `SELECT count(*) n FROM uploads WHERE key = ANY($1::text[])`, [[aPriv.photo_key, aKos.photo_key, aSolo.photo_key]]), 0);
@@ -390,7 +395,7 @@ async function testApi() {
   const seznamB = (await api(b, "GET", `/api/recipes`)).json as unknown as { id: number; owner_name: string | null }[];
   eq("Bára recept vidí se jménem Anny", seznamB.find((r) => r.id === aGroup.id)?.owner_name, `anna ${RUN}`);
   const detail = await call({ cookie: await cookieLogin(b) }, "GET", `/recepty/${aGroup.id}`);
-  check("detail receptu ukazuje jméno autorky", detail.status === 200 && detail.text.includes(`anna ${RUN}`));
+  check("detail receptu ukazuje „Autorka: <jméno>“", detail.status === 200 && detail.text.includes(`Autorka: anna ${RUN}`));
   eq("oblíbené a vaření Anny pryč, Bářino oblíbené u receptu zůstalo", [
     await n(pool, `SELECT count(*) n FROM recipe_decisions WHERE recipe_id = $1`, [bGroup.id]),
     await n(pool, `SELECT count(*) n FROM user_favorites WHERE recipe_id = $1`, [aGroup.id]),

@@ -498,7 +498,7 @@ function SmazatUcetSekce() {
                 )}
                 <li>Smažou se oblíbené recepty, záznamy o vaření a členství ve skupinách.</li>
                 <li>Odhlásíte se na všech zařízeních, i v aplikaci v telefonu.</li>
-                <li>Ze záloh data zmizí nejpozději zhruba za 6 měsíců.</li>
+                <li>Ze záloh data zmizí zhruba do 6 měsíců.</li>
               </ul>
               <p className="text-base text-ink-2">
                 Než účet smažete, můžete si výš stáhnout svá data.

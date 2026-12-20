@@ -64,8 +64,7 @@ export default function PodminkyPage() {
             skupina nesmaže. Nechcete-li to, smažte je nebo je přepněte na „Jen já“ ještě před smazáním účtu.
           </li>
           <li>
-            Cizí fotky a texty vkládejte jen tehdy, když to jejich licence dovoluje, a uveďte autora, jak licence žádá. U fotek z volných
-            zdrojů (například Wikimedia Commons) uvádíme autora a licenci přímo u receptu.
+            Cizí fotky a texty vkládejte jen tehdy, když to jejich licence dovoluje, a uveďte autora a licenci, jak licence žádá.
           </li>
         </ul>
       </Oddil>
