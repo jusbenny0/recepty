@@ -2,38 +2,38 @@
  * Fotky z webu pro recepty, které mají místo fotky vygenerovanou kartičku
  * (barevná plocha s názvem, src/lib/placeholder-photo.ts).
  *
- * Zdroje v pořadí:
+ * Zdroje v pořadí (jen volné licence CC0 / public domain / CC BY / CC BY-SA):
  *   1. cs.wikipedia: hlavní obrázek článku se stejným názvem (pageimages) → soubor na Commons,
  *   2. Wikimedia Commons: vyhledávání souborů podle názvu (a zkráceného názvu),
- *   3. kuchynelidlu.cz: recept podle slugu ze sitemap-recipes.xml → og:image.
- * Ostatní české receptové weby nemají vyhledávání povolené v robots.txt nebo nevrací výsledky
- * bez JavaScriptu (toprecepty.cz, apetitonline.cz, recepty.cz), proto tu nejsou.
+ *   3. článek podle podstatného jména („Třešňová bublanina“ → „Bublanina“).
+ * Komerční weby (Kuchyně Lidl apod.) ne: fotky jsou chráněné, bez licence k použití.
  *
- * Šetrně: jeden proces, za sebou, ≥ 2 s mezi požadavky na stejný web, obecný User-Agent.
+ * Šetrně: jeden proces, za sebou, ≥ 2 s mezi požadavky na stejný web, vlastní User-Agent.
  *
  * Suchý běh (výchozí): do DB nic nezapíše (transakce READ ONLY), do data/uploads nic.
- * Stáhne kandidáty do dočasné složky, převede je stejně jako upload (webp 1600 + miniatura 800×600)
- * a zapíše návrh navrh.json (id | název | původní photo_key | zdroj | licence | rozměry).
+ * Stáhne kandidáty do --tmp, převede je stejně jako upload (webp 1600 + miniatura 800×600)
+ * a průběžně (po každém receptu) zapisuje návrh; při novém spuštění hotová id přeskočí.
  *
- *   node --env-file=.env --import tsx scripts/fotky-z-webu.ts [--id 12,34] [--tmp DIR] [--uploads DIR]
+ *   node --env-file=.env --import tsx scripts/fotky-z-webu.ts [--id 12,34] [--tmp DIR] [--uploads DIR] [--navrh OUT.json]
+ *   … --seznam recepty.json  (místo DB: [{id, title, photo_key}], kartičky v --uploads)
  *
  * Zápis: jen podle zkontrolovaného návrhu (co se prohlédlo, to se zapíše):
  *
  *   node --env-file=.env --import tsx scripts/fotky-z-webu.ts --zapsat --navrh DIR/navrh.json [--id 12]
  *
- * Spouští se z kořene appky (soubory jdou do data/uploads stejnou funkcí jako upload).
- * Recept se přepíše jen tehdy, když má pořád kartičku: photo_placeholder = true, photo_key je
- * stejný jako v návrhu A soubor v data/uploads má podpis kartičky (1200×900, okraje v jedné
- * barvě palety). Fotka nahraná v appce (photo_placeholder = false) se nikdy nepřepíše.
- * Stará kartička zůstane na disku (výpis na konci). Potřebuje sloupec recipes.photo_source
- * (npm run db:migrate:appka).
+ * Obrázek bere z originálu staženého při suchém běhu (pole `original`, cesta relativně k návrhu),
+ * jen když chybí, stáhne `url`. Spouští se z kořene appky (soubory jdou do data/uploads stejnou
+ * funkcí jako upload, řádek uploads s vlastníkem receptu). Recept se přepíše jen tehdy, když má
+ * pořád kartičku: photo_placeholder = true, photo_key je stejný jako v návrhu A soubor má podpis
+ * kartičky. Fotka nahraná v appce se nikdy nepřepíše. Stará kartička zůstane na disku (výpis na konci).
+ * Potřebuje sloupce photo_source, photo_credit a tabulku uploads (npm run db:migrate:appka).
  */
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import sharp from "sharp";
 import type { PoolClient } from "pg";
-import { BARVY } from "../src/lib/placeholder-photo";
+import { jeKarticka, kontrolaSchematu, sestavKredit, zapsatFotku } from "./fotky-zapis";
 
 const UA = "Mozilla/5.0 (X11; Linux x86_64) ReceptarFotky/1.0 (soukromy rodinny receptar)";
 // Wikimedia chce u skriptů vlastní User-Agent bez „Mozilla“ (prohlížečový UA ze skriptu přísněji omezuje, 429)
@@ -41,7 +41,8 @@ const UA_WIKIMEDIA = "ReceptarFotky/1.0 (soukromy rodinny receptar; jednorazove 
 const uaPro = (host: string) => (/(^|\.)(wikipedia|wikimedia)\.org$/.test(host) ? UA_WIKIMEDIA : UA);
 const MIN_STRANA = 800;
 const PRODLEVA_MS = 2000;
-const KANDIDATU_NA_RECEPT = 3;
+const KANDIDATU_NA_RECEPT = 4;
+const VOLNA_LICENCE = /^(cc0( 1\.0)?|public domain|pd|cc by(-sa)? [0-9.]+( [a-z]+)?)$/i;
 
 // ---------- argumenty ----------
 const args = process.argv.slice(2);
@@ -57,30 +58,7 @@ const idFiltr = arg("--id")
 const uploadsDir = path.resolve(arg("--uploads") ?? path.join(process.cwd(), "data", "uploads"));
 const tmpDir = path.resolve(arg("--tmp") ?? path.join(os.tmpdir(), `fotky-z-webu-${new Date().toISOString().slice(0, 10)}`));
 const navrhSoubor = arg("--navrh");
-
-// ---------- kartička ----------
-const PALETA = BARVY.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
-
-/**
- * Kartička = 1200×900 a všech 8 bodů u okrajů (rohy, středy hran) má jednu barvu palety
- * (odchylka ≤ 10 kvůli ztrátové webp). Na produkci (20. 12.) mají kartičky odchylku ≤ 4,
- * skutečné fotky ≥ 25 a žádná nemá 1200×900. Velikost souboru rozlišovací není (kartičky 12–23 kB).
- */
-export async function jeKarticka(soubor: string): Promise<boolean> {
-  try {
-    const { data, info } = await sharp(soubor).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
-    if (info.width !== 1200 || info.height !== 900) return false;
-    const w = info.width, h = info.height;
-    const body = [[5, 5], [w - 5, 5], [5, h - 5], [w - 5, h - 5], [10, h / 2], [w - 10, h / 2], [w / 2, 10], [w / 2, h - 10]];
-    const px = (x: number, y: number) => {
-      const o = (Math.round(y) * w + Math.round(x)) * info.channels;
-      return [data[o], data[o + 1], data[o + 2]];
-    };
-    return PALETA.some((barva) => body.every(([x, y]) => px(x, y).every((v, i) => Math.abs(v - barva[i]) <= 10)));
-  } catch {
-    return false;
-  }
-}
+const seznamSoubor = arg("--seznam");
 
 // ---------- síť ----------
 const posledni = new Map<string, number>();
@@ -120,7 +98,7 @@ async function json<T>(url: string): Promise<T> {
   for (let pokus = 1; ; pokus++) {
     const d = (await (await stahni(url, "application/json")).json()) as T & { error?: { code?: string; info?: string } };
     if (!d.error) return d;
-    if (pokus >= 3) throw new Error(`API ${d.error.code}: ${d.error.info ?? ""}`);
+    if (pokus >= 3 || (pokus >= 2 && /too-busy/.test(d.error.code ?? ""))) throw new Error(`API ${d.error.code}: ${d.error.info ?? ""}`);
     console.warn(`  … API ${d.error.code}, zkusím znovu za ${20 * pokus} s`);
     await spi(20000 * pokus);
   }
@@ -154,7 +132,7 @@ type Kandidat = {
   sirka: number;
   vyska: number;
   skore: number;
-  odkud: "wikipedia" | "commons" | "kuchynelidlu";
+  odkud: "wikipedia" | "commons";
 };
 
 type CommonsPage = {
@@ -186,7 +164,9 @@ function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bo
   // Commons hledá i v popisu kategorie; bez shody se slovy názvu to nebývá to jídlo
   if (odkud === "commons" && shoda < Math.min(2, recept.length)) return null;
   const licence = stripHtml(meta.LicenseShortName?.value) || "neznámá";
-  const volna = /^(cc0|public domain|cc by(-sa)? [0-9.]+)$/i.test(licence) ? 1 : 0;
+  // jen volné licence (CC0, PD, CC BY, CC BY-SA); ostatní (neznámá, GFDL bez CC, NC, ND…) vyřadit
+  if (!VOLNA_LICENCE.test(licence)) return null;
+  const volna = 1;
   const w = ii.thumburl ? ii.thumbwidth ?? ii.width : ii.width;
   const h = ii.thumburl ? ii.thumbheight ?? ii.height : ii.height;
   return {
@@ -202,58 +182,45 @@ function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bo
   };
 }
 
+/**
+ * Článek na cs.wikipedia: hlavní obrázek (pageimages, `bonus`) a další fotky z článku (bonus − 3).
+ * Bez vyhledávání (CirrusSearch bývá „too busy“), jen dva dotazy: článek a imageinfo souborů.
+ */
 async function zWikipedie(title: string, recept: string[], bonus = 6): Promise<Kandidat[]> {
-  const q = `https://cs.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages&piprop=name&titles=${encodeURIComponent(title)}`;
-  const d = await json<{ query?: { pages?: Record<string, { pageimage?: string }> } }>(q);
-  const jmeno = Object.values(d.query?.pages ?? {})[0]?.pageimage;
-  if (!jmeno) return [];
+  const q = `https://cs.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages|images&piprop=name&imlimit=30&titles=${encodeURIComponent(title)}`;
+  const d = await json<{ query?: { pages?: Record<string, { pageimage?: string; images?: { title: string }[] }> } }>(q);
+  const stranka = Object.values(d.query?.pages ?? {})[0];
+  if (!stranka) return [];
+  const hlavni = stranka.pageimage ? "File:" + stranka.pageimage.replace(/_/g, " ") : null;
+  const dalsi = (stranka.images ?? [])
+    .map((i) => i.title.replace(/^Soubor:/, "File:"))
+    .filter((t) => /\.(jpe?g|png)$/i.test(t) && t !== hlavni)
+    .slice(0, 12);
+  const tituly = [...(hlavni ? [hlavni] : []), ...dalsi];
+  if (!tituly.length) return [];
   const c = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
-    `${COMMONS}?action=query&format=json&titles=${encodeURIComponent("File:" + jmeno)}${II}`
+    `${COMMONS}?action=query&format=json&titles=${encodeURIComponent(tituly.join("|"))}${II}`
   );
   return Object.values(c.query?.pages ?? {})
-    .map((p) => zCommons(p, "wikipedia", recept, bonus))
+    .map((p) => zCommons(p, "wikipedia", recept, p.title === hlavni ? bonus : bonus - 3))
     .filter((k): k is Kandidat => k !== null);
 }
 
+// Commons hledání (CirrusSearch) při „too busy“ na 10 minut vypnout, ať se nečeká u každého receptu
+let commonsHledaniOd = 0;
 async function zCommonsHledani(dotaz: string, recept: string[]): Promise<Kandidat[]> {
+  if (Date.now() < commonsHledaniOd) return [];
   const q = `${COMMONS}?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15&gsrsearch=${encodeURIComponent(dotaz)}${II}`;
-  const d = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(q);
+  let d: { query?: { pages?: Record<string, CommonsPage> } };
+  try {
+    d = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(q);
+  } catch (e) {
+    if (/too-busy/.test((e as Error).message)) commonsHledaniOd = Date.now() + 10 * 60000;
+    throw e;
+  }
   return Object.values(d.query?.pages ?? {})
     .map((p) => zCommons(p, "commons", recept, 0))
     .filter((k): k is Kandidat => k !== null);
-}
-
-let lidlSitemap: string[] | null = null;
-async function zKuchyneLidlu(title: string, recept: string[]): Promise<Kandidat[]> {
-  if (!lidlSitemap) {
-    const xml = await (await stahni("https://kuchynelidlu.cz/sitemap-recipes.xml", "application/xml")).text();
-    lidlSitemap = [...xml.matchAll(/<loc>(https:\/\/kuchynelidlu\.cz\/recept\/[^<]+)<\/loc>/g)].map((m) => m[1]);
-  }
-  const slugKmeny = (u: string) => kmeny(u.split("/").pop()!.replace(/-/g, " "));
-  // všechna slova názvu ve slugu, nejkratší slug první (nejméně „navíc“)
-  const shody = lidlSitemap
-    .filter((u) => recept.every((k) => slugKmeny(u).includes(k)))
-    .sort((a, b) => slugKmeny(a).length - slugKmeny(b).length)
-    .slice(0, 2);
-  const out: Kandidat[] = [];
-  for (const stranka of shody) {
-    const html = await (await stahni(stranka, "text/html")).text();
-    const og = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/)?.[1];
-    if (!og) continue;
-    const rozmer = og.match(/(\d{3,4})x(\d{3,4})/);
-    out.push({
-      url: og,
-      zdroj: stranka,
-      licence: "© Kuchyně Lidl (chráněno autorským právem, jen soukromé použití)",
-      autor: "Kuchyně Lidl",
-      popis: title,
-      sirka: rozmer ? Number(rozmer[1]) : 0,
-      vyska: rozmer ? Number(rozmer[2]) : 0,
-      skore: -1,
-      odkud: "kuchynelidlu",
-    });
-  }
-  return out;
 }
 
 async function najdiKandidaty(title: string): Promise<Kandidat[]> {
@@ -276,10 +243,6 @@ async function najdiKandidaty(title: string): Promise<Kandidat[]> {
   const hlava = slova.length >= 2 ? slova[slova.length - 1] : null;
   const hlavaVelka = hlava ? hlava[0].toUpperCase() + hlava.slice(1) : null;
   if (hlavaVelka && !vse.some((k) => k.skore >= 4)) await zkus(() => zWikipedie(hlavaVelka, kmeny(hlavaVelka), 3), "wikipedia (podstatné jméno)");
-  if (!vse.some((k) => k.skore >= 4)) {
-    await zkus(() => zKuchyneLidlu(title, recept), "kuchynelidlu");
-    if (hlavaVelka && !vse.some((k) => k.odkud === "kuchynelidlu")) await zkus(() => zKuchyneLidlu(title, kmeny(hlavaVelka)), "kuchynelidlu (podstatné jméno)");
-  }
   const videno = new Set<string>();
   return vse
     .filter((k) => (videno.has(k.zdroj) ? false : (videno.add(k.zdroj), true)))
@@ -300,28 +263,49 @@ async function stahniObrazek(url: string): Promise<{ buf: Buffer; w: number; h: 
 }
 
 // ---------- návrh ----------
+type Ulozeny = Kandidat & { original: string; soubor: string; kredit: string };
 type Polozka = {
   id: number;
   title: string;
   photo_key: string; // dnešní kartička
-  vybrano: (Kandidat & { soubor: string; nahled: string }) | null;
-  dalsi: (Kandidat & { soubor: string })[];
+  vybrano: (Ulozeny & { nahled: string }) | null;
+  dalsi: Ulozeny[];
 };
 
-type Radek = { id: number; title: string; photo_key: string; photo_placeholder: boolean };
+type Radek = { id: number; title: string; photo_key: string };
 
-async function suchyBeh(client: PoolClient) {
+async function nactiRecepty(client: PoolClient | null): Promise<Radek[]> {
+  if (seznamSoubor) {
+    const vse = JSON.parse(await fs.readFile(seznamSoubor, "utf8")) as Radek[];
+    return vse.filter((r) => !idFiltr?.length || idFiltr.includes(r.id)).sort((a, b) => a.id - b.id);
+  }
+  if (!client) throw new Error("bez --seznam je potřeba DB");
   await client.query("BEGIN READ ONLY");
   const { rows } = await client.query<Radek>(
-    `SELECT id, title, photo_key, photo_placeholder FROM recipes
+    `SELECT id, title, photo_key FROM recipes
       WHERE deleted_at IS NULL AND photo_placeholder ${idFiltr?.length ? "AND id = ANY($1::int[])" : ""}
       ORDER BY id`,
     idFiltr?.length ? [idFiltr] : []
   );
   await client.query("COMMIT");
+  return rows;
+}
+
+async function suchyBeh(client: PoolClient | null) {
+  const rows = await nactiRecepty(client);
   await fs.mkdir(tmpDir, { recursive: true });
-  const navrh: Polozka[] = [];
+  const soubor = path.resolve(navrhSoubor ?? path.join(tmpDir, "navrh.json"));
+  const kNavrhu = (f: string) => path.relative(path.dirname(soubor), f);
+  // pokračování po přerušení: hotová id z dřívějšího běhu zůstanou
+  const navrh: Polozka[] = JSON.parse(await fs.readFile(soubor, "utf8").catch(() => "[]"));
+  const hotovo = new Set(navrh.map((p) => p.id));
+  const uloz = async () => {
+    navrh.sort((a, b) => a.id - b.id);
+    await fs.writeFile(soubor + ".tmp", JSON.stringify(navrh, null, 2));
+    await fs.rename(soubor + ".tmp", soubor);
+  };
   for (const r of rows) {
+    if (hotovo.has(r.id)) continue;
     const karta = path.join(uploadsDir, path.basename(r.photo_key));
     if (!(await jeKarticka(karta))) {
       console.log(`${r.id} | ${r.title} | přeskočeno: ${karta} nemá podpis kartičky (nebo chybí)`);
@@ -341,76 +325,81 @@ async function suchyBeh(client: PoolClient) {
         }
         n++;
         const zaklad = path.join(tmpDir, `${r.id}-${n}`);
-        await fs.writeFile(`${zaklad}-original${path.extname(new URL(k.url).pathname).toLowerCase() || ".jpg"}`, buf);
+        const original = `${zaklad}-original${path.extname(new URL(k.url).pathname).toLowerCase() || ".jpg"}`;
+        await fs.writeFile(original, buf);
         await prevedDo(buf, `${zaklad}.webp`, `${zaklad}-thumb.webp`);
-        const s = { ...k, sirka: w, vyska: h, soubor: `${zaklad}.webp` };
-        if (!polozka.vybrano) polozka.vybrano = { ...s, nahled: `${zaklad}-thumb.webp` };
+        const s: Ulozeny = {
+          ...k,
+          sirka: w,
+          vyska: h,
+          kredit: sestavKredit(k.autor, k.licence),
+          original: kNavrhu(original),
+          soubor: kNavrhu(`${zaklad}.webp`),
+        };
+        if (!polozka.vybrano) polozka.vybrano = { ...s, nahled: kNavrhu(`${zaklad}-thumb.webp`) };
         else polozka.dalsi.push(s);
       } catch (e) {
         console.warn(`  ! ${k.url}: ${(e as Error).message}`);
       }
     }
     navrh.push(polozka);
+    await uloz();
   }
-  const soubor = path.join(tmpDir, "navrh.json");
-  await fs.writeFile(soubor, JSON.stringify(navrh, null, 2));
+  await uloz();
   console.log("\nid | název | zdroj | licence | rozměry");
   for (const p of navrh) {
     const v = p.vybrano;
     console.log(v ? `${p.id} | ${p.title} | ${v.zdroj} | ${v.licence} | ${v.sirka}×${v.vyska}` : `${p.id} | ${p.title} | — nic vhodného | | `);
   }
-  console.log(`\nNávrh: ${soubor} (vybranou fotku lze v JSON vyměnit za některou z „dalsi“ nebo položku smazat).`);
+  console.log(`\nNávrh: ${soubor} (vybranou fotku lze v JSON vyměnit za některou z „dalsi“ nebo dát vybrano: null).`);
   console.log("Zápis: --zapsat --navrh " + soubor);
 }
 
 async function zapis(client: PoolClient) {
   if (!navrhSoubor) throw new Error("--zapsat potřebuje --navrh <navrh.json> ze suchého běhu");
-  const col = await client.query(
-    `SELECT 1 FROM information_schema.columns WHERE table_name = 'recipes' AND column_name = 'photo_source'`
-  );
-  if (!col.rowCount) throw new Error("Chybí sloupec recipes.photo_source: nejdřív npm run db:migrate:appka");
-  const { processAndSavePhoto, deletePhotoFile, UPLOAD_DIR } = await import("../src/lib/photos");
+  await kontrolaSchematu(client);
+  const { UPLOAD_DIR } = await import("../src/lib/photos");
   if (path.resolve(UPLOAD_DIR) !== uploadsDir) throw new Error(`Spusť z kořene appky (${UPLOAD_DIR} ≠ ${uploadsDir})`);
   const navrh = JSON.parse(await fs.readFile(navrhSoubor, "utf8")) as Polozka[];
   const stareKarty: string[] = [];
+  let zapsano = 0, preskoceno = 0, chyby = 0;
   for (const p of navrh) {
     if (idFiltr?.length && !idFiltr.includes(p.id)) continue;
     const v = p.vybrano;
     if (!v) continue;
-    if (!(await jeKarticka(path.join(uploadsDir, path.basename(p.photo_key))))) {
-      console.log(`${p.id} | ${p.title} | přeskočeno: dnešní soubor není kartička`);
-      continue;
-    }
-    let novy: string | null = null;
     try {
-      const { buf, w, h } = await stahniObrazek(v.url);
-      if (Math.min(w, h) < MIN_STRANA) throw new Error(`${w}×${h} < ${MIN_STRANA} px`);
-      novy = await processAndSavePhoto(buf);
-      await client.query("BEGIN");
-      const res = await client.query(
-        `UPDATE recipes SET photo_key = $2, photo_placeholder = false, photo_source = $3, updated_at = now()
-          WHERE id = $1 AND photo_placeholder AND photo_key = $4 AND deleted_at IS NULL`,
-        [p.id, novy, v.zdroj, p.photo_key]
-      );
-      if (res.rowCount !== 1) {
-        await client.query("ROLLBACK");
-        await deletePhotoFile(novy);
-        console.log(`${p.id} | ${p.title} | přeskočeno: recept už kartičku nemá (nebo se změnil)`);
-        continue;
+      let buf: Buffer;
+      const lokalni = v.original ? path.resolve(path.dirname(navrhSoubor), v.original) : null;
+      const zDisku = lokalni ? await fs.readFile(lokalni).catch(() => null) : null;
+      if (zDisku) buf = zDisku;
+      else {
+        console.log(`  ${p.id}: originál ${lokalni ?? "—"} chybí, stahuji ${v.url}`);
+        buf = (await stahniObrazek(v.url)).buf;
       }
-      await client.query("COMMIT");
-      stareKarty.push(p.photo_key);
-      console.log(`${p.id} | ${p.title} | zapsáno ${novy} ← ${v.zdroj}`);
+      const m = await sharp(buf).metadata();
+      if (Math.min(m.width ?? 0, m.height ?? 0) < MIN_STRANA) throw new Error(`${m.width}×${m.height} < ${MIN_STRANA} px`);
+      const kredit = (v.kredit ?? sestavKredit(v.autor, v.licence)) || null;
+      const r = await zapsatFotku(client, { id: p.id, staryKlic: p.photo_key, buf, zdroj: v.zdroj, kredit, uploadsDir });
+      if (r.stav === "zapsano") {
+        zapsano++;
+        stareKarty.push(p.photo_key);
+        console.log(`${p.id} | ${p.title} | zapsáno ${r.novy} ← ${v.zdroj} (${kredit})`);
+      } else {
+        preskoceno++;
+        console.log(`${p.id} | ${p.title} | přeskočeno: ${r.stav === "neni-karticka" ? "dnešní soubor není kartička" : "recept už kartičku nemá (nebo se změnil)"}`);
+      }
     } catch (e) {
-      await client.query("ROLLBACK").catch(() => {});
-      if (novy) await deletePhotoFile(novy);
+      chyby++;
       console.warn(`${p.id} | ${p.title} | chyba: ${(e as Error).message}`);
     }
   }
-  if (stareKarty.length) console.log(`\nStaré kartičky zůstaly v ${uploadsDir} (nesmazány):\n${stareKarty.join("\n")}`);
+  console.log(`\nZapsáno ${zapsano}, přeskočeno ${preskoceno}, chyby ${chyby}.`);
+  if (stareKarty.length) console.log(`Staré kartičky zůstaly v ${uploadsDir} (nesmazány):\n${stareKarty.join("\n")}`);
+  if (chyby) process.exitCode = 1;
 }
 
 async function main() {
+  if (!zapsat && seznamSoubor) return suchyBeh(null);
   const { pool } = await import("../src/db");
   const client = await pool.connect();
   try {

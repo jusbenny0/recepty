@@ -6,7 +6,7 @@
  * - tabulka recipe_editors a sloupce recipes.copied_from* (editoři a kopie receptů).
  * - sloupec "user".password_reset_requested_at (žádost „Zapomněla jste heslo?“).
  * - sloupec recipes.deleted_at a částečný index (Koš: odstraněné recepty, 30 dní na obnovení).
- * - sloupec recipes.photo_source (zdroj fotky doplněné skriptem scripts/fotky-z-webu.ts).
+ * - sloupce recipes.photo_source a photo_credit (zdroj a autor/licence fotky doplněné skriptem scripts/fotky-z-webu.ts).
  * - D1 (docs/PRODUKCE.md kap. 2.2, 2.4): tabulky groups, group_members, group_invites, uploads, app_migrations,
  *   sloupec recipes.group_id; datový krok „Rodina“ (jednorázový, hlídá ho app_migrations) a doplnění uploads.
  *   Sloupec visibility ani CHECK recipes_visibility_check se v D1 nemění (převod public → group je D2).
@@ -66,7 +66,11 @@ export async function migrateAppka(
       ADD COLUMN IF NOT EXISTS photo_placeholder boolean NOT NULL DEFAULT false;
   `);
   // zdroj fotky z webu (scripts/fotky-z-webu.ts); NULL = vlastní nebo zástupná fotka
-  await client.query(`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS photo_source text;`);
+  await client.query(`
+    ALTER TABLE recipes
+      ADD COLUMN IF NOT EXISTS photo_source text,
+      ADD COLUMN IF NOT EXISTS photo_credit text;
+  `);
   await client.query(`
     DO $$
     BEGIN

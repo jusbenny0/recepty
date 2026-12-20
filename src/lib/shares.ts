@@ -77,7 +77,7 @@ export async function getSharedRecipe(token: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const res = await pool.query(
     `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.servings, r.prep_minutes,
-            r.photo_key, r.photo_placeholder, r.visibility, r.tags
+            r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit, r.visibility, r.tags
      FROM recipe_shares s
      JOIN recipes r ON r.id = s.recipe_id
      WHERE s.token = $1 AND s.revoked_at IS NULL AND r.deleted_at IS NULL

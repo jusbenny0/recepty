@@ -107,6 +107,8 @@ export const recipes = pgTable('recipes', {
   // Odkud je fotka, když ji doplnil skript scripts/fotky-z-webu.ts (stránka souboru na Commons / receptu);
   // NULL = fotka nahraná v appce nebo zástupná. Migrace migrate-appka.ts.
   photo_source: text('photo_source'),
+  // Hotový text autorství k photo_source, např. „Jan Sapák, CC BY-SA 4.0“ (řádek „Foto: …“ pod fotkou). NULL s photo_source.
+  photo_credit: text('photo_credit'),
   // Kopie receptu (migrace migrate-appka.ts): z jakého receptu vznikla; po smazání originálu NULL
   copied_from: integer('copied_from').references((): AnyPgColumn => recipes.id, { onDelete: 'set null' }),
   // Snímek názvu a autora originálu v okamžiku kopie (věta „Podle receptu …“ i po smazání originálu)
