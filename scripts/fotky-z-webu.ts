@@ -59,6 +59,8 @@ const uploadsDir = path.resolve(arg("--uploads") ?? path.join(process.cwd(), "da
 const tmpDir = path.resolve(arg("--tmp") ?? path.join(os.tmpdir(), `fotky-z-webu-${new Date().toISOString().slice(0, 10)}`));
 const navrhSoubor = arg("--navrh");
 const seznamSoubor = arg("--seznam");
+// ručně vybrané soubory z Commons pro jeden recept (--id N --soubory "File:A.jpg|File:B.jpg"): jen ty, bez hledání
+const rucniSoubory = arg("--soubory")?.split("|").map((t) => t.trim()).filter(Boolean);
 
 // ---------- síť ----------
 const posledni = new Map<string, number>();
@@ -152,7 +154,7 @@ type CommonsPage = {
 const COMMONS = "https://commons.wikimedia.org/w/api.php";
 const II = "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&iiextmetadatafilter=LicenseShortName|Artist|ImageDescription|ObjectName";
 
-function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bonus: number): Kandidat | null {
+function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bonus: number, minShoda = 0): Kandidat | null {
   const ii = p.imageinfo?.[0];
   if (!ii || !["image/jpeg", "image/png"].includes(ii.mime)) return null;
   if (Math.min(ii.width, ii.height) < MIN_STRANA) return null;
@@ -163,6 +165,8 @@ function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bo
   const shoda = recept.filter((k) => text.includes(k)).length;
   // Commons hledá i v popisu kategorie; bez shody se slovy názvu to nebývá to jídlo
   if (odkud === "commons" && shoda < Math.min(2, recept.length)) return null;
+  // další fotky z článku a články podle podstatného jména: aspoň jedno slovo názvu v popisu souboru
+  if (shoda < Math.min(minShoda, recept.length)) return null;
   const licence = stripHtml(meta.LicenseShortName?.value) || "neznámá";
   // jen volné licence (CC0, PD, CC BY, CC BY-SA); ostatní (neznámá, GFDL bez CC, NC, ND…) vyřadit
   if (!VOLNA_LICENCE.test(licence)) return null;
@@ -202,7 +206,7 @@ async function zWikipedie(title: string, recept: string[], bonus = 6): Promise<K
     `${COMMONS}?action=query&format=json&titles=${encodeURIComponent(tituly.join("|"))}${II}`
   );
   return Object.values(c.query?.pages ?? {})
-    .map((p) => zCommons(p, "wikipedia", recept, p.title === hlavni ? bonus : bonus - 3))
+    .map((p) => (p.title === hlavni ? zCommons(p, "wikipedia", recept, bonus, bonus >= 6 ? 0 : 1) : zCommons(p, "wikipedia", recept, bonus - 3, 1)))
     .filter((k): k is Kandidat => k !== null);
 }
 
@@ -223,7 +227,18 @@ async function zCommonsHledani(dotaz: string, recept: string[]): Promise<Kandida
     .filter((k): k is Kandidat => k !== null);
 }
 
+async function zeSouboru(tituly: string[]): Promise<Kandidat[]> {
+  const c = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
+    `${COMMONS}?action=query&format=json&titles=${encodeURIComponent(tituly.map((t) => (t.startsWith("File:") ? t : "File:" + t)).join("|"))}${II}`
+  );
+  const poradi = (t: string) => tituly.findIndex((x) => x.replace(/^File:/, "").replace(/_/g, " ") === t.replace(/^File:/, ""));
+  return Object.values(c.query?.pages ?? {})
+    .map((p) => zCommons(p, "commons", [], 100 - poradi(p.title)))
+    .filter((k): k is Kandidat => k !== null);
+}
+
 async function najdiKandidaty(title: string): Promise<Kandidat[]> {
+  if (rucniSoubory?.length) return (await zeSouboru(rucniSoubory)).sort((a, b) => b.skore - a.skore);
   const recept = kmeny(title);
   const vse: Kandidat[] = [];
   const zkus = async (f: () => Promise<Kandidat[]>, co: string) => {
