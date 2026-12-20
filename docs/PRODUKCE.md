@@ -758,9 +758,9 @@ Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (vidite
 - Posledního admina aplikace nejde smazat ani sám (Správa to hlídala už dřív).
 - Export bez `fflate` (vlastní ZIP, viz výše). Test se jmenuje `scripts/test-gdpr.ts` (plán: `test-smazani-uctu.ts`) a pokrývá i export a stránky.
 - `terms_accepted_at` jen sloupec; zaškrtávátko a zápis v D7 (registrace). **D7 musí doplnit do `/soukromi` Turnstile** (Cloudflare) a souhlas při registraci.
-- Texty zásad tvrdí „provozní záznamy nejvýš 30 dní“: retence journald (kap. 8) **ještě není nastavená**. Otázka pro Adama (nastavení platí pro celý Hermes),
-  jinak větu ze `/soukromi` vyndat. „Ze záloh zhruba do 6 měsíců“ platí jen s nainstalovanými timery D3; nejnovější dump z `nasadit.sh` zůstává do dalšího
-  nasazení i déle a staré `db-*.sql.gz` se mažou jen ručně (kap. 7).
+- Retence journald (kap. 8) **ještě není nastavená** (Adam 20. 12.: zatím vynechat), proto `/soukromi` neslibuje 30 dní, jen „po dobu potřebnou k řešení
+  poruch a zabezpečení, automaticky přepisované“ (výchozí rotace journald podle velikosti). Po nastavení MaxRetentionSec lze vrátit konkrétní lhůtu.
+  „Ze záloh zhruba do 6 měsíců“ platí jen s nainstalovanými timery D3 (jsou); dumpy z `nasadit.sh` maže úklid po nasazení (starší 30 dní, vždy 10 nejnovějších), takže jednotlivý dump může zůstat i déle a staré `db-*.sql.gz` se mažou jen ručně (kap. 7).
 - Skupinový recept, který autor už dal do Koše, se se smazáním účtu smaže (Koš vidí jen autor a admin; bez autora by ho neviděl nikdo).
 
 **Testy (lokálně 20. 12., `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-gdpr.ts` (nový, v `test-all.sh`) 84 ok: migrace D6 v transakci

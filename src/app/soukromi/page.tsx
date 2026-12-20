@@ -120,7 +120,7 @@ export default function SoukromiPage() {
             <strong>Přihlášení na zařízení</strong> platí rok od posledního použití, po odhlášení se záznam smaže.
           </li>
           <li>
-            <strong>Provozní záznamy serveru</strong> nejvýš 30 dní.
+            <strong>Provozní záznamy serveru</strong> jen po dobu potřebnou k řešení poruch a zabezpečení, server je průběžně a automaticky přepisuje.
           </li>
           <li>
             <strong>Zálohy</strong> děláme každou noc a uchováváme je jen na našem serveru: 7 denních, 4 týdenní a 6 měsíčních. Starší
