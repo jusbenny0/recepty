@@ -20,6 +20,7 @@ run "test-nakup" npx tsx scripts/test-nakup.ts
 run "test-stitky" npx tsx scripts/test-stitky.ts
 run "test-vareni (Začít vařit, bez serveru)" npx tsx scripts/test-vareni.ts
 run "test-sesit" npx tsx scripts/test-sesit.ts
+run "test-health (bez serveru)" npx tsx scripts/test-health.ts
 STARTED=0
 if ! bash scripts/test-server.sh status | grep -q '^běží'; then bash scripts/test-server.sh start && STARTED=1; fi
 run "test-bearer" bash scripts/test-bearer.sh
@@ -29,6 +30,7 @@ run "test-editors" bash scripts/test-editors.sh
 run "test-kos" bash scripts/test-kos.sh
 run "test-zapomenute-heslo" bash scripts/test-zapomenute-heslo.sh
 run "test-vareni" bash scripts/test-vareni.sh
+run "test-health" bash scripts/test-health.sh
 [[ $STARTED -eq 1 ]] && bash scripts/test-server.sh stop
 echo
 if [[ ${#FAILED[@]} -eq 0 ]]; then echo "Všechno prošlo."; else echo "Selhalo: ${FAILED[*]}"; exit 1; fi

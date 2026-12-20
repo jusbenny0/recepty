@@ -1,0 +1,12 @@
+# Receptář: týdenní test obnovy do dočasné DB recepty_test_obnovy (deploy/hermes/recepty-test-obnovy.sh)
+[Unit]
+Description=Receptář: test obnovy zálohy
+After=postgresql.service
+OnFailure=recepty-upozorneni@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/recepty-test-obnovy
+SyslogIdentifier=recepty-test-obnovy
+Nice=10
+TimeoutStartSec=1h

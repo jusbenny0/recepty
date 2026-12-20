@@ -1,0 +1,9 @@
+[Unit]
+Description=Receptář: test obnovy každou neděli 05:15
+
+[Timer]
+OnCalendar=Sun *-*-* 05:15:00 Europe/Prague
+Persistent=true
+
+[Install]
+WantedBy=timers.target

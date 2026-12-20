@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 /**
  * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
  * - Blocks anonymous users across all routes:
+ *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /api/health)
  *   - /api/* returns 401 Unauthorized (except /api/auth/*)
  *   - Pages redirect to /login with ?redirect=...
  * - Authenticated users with mustChangePassword are redirected to /set-password
@@ -33,6 +34,11 @@ export async function proxy(request: NextRequest) {
 
   // 1c. Zapomenuté heslo: stránka a její jediný endpoint bez přihlášení (přesná shoda cest).
   if (pathname === "/zapomenute-heslo" || pathname === "/api/zapomenute-heslo") {
+    return NextResponse.next();
+  }
+
+  // 1d. Kontrola dostupnosti (D3): /api/health bez přihlášení, přesná shoda cesty. Vrací jen ok/db/verze.
+  if (pathname === "/api/health") {
     return NextResponse.next();
   }
 

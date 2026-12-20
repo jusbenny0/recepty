@@ -1,0 +1,9 @@
+# Receptář: upozornění při selhání jednotky %i (OnFailure=recepty-upozorneni@%n.service). ntfy jen když je nastaven.
+[Unit]
+Description=Receptář: upozornění na selhání %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/recepty-upozorneni jednotka %i
+SyslogIdentifier=recepty-upozorneni
+TimeoutStartSec=2min

@@ -1,4 +1,17 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
+import packageJson from "./package.json";
+
+/** Verze pro /api/health: krátký git sha v okamžiku buildu, bez gitu verze z package.json. */
+function verzeBuildu(): string {
+  try {
+    const sha = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    if (/^[0-9a-f]{7,40}$/.test(sha)) return sha;
+  } catch {
+    // build mimo git checkout
+  }
+  return packageJson.version;
+}
 
 /**
  * CSP zatím jen jako Report-Only: prohlížeč porušení hlásí do konzole, nic neblokuje.
@@ -42,6 +55,7 @@ const nextConfig: NextConfig = {
   // aby běžící aplikace nepřišla o svoje .next během buildu → nasazení bez výpadku.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
+  env: { RECEPTY_VERZE: verzeBuildu() },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

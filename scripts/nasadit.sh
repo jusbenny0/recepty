@@ -3,6 +3,7 @@
 #   bash scripts/nasadit.sh --suchy   # jen kontroly, nic nemění
 #   bash scripts/nasadit.sh           # nasadit origin/master
 #
+# Po startu: /login 200, /api/recipes 401 a (má-li nový kód src/app/api/health/route.ts) /api/health 200.
 # Pořadí: kontroly → záloha DB → ff-merge origin/master → npm install → migrate-appka (jen aditivní)
 #   → build do .next-new (provoz běží dál) → chown → stop, výměna .next, start → kontroly.
 # Cokoli selže před výměnou: konec, běžící verze zůstává. Selže kontrola po startu: návrat
@@ -37,7 +38,7 @@ fi
 [ -r .env ] || chyba ".env chybí"
 id "$UZIVATEL" >/dev/null || chyba "uživatel $UZIVATEL neexistuje"
 systemctl is-active --quiet "$SLUZBA" && echo "služba běží" || echo "POZOR: služba neběží"
-echo "/login teď: $(http /login)"
+echo "/login teď: $(http /login), /api/health teď: $(http /api/health) (starý build bez endpointu vrací 401, nevadí)"
 VOLNO=$(df -Pm "$APP" | awk 'NR==2{print $4}')
 echo "volné místo: ${VOLNO} MB"
 [ "$VOLNO" -gt 1500 ] || chyba "málo místa na disku pro build (<1500 MB)"
@@ -86,8 +87,16 @@ systemctl start "$SLUZBA"
 krok "8. Kontroly po startu"
 OK=0
 for _ in $(seq 1 30); do [ "$(http /login)" = 200 ] && { OK=1; break; }; sleep 1; done
-if [ $OK = 1 ] && [ "$(http /api/recipes)" = 401 ]; then
-  echo "/login 200, /api/recipes 401"
+[ $OK = 1 ] && [ "$(http /api/recipes)" = 401 ] || OK=0
+# /api/health (D3) jen když ho nový kód má; starší build ho nemá a vrací 401, to není chyba.
+ZDRAVI="bez /api/health v tomhle buildu"
+if [ $OK = 1 ] && [ -f src/app/api/health/route.ts ]; then
+  OK=0
+  for _ in $(seq 1 10); do [ "$(http /api/health)" = 200 ] && { OK=1; break; }; sleep 1; done
+  ZDRAVI="/api/health $(http /api/health)"
+fi
+if [ $OK = 1 ]; then
+  echo "/login 200, /api/recipes 401, $ZDRAVI"
   CHYBY=$(journalctl -u "$SLUZBA" --since "-2 min" --no-pager | grep -ciE "error|exception" || true)
   echo "chyb v logu za 2 min: $CHYBY"
   [ "$CHYBY" = 0 ] || journalctl -u "$SLUZBA" --since "-2 min" --no-pager | grep -iE "error|exception" | head -5
@@ -96,7 +105,7 @@ if [ $OK = 1 ] && [ "$(http /api/recipes)" = 401 ]; then
   exit 0
 fi
 
-echo "CHYBA: /login $(http /login), /api/recipes $(http /api/recipes) – návrat na předchozí build"
+echo "CHYBA: /login $(http /login), /api/recipes $(http /api/recipes), /api/health $(http /api/health) – návrat na předchozí build"
 systemctl stop "$SLUZBA"
 rm -rf .next
 [ -d .next-old ] && mv .next-old .next
