@@ -25,7 +25,7 @@ export default function PodminkyPage() {
       }
     >
       <Oddil id="provozovatel" nadpis="Kdo Receptář provozuje">
-        <p>Receptář provozuje Adam jako soukromá osoba (dále „provozovatel“ nebo „my“). Kontakt: {mail}.</p>
+        <p>Receptář provozuje Adam (provozovatel, dále též „my“), soukromá osoba, kontakt {mail}.</p>
       </Oddil>
 
       <Oddil id="sluzba" nadpis="Co Receptář je">
