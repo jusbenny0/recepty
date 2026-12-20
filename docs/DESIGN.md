@@ -5,7 +5,10 @@ Platí pro web i Android appku (`recepty-app/app`, tokeny v `app/src/theme/token
 ## Myšlenka
 Rodinná kuchařka pro mámu 60+. Klidná teplá plocha, jedna akcentová barva, velké písmo, akce vždy s textem. Žádné přechody, záře, pilulky, emoji ani vykřičníky. Tmavý režim se nedělá.
 
-## Paleta (`src/app/globals.css`, `@theme`)
+## Tokeny
+Kanonický zdroj je `src/lib/design-tokens.ts` (barvy, rádiusy, rámečky, písmo a typová škála, rozestupy, ovládací prvky, ikony). `npm run tokens` z něj generuje `src/app/tokens.css` (`@theme`, importovaný z `globals.css`), `npm run tokens:check` hlídá, že sedí. Appka má kopii v `app/src/lib/shared/design-tokens.ts` (kontrola `app/scripts/check-shared.sh`) a vlastní odchylky (dp, 48 dp, strop písma) v `app/src/theme/tokens.ts`.
+
+## Paleta (`src/lib/design-tokens.ts` → `src/app/tokens.css`)
 | Token | Hodnota | Použití |
 |---|---|---|
 | `paper` | #f3e1d3 | pozadí stránky (broskvová) |

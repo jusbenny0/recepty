@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "tokens": "node --import tsx scripts/tokens.ts",
+    "tokens:check": "node --import tsx scripts/tokens.ts --check",
     "db:migrate": "node --env-file=.env --import tsx src/scripts/migrate.ts",
     "db:migrate:appka": "node --env-file=.env --import tsx src/scripts/migrate-appka.ts",
     "db:seed": "node --env-file=.env --import tsx src/scripts/seed-admin.ts"
