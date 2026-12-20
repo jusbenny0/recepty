@@ -71,6 +71,13 @@ eq(tagLabel("dezert"), "Dezert", "popisek dezert");
 eq(tagLabel("maso"), "S masem", "popisek maso");
 eq(tagLabel("grilování"), "Grilování", "vlastní štítek s velkým písmenem");
 
+// ── pečení a Vánoce (sešit, 20. 12.) ──
+for (const t of ["peceni", "Pečení", "pečení", "#pečení", "PEČENÍ"]) eq(tagKey(t), "peceni", `„${t}“ → peceni`);
+for (const t of ["vanoce", "Vánoce", "vánoce", " #Vánoce "]) eq(tagKey(t), "vanoce", `„${t}“ → vanoce`);
+eq(tagLabel("peceni"), "Pečení", "popisek peceni");
+eq(tagLabel("vanoce"), "Vánoce", "popisek vanoce");
+eq(normalizeTags(["Pečení", "sladke", "peceni", "Vánoce"]), ["peceni", "sladke", "vanoce"], "pečení a Vánoce se ukládají jako klíč");
+
 // ── zástupná fotka podle klíče ──
 eq(placeholderLabel(["Polivka"]), "RECEPTÁŘ · POLÉVKA", "zástupná fotka pozná polivka");
 eq(placeholderLabel(["Oběd"]), "RECEPTÁŘ · OBĚD", "zástupná fotka pozná Oběd");
