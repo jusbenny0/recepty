@@ -215,7 +215,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" />
             <Input
               type="text"
-              placeholder="Recept nebo surovina"
+              placeholder="Hledat recept"
               aria-label="Hledat recept, surovinu nebo štítek"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

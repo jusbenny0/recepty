@@ -717,7 +717,7 @@ export function RecipeDetailView({
   facts.push({ label: "Vařeno", value: cookedFact(cooking) });
   // Zbytek dřívějšího meta řádku zůstává jako tichý řádek pod fakty.
   const metaParts: string[] = [];
-  if (ownerName && !canDelete) metaParts.push(`Recept od ${ownerName}`);
+  if (ownerName && !canDelete) metaParts.push(`Autorka: ${ownerName}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
   metaParts.push(recipe.visibility === "private" ? "Soukromý" : "Veřejný");
   const note = cookingNote(cooking);
