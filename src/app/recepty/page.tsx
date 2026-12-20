@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PravniOdkazy } from "@/components/PravniOdkazy";
 import { Navbar } from "@/components/Navbar";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { db } from "@/db";
@@ -54,7 +55,8 @@ export default async function RecipesPage() {
       first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
       // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
       my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} and cp.deleted_at is null order by cp.created_at desc, cp.id desc limit 1)`,
-      owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username})`,
+      // D6: po smazání účtu autora snímek jména (recipes.author_name)
+      owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username}, ${recipes.author_name})`,
     })
     .from(recipes)
     .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
@@ -99,8 +101,8 @@ export default async function RecipesPage() {
             </div>
           }
         />
-        {trashCount > 0 && (
-          <p className="mt-10 border-t border-rule pt-5 text-base text-ink-3">
+        <footer className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-rule pt-5 text-base text-ink-3">
+          {trashCount > 0 ? (
             <Link
               href="/kos"
               className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
@@ -108,8 +110,12 @@ export default async function RecipesPage() {
               <Trash2 className="h-5 w-5" aria-hidden="true" />
               <span>Koš ({trashCount})</span>
             </Link>
-          </p>
-        )}
+          ) : (
+            <span />
+          )}
+          {/* D6: podmínky a soukromí */}
+          <PravniOdkazy />
+        </footer>
       </main>
     </div>
   );

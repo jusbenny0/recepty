@@ -168,6 +168,9 @@ export default async function RecipeDetailPage({
       .where(eq(userTable.id, recipe.user_id))
       .limit(1);
     ownerName = owner?.displayUsername || owner?.username || null;
+  } else {
+    // D6 (O2): autor smazal účet, recept zůstal skupině se snímkem jména
+    ownerName = recipe.author_name ?? null;
   }
 
   // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)

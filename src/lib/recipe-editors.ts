@@ -84,7 +84,7 @@ export async function getCopiedFrom(
 ): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
     const res = await pool.query(
-      `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, u.username, u.display_username
+      `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.username, u.display_username
        FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
       [recipe.copied_from]
     );
@@ -94,7 +94,7 @@ export async function getCopiedFrom(
         { id: orig.id, user_id: orig.user_id, visibility: orig.visibility, group_id: orig.group_id, deleted_at: orig.deleted_at },
         viewer
       );
-      if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) };
+      if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) ?? orig.author_name ?? null };
     }
   }
   if (!recipe.copied_from && !recipe.copied_from_title) return null;
@@ -180,7 +180,7 @@ export async function copyRecipe(
           visibility: "private",
           copied_from: source.id,
           copied_from_title: source.title,
-          copied_from_owner: ownerLabel(owner),
+          copied_from_owner: ownerLabel(owner) ?? source.author_name ?? null,
           // domovská skupina kopírujícího (kopie zůstává soukromá, group_id říká, kam by šla při přepnutí na skupinu)
           group_id: await defaultGroupIdFor(viewer.id),
         })

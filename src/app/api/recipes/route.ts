@@ -85,7 +85,7 @@ export async function GET(request?: Request) {
         first_variation_id: sql<number | null>`(select ${recipeVariations.id} from ${recipeVariations} where ${recipeVariations.recipe_id} = ${recipes.id} order by ${recipeVariations.sort_order}, ${recipeVariations.created_at}, ${recipeVariations.id} limit 1)`,
         // mobilní appka (plán 6.9): suroviny pro hledání, autor, doba, zástupná fotka
         ingredients: recipes.ingredients,
-        owner_name: sql<string | null>`(select coalesce(${userTable.displayUsername}, ${userTable.username}, ${userTable.name}) from ${userTable} where ${userTable.id} = ${recipes.user_id})`,
+        owner_name: sql<string | null>`coalesce((select coalesce(${userTable.displayUsername}, ${userTable.username}, ${userTable.name}) from ${userTable} where ${userTable.id} = ${recipes.user_id}), ${recipes.author_name})`,
         // E1: moje nejnovější kopie tohoto receptu (originál v seznamu zůstává, jen označený)
         my_copy_id: sql<number | null>`(select cp.id from ${recipes} cp where cp.copied_from = ${recipes.id} and cp.user_id = ${session.user.id} and cp.deleted_at is null order by cp.created_at desc, cp.id desc limit 1)`,
         prep_minutes: recipes.prep_minutes,

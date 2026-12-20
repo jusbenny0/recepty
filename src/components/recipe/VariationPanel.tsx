@@ -199,6 +199,8 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
             <ImagePlus className="h-4 w-4" />{photo ? photo.name : "Přidat fotku variace"}
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </label>
+          {/* D6 (PRODUKCE.md 6.3, O4): práva k fotce */}
+          <p className="-mt-2 text-[14px] text-ink-3">Nahráním potvrzujete, že k fotce máte práva.</p>
           {error && <p className="text-base text-danger">{error}</p>}
           <Button type="submit" disabled={busy}>{busy ? "Ukládám…" : "Uložit variaci"}</Button>
         </form>

@@ -6,6 +6,7 @@
  * D5 limity proti zneužití pozvánek (kap. 5.2):
  * - vytvořit pozvánku: 20 / den / účet, z toho s e-mailem 10 / den,
  * - přijmout pozvánku: 10 pokusů / h / účet (počítá se i neúspěšný, proti zkoušení odkazů).
+ * D6: export dat 1 / 10 min / účet, smazání účtu (zkoušení hesla) 5 / 15 min / účet.
  */
 
 const DEN = 24 * 60 * 60 * 1000;
@@ -20,6 +21,9 @@ export const LIMITY = {
   pozvanka: { max: 20, oknoMs: DEN },
   pozvankaEmailem: { max: 10, oknoMs: DEN },
   prijetiPozvanky: { max: 10, oknoMs: HODINA },
+  // D6 (kap. 6.2): export dat 1× za 10 minut na účet; pokusy o smazání účtu (ověření hesla) 5 za 15 minut.
+  exportDat: { max: 1, oknoMs: 10 * 60 * 1000 },
+  smazaniUctu: { max: 5, oknoMs: 15 * 60 * 1000 },
 } satisfies Record<string, Limit>;
 
 const zasahy = new Map<string, number[]>();

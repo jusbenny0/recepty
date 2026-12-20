@@ -39,6 +39,8 @@ export const user = pgTable('user', {
   // D5: skupina, kam účet naposledy uložil skupinový recept (výchozí volba pro nový recept a pro 'public' ze staré appky).
   // Bez FK: neplatná nebo cizí hodnota se ignoruje (defaultGroupIdFor ověřuje členství). Better Auth ho nezná ani nečte.
   lastGroupId: integer('last_group_id'),
+  // D6: kdy účet přijal podmínky a vzal na vědomí zásady (zaškrtávátko u registrace v D7). NULL = účet z doby před registrací.
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -117,6 +119,8 @@ export const recipes = pgTable('recipes', {
   // Skupina receptu (D1, migrace migrate-appka.ts). Od D2: visibility 'group' = recept vidí členové této skupiny.
   // U soukromého receptu je to „domovská“ skupina autora (kam recept půjde, když ho přepne na skupinu).
   group_id: integer('group_id').references((): AnyPgColumn => groups.id, { onDelete: 'set null' }),
+  // D6 (O2): jméno autora v okamžiku smazání jeho účtu; skupinový recept pak má user_id NULL a ukazuje tohle jméno.
+  author_name: text('author_name'),
 }, (table) => [
   // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
   // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).

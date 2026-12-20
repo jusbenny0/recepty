@@ -12,6 +12,7 @@
  * - D2 (docs/PRODUKCE.md kap. 2.4, 10): CHECK recipes_visibility_check rozšířený o 'group' (public zůstává kvůli
  *   návratu na starší build), převod public → group (se skupinou) / private (bez skupiny), záznam 'd2-viditelnost-skupina'.
  * - D5 (docs/PRODUKCE.md kap. 4): sloupec "user".last_group_id (výchozí skupina nového receptu).
+ * - D6 (docs/PRODUKCE.md kap. 6): sloupce recipes.author_name (snímek autora po smazání účtu, O2) a "user".terms_accepted_at.
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -49,6 +50,7 @@ export interface D1Stats {
   uploadsChybiSoubor: number;
   d2?: D2Stats;
   d5?: D5Stats;
+  d6?: D6Stats;
 }
 
 export async function migrateAppka(
@@ -161,7 +163,42 @@ export async function migrateAppka(
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
+  stats.d6 = await migrateD6(client, opts);
   return stats;
+}
+
+export interface D6Stats {
+  /** sloupec recipes.author_name se teď přidal (false = už byl) */
+  authorNamePridan: boolean;
+  /** sloupec "user".terms_accepted_at se teď přidal */
+  termsAcceptedAtPridan: boolean;
+}
+
+async function hasColumn(client: PoolClient, table: string, column: string): Promise<boolean> {
+  const r = await client.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`,
+    [table, column]
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/**
+ * D6 (PRODUKCE.md kap. 6): GDPR. Jen dva sloupce, data se nemění.
+ * - recipes.author_name: snímek jména autora, zapíše ho smazání účtu u receptů, které zůstávají skupině (O2).
+ * - "user".terms_accepted_at: souhlas s podmínkami při registraci (zaškrtávátko v D7). Stávající účty NULL.
+ */
+export async function migrateD6(
+  client: PoolClient,
+  opts: { log?: (msg: string) => void } = {},
+): Promise<D6Stats> {
+  const authorNamePridan = !(await hasColumn(client, "recipes", "author_name"));
+  await client.query(`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS author_name text`);
+  if (authorNamePridan) opts.log?.("D6: sloupec recipes.author_name přidán.");
+  const termsAcceptedAtPridan = !(await hasColumn(client, "user", "terms_accepted_at"));
+  await client.query(`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz`);
+  if (termsAcceptedAtPridan) opts.log?.('D6: sloupec "user".terms_accepted_at přidán.');
+  return { authorNamePridan, termsAcceptedAtPridan };
 }
 
 export interface D5Stats {

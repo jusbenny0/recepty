@@ -128,7 +128,7 @@ export async function purgeExpiredQuietly(): Promise<void> {
 export async function listTrash(viewer: AccessViewer, now: Date = new Date()): Promise<TrashItem[]> {
   const res = await pool.query(
     `SELECT r.id, r.title, r.photo_key, r.photo_placeholder, r.user_id, r.deleted_at,
-            coalesce(u.display_username, u.username) AS owner_name
+            coalesce(u.display_username, u.username, r.author_name) AS owner_name
      FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id
      WHERE r.deleted_at IS NOT NULL AND ($2::boolean OR r.user_id = $1)
      ORDER BY r.deleted_at DESC, r.id DESC`,

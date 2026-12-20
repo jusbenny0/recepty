@@ -10,11 +10,14 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { CookingPot, Loader2 } from "lucide-react";
 import { bezpecnyNavrat } from "@/lib/navrat";
+import { PravniOdkazy } from "@/components/PravniOdkazy";
 
 export function LoginForm() {
   // D5: z pozvánky do skupiny se po přihlášení vrací na /pozvanka/<token> (jen tento tvar, src/lib/navrat.ts)
   const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
   const redirectUrl = navrat ?? "/recepty";
+  // D6: po smazání účtu přesměrování sem s ?smazano=1
+  const smazano = useSearchParams().get("smazano") === "1";
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +145,12 @@ export function LoginForm() {
             </Link>
           </div>
         </form>
+        {smazano && (
+          <p className="mt-5 rounded-sm border border-rule bg-paper p-4 text-base text-ink" role="status">
+            Váš účet je smazaný a všude jste odhlášeni.
+          </p>
+        )}
+        <PravniOdkazy className="mt-6 justify-center border-t border-rule pt-4" />
       </div>
     </div>
   );

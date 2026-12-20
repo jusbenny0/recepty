@@ -6,7 +6,8 @@ import { bezpecnyNavrat } from "@/lib/navrat";
 /**
  * Next.js 16 Proxy for recepty (F10 - Mandatory Login):
  * - Blocks anonymous users across all routes:
- *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /overeno, /reset-hesla, /api/health, /pozvanka/<token>)
+ *   (výjimky: /api/auth/*, /s/*, /zapomenute-heslo, /api/zapomenute-heslo, /overeno, /reset-hesla, /api/health, /pozvanka/<token>,
+ *   /podminky, /soukromi)
  *   - /api/* returns 401 Unauthorized (except /api/auth/*)
  *   - Pages redirect to /login with ?redirect=...
  * - Authenticated users with mustChangePassword are redirected to /set-password
@@ -56,6 +57,11 @@ export async function proxy(request: NextRequest) {
     res.headers.set("Cache-Control", "private, no-store");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
+  }
+
+  // 1c'''. D6: podmínky používání a ochrana soukromí, veřejné texty (přesná shoda cest). Přihlášenému se ukážou stejně.
+  if (pathname === "/podminky" || pathname === "/soukromi") {
+    return NextResponse.next();
   }
 
   // 1d. Kontrola dostupnosti (D3): /api/health bez přihlášení, přesná shoda cesty. Vrací jen ok/db/verze.

@@ -318,6 +318,8 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               </Label>
             </div>
             <p className="text-base text-ink-3">JPEG, PNG, WebP do 10 MB</p>
+            {/* D6 (PRODUKCE.md 6.3, O4): práva k fotce */}
+            <p className="text-base text-ink-3">Nahráním potvrzujete, že k fotce máte práva.</p>
 
             <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-wash p-5">
               {previewUrl ? (

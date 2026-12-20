@@ -1,4 +1,4 @@
-# Receptář pro kohokoli: návrh a stav (D1–D5 jsou implementované ve větvi `produkce`, zbytek je návrh)
+# Receptář pro kohokoli: návrh a stav (D1–D6 jsou implementované ve větvi `produkce`, zbytek je návrh)
 
 Zadání (Adam, 20. 12.): „udělej prostě production ready app, kde si user může udělat účet a používat app sám, bmq.cz vezmu“.
 Cíl: kdokoli si založí účet a má vlastní kuchařku. Lenčiny recepty (164) zůstanou rodině.
@@ -9,6 +9,8 @@ Stav dokumentu: otázky O1–O6 **rozhodnuté 20. 12.** (kap. 11), D1 hotová v 
 D4 (e-maily zatím jen do logu, profil `/ucet`) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 3.5).
 **Doplněk 20. 12. noc:** podle zadání jsou D1–D4 na produkci nasazené (`origin/master` 3e817a3, z vývojového stroje neověřeno).
 D5 (skupiny a pozvánky) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 4.1).
+**Doplněk 20. 12. pozdě v noci:** podle zadání jsou D1–D5 na produkci nasazené (`origin/master` 9cd3c47, z vývojového stroje neověřeno).
+D6 (GDPR: export, smazání účtu, `/soukromi`, `/podminky`) je hotová v kódu, ověřená na testovací DB, na produkci čeká na nasazení (kap. 6.5).
 Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Hermesovi 20. 12. 2026, **[kód]** = jen z kódu,
 **[neověřeno]** = ceny, limity a chování cizích služeb, které jsem nečetl u zdroje.
 
@@ -723,6 +725,74 @@ Skupiny a členství vytvořené po D5 starý build (D2–D4) respektuje (vidite
 | Cloudflare | veškerý provoz (tunel, DNS, Turnstile) | DPA součástí podmínek [neověřeno] |
 | Hermes (vlastní server Adama) | DB, fotky, zálohy | není třetí strana |
 
+
+### 6.5 D6: stav implementace (20. 12., hotovo v kódu, na produkci čeká na nasazení)
+**Co je v kódu.**
+- **Migrace** (`migrateD6`): jen `ALTER TABLE recipes ADD COLUMN IF NOT EXISTS author_name text` a `ALTER TABLE "user" ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz`.
+  Data se nemění. `terms_accepted_at` zatím nic nezapisuje (zaškrtávátko u registrace je D7).
+- **Smazání vlastního účtu** (`src/lib/ucet-smazani.ts`, `GET`/`POST /api/ucet/smazat`): vždy jen přihlášený účet (id se nebere z požadavku), potvrzení heslem
+  (ověření přes `auth.$context.password.verify` proti `account.password`, funguje s cookie i bearer), limit 5 pokusů / 15 min / účet.
+  Jedna transakce: zamknout účet → **vlastník skupiny, ve které jsou další lidé, účet nesmaže** (409 `vlastnik_skupiny`, nic se nezmění; nejdřív
+  „Předat vlastnictví skupiny“) → posledního admina aplikace nesmaže (409 `posledni_admin`) → skupina, kde je sám, se smaže (D5) → skupinové recepty
+  zůstanou skupině s `user_id = NULL` a **`author_name` = jméno autora** (O2) → ostatní recepty (soukromé, v Koši, ze smazané skupiny) natrvalo pryč →
+  nepoužité tokeny resetu → účet (kaskády: relace = odhlášení všude, web i appka; oblíbené, vaření, členství, editoři). Po COMMIT soubory fotek a řádky
+  `uploads` smazaných receptů, variací a nahraných fotek účtu, na které už nic neodkazuje. Odpověď maže cookie relace.
+  `GET` = náhled pro dialog: co brání, a jinak přesné počty ze stejného kódu v transakci s ROLLBACK.
+  Better Auth `user.deleteUser` (`/api/auth/delete-user`) zůstává **vypnutý** (404): mazal by bez pravidel O2.
+- **Správa** (`deleteUser` v `src/app/actions/users.ts`) volá stejnou funkci bez `vlastni`: skupiny dál předává automaticky (D5).
+- **Jméno autora po smazání:** `author_name` jako záloha u `owner_name` (přehled, `GET /api/recipes`, Koš), v detailu („Autorka: …“) a u kopií („Podle receptu … od …“).
+- **Export** (`GET /api/ucet/export`, `src/lib/ucet-export.ts`): ZIP `receptar-moje-data-RRRR-MM-DD.zip` s `data.json` (účet bez hesla, přihlášená zařízení bez tokenů
+  (IP, prohlížeč, časy), moje recepty i v Koši s verzemi a lístečky, moje verze u cizích receptů, oblíbené, vaření, skupiny s rolí, recepty, kde jsem editor,
+  moje sdílené odkazy bez tokenu, nahrané fotky) a `fotky/<klíč>` (bez zástupných). U cizích receptů jen id a název, název jen když recept dnes vidím;
+  žádná jména ani e-maily jiných lidí (ani autor originálu u kopie). Vymyšlený `@recepty.local` e-mail se neexportuje. Limit 1× / 10 min / účet (429).
+  ZIP bez nové závislosti (`src/lib/zip.ts`: metoda stored, CRC32 tabulkou, proudově po souborech; `fflate` z 6.2 se nepřidal, `node_modules` se neměnil).
+- **Stránky** `/soukromi` a `/podminky` (`src/components/PravniStranka.tsx`), výjimka v `src/proxy.ts` (přesná shoda cest), odkazy (`PravniOdkazy`)
+  na přihlášení, v Mém účtu a v patičce přehledu receptů. **Můj účet:** karty „Vaše data“ (Stáhnout moje data) a „Smazat účet“ (dvoukrokový dialog
+  s důsledky podle O2 a počty, heslo, „Smazat účet natrvalo“ / „Nechat účet“); po smazání `/login?smazano=1` s hláškou.
+- **Věta o právech k fotce** „Nahráním potvrzujete, že k fotce máte práva.“ u fotky receptu i variace (web). Appka v D8.
+
+**Odchylky od plánu:**
+- 6.1 chtěl Better Auth `deleteUser` + `beforeDelete` + odkaz e-mailem. Místo toho vlastní endpoint s heslem: celé smazání je jedna transakce (Better Auth
+  by účet mazal mimo ni) a e-maily zatím neodcházejí. Až bude Resend, lze přidat potvrzení e-mailem.
+- Vlastník skupiny s dalšími členy si účet sám nesmaže (zadání D6); plán 6.1 krok 1 (automatické předání) platí jen pro smazání ve Správě.
+- Posledního admina aplikace nejde smazat ani sám (Správa to hlídala už dřív).
+- Export bez `fflate` (vlastní ZIP, viz výše). Test se jmenuje `scripts/test-gdpr.ts` (plán: `test-smazani-uctu.ts`) a pokrývá i export a stránky.
+- `terms_accepted_at` jen sloupec; zaškrtávátko a zápis v D7 (registrace). **D7 musí doplnit do `/soukromi` Turnstile** (Cloudflare) a souhlas při registraci.
+- Texty zásad tvrdí „provozní záznamy nejvýš 30 dní“: retence journald (kap. 8) **ještě není nastavená**, patří do nasazení D6 (níže), jinak text upravit.
+
+**Testy (lokálně 20. 12., `recepty_produkce_test`, `next dev` na 3026):** `scripts/test-gdpr.ts` (nový, v `test-all.sh`) 83 ok: migrace D6 v transakci
+s ROLLBACK (bez sloupců → přidá, 2. běh nic, md5 receptů a účtů stejné); export (ZIP ověřený nezávisle `python3 zipfile.testzip`, moje recepty vč. Koše,
+lísteček, oblíbené, vaření, skupiny, fotky; cizí soukromý recept, postup cizího receptu, jméno a id cizího účtu, hash hesla a tokeny relací v archivu nejsou;
+`?userId=` cizího účtu se ignoruje; 2. export 429; bez přihlášení 401); smazání (vlastník skupiny 409 a nic se nezmění, cizí heslo a `userId` v těle 403,
+`/api/auth/delete-user` 404, náhled = skutečnost 3/1/1, špatné heslo 403, po smazání: účet a relace pryč, bearer 401, cookie → `/login`, přihlášení 401,
+cookie smazaná, soukromé recepty, Koš a skupina „sama“ pryč i se soubory a `uploads`, skupinový recept zůstal s `author_name`, Bára ho vidí se jménem
+v seznamu i detailu, poslední admin); stránky bez přihlášení 200, odkazy na přihlášení a v Mém účtu, věta u fotky. Celý `scripts/test-all.sh` prošel
+(všech 25 položek), `tsc`, `eslint` (0 chyb), `npm run build` OK. Snímky 390 px v poznámkách session (`recepty-app/d6/`), na 320 i 390 px nic nepřetéká.
+
+**Nasazení** (provede hlavní session po Adamově „ano“ k textům: merge `produkce` → `master`, na Hermesovi `scripts/nasadit.sh`). Nové proměnné nejsou.
+Před nasazením na Hermesovi (jednorázově, s Adamovým OK): retence logů podle textu zásad
+`sudo mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/retence.conf && sudo systemctl restart systemd-journald`.
+Krok 5 `nasadit.sh` vypíše navíc „D6: sloupec recipes.author_name přidán.“ a „D6: sloupec "user".terms_accepted_at přidán.“ (jen poprvé). Po nasazení jen čtení:
+```sql
+SELECT table_name, column_name FROM information_schema.columns WHERE column_name IN ('author_name', 'terms_accepted_at');  -- 2 řádky
+SELECT count(*) FROM recipes WHERE author_name IS NOT NULL;                                                                -- 0
+SELECT count(*) FROM "user";  SELECT visibility, count(*) FROM recipes WHERE deleted_at IS NULL GROUP BY 1;               -- stejné jako před
+```
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/soukromi          # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/podminky          # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/api/ucet/export   # 401
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/api/ucet/smazat   # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3010/api/auth/delete-user  # 404 (nebo 401), nikdy 200
+```
+**Kontrola po nasazení (2 min, Adam):** na webu odhlášený otevře `/soukromi` a `/podminky` (bez přihlášení); přihlášení má dole oba odkazy; Můj účet →
+Stáhnout moje data → ZIP se otevře a `data.json` má jeho recepty; Smazat účet → **jen otevřít dialog** (u Lenky se ukáže „Nejdřív předejte vlastnictví
+skupiny Rodina“, u Adama počty) a dát Nechat účet. Nic nemazat. Nový recept: pod fotkou věta o právech k fotce.
+
+**Návrat:** jen build (návrat v `nasadit.sh`). Sloupce `author_name` a `terms_accepted_at` starému buildu nevadí (Drizzle je nevybírá). Úplné odstranění
+(jen když je build před D6): `ALTER TABLE recipes DROP COLUMN IF EXISTS author_name; ALTER TABLE "user" DROP COLUMN IF EXISTS terms_accepted_at;`
+(po smazání účtu by se ztratilo jméno autora u skupinových receptů).
+
 ---
 
 ## 7. Zálohy (D3, implementováno, na Hermesovi čeká na instalaci)
@@ -804,7 +874,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | **D3 zálohy + monitoring** (**hotovo v kódu 20. 12.**, instalace na Hermesovi čeká) | zálohy s rotací 7/4/6 a kontrolou, test obnovy, systemd timery, `/api/health`, kontrola dostupnosti, upozornění ntfy (volitelné), UptimeRobot (volitelné); jen lokálně (O5) | `deploy/hermes/*` (skripty, `systemd/`, `INSTALACE.md`, `.env.example`), `src/app/api/health/route.ts`, `src/lib/health.ts`, `src/proxy.ts`, `next.config.ts`, `scripts/nasadit.sh` | `scripts/test-health.ts` (bez serveru, 503 a timeout), `scripts/test-health.sh` (v `test-all.sh`); záloha a test obnovy lokálně proti testovací DB | nízké | ntfy téma (volitelné); účet UptimeRobot (volitelné) |
 | **D4 e-mail** (po D2; hotovo v kódu 20. 12., kap. 3.5) | e-maily zatím **jen do logu** (Resend později, rozhodnutí 20. 12.), šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | později: Resend účet + API klíč do `.env`, DNS záznamy 3.4; doplnit si e-mail v profilu (oba účty) |
 | **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám; **hotovo v kódu 20. 12.**, kap. 4.1; nasazení čeká) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
-| **D6 GDPR + stránky** (po D4) | smazání účtu, export, `/podminky` (osnova k obsahu uživatelů v 6.3), `/soukromi`, `terms_accepted_at`, věta o právech k fotce u nahrání | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty (O2, O3, O6 rozhodnuté) |
+| **D6 GDPR + stránky** (po D4; **hotovo v kódu 20. 12.**, kap. 6.5; nasazení čeká) | smazání účtu, export, `/podminky` (osnova k obsahu uživatelů v 6.3), `/soukromi`, `terms_accepted_at`, věta o právech k fotce u nahrání | `src/lib/ucet-smazani.ts`, `src/app/api/ucet/export/route.ts`, `src/app/{podminky,soukromi}/page.tsx` | `scripts/test-smazani-uctu.ts`: soukromé recepty a fotky pryč, skupinové podle O2, kaskády; export obsahuje jen moje data | střední (mazání) | přečíst a schválit texty (O2, O3, O6 rozhodnuté) |
 | **D7 registrace = spuštění** (po D2–D6) | `/registrace`, Turnstile, hook „po chybách“, limity a kvóty (5.2–5.3), CSP, Origin kontrola v proxy, `REGISTRACE=zapnuta` | `src/lib/auth.ts`, `src/lib/prihlaseni-limit.ts`, `src/app/registrace/page.tsx`, `src/app/login/…`, `next.config.ts`, `src/proxy.ts`, `src/app/api/recipes/**` | `scripts/test-registrace.ts`: registrace → e-mail → ověření → přihlášení; duplicitní e-mail stejná odpověď; bez captcha 403; 6. chybné přihlášení chce captcha; kvóta 413; nový účet nevidí Rodinu | **vysoké** (otevření světu). Vypínač `REGISTRACE` | Turnstile site + secret klíč do `.env`; ruční zkouška registrace cizím e-mailem; „ano“ ke spuštění |
 | **D8 appka** (po D4, plně po D7) | přihlášení e-mailem, chyby, odkazy na registraci a reset, výběr skupiny, profil | `../app/src/app/login.tsx`, `src/lib/auth.ts`, `src/app/ucet.tsx`, editor receptu, `src/lib/texty.ts` | ruční na zařízení; stará verze appky proti novému serveru (mapování `public`) | nízké | nainstalovat novou APK |
 | **D9 katalog** (po D7) | veřejný katalog jako opt-in: autor „Zveřejnit v katalogu“ → admin schválí; „Nahlásit“ u receptu i fotky, nahlášení hned skryje do rozhodnutí admina, ochrana proti hromadnému nahlašování, fronta ve Správě (kap. 10.1) | `src/db/schema.ts`, `migrate-appka.ts`, `src/lib/katalog.ts`, `src/lib/nahlaseni.ts`, `src/app/katalog/**`, `src/app/api/katalog/**`, `src/app/api/nahlaseni/**`, `src/app/admin/nahlaseni/**`, `src/proxy.ts` | `scripts/test-katalog.ts`: idempotence nahlášení, limity (5/den, unique, stáří účtu, ověřený e-mail), pojistka 10/h, skóre důvěry, vlastní/adminův obsah se neskryje, skrytý recept nejde přes `/s/<token>` | střední (moderace, DSA) | schválit texty tlačítek a důvodů; ntfy pro pojistku |
