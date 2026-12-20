@@ -83,6 +83,11 @@ async function stahni(url: string, accept = "*/*"): Promise<Response> {
       continue;
     }
     // 429/503 (Wikimedia omezuje rychlost): počkat podle Retry-After (jinak 20, 40 s) a zkusit znovu, nejvýš 3×
+    // originály na upload.wikimedia.org: 429 s Retry-After 600 s → kandidáta přeskočit, nečekat
+    if (res.status === 429 && host === "upload.wikimedia.org") {
+      await res.body?.cancel();
+      throw new Error(`HTTP 429 (originál, přeskočeno) ${url}`);
+    }
     if ((res.status === 429 || res.status === 503) && pokus < 3) {
       const ra = Number(res.headers.get("retry-after"));
       const pauza = Math.min(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 20000 * pokus, 660000);
@@ -152,7 +157,7 @@ type CommonsPage = {
   }[];
 };
 const COMMONS = "https://commons.wikimedia.org/w/api.php";
-const II = "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&iiextmetadatafilter=LicenseShortName|Artist|ImageDescription|ObjectName";
+const II = "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1200&iiextmetadatafilter=LicenseShortName|Artist|ImageDescription|ObjectName";
 
 function zCommons(p: CommonsPage, odkud: Kandidat["odkud"], recept: string[], bonus: number, minShoda = 0): Kandidat | null {
   const ii = p.imageinfo?.[0];
