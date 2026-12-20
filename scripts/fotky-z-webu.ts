@@ -115,7 +115,16 @@ async function stahni(url: string, accept = "*/*"): Promise<Response> {
     return res;
   }
 }
-const json = async <T>(url: string) => (await stahni(url, "application/json")).json() as Promise<T>;
+/** JSON z MediaWiki API: chyba v těle (HTTP 200, např. cirrussearch-too-busy-error) → 2× znovu, pak výjimka. */
+async function json<T>(url: string): Promise<T> {
+  for (let pokus = 1; ; pokus++) {
+    const d = (await (await stahni(url, "application/json")).json()) as T & { error?: { code?: string; info?: string } };
+    if (!d.error) return d;
+    if (pokus >= 3) throw new Error(`API ${d.error.code}: ${d.error.info ?? ""}`);
+    console.warn(`  … API ${d.error.code}, zkusím znovu za ${20 * pokus} s`);
+    await spi(20000 * pokus);
+  }
+}
 
 // ---------- text ----------
 const bezDiakritiky = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
