@@ -75,16 +75,20 @@ export default async function RecipesPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} />
+      <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} showRandom={false} />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
-        <div className="mb-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink lg:text-[40px]">
-            Naše recepty
-          </h1>
-          <p className="text-base text-ink-3">{pluralRecepty(recipeList.length)}</p>
-        </div>
-
-        <RecipeGrid initialRecipes={listWithCooking} currentUserId={session.user.id} />
+        <RecipeGrid
+          initialRecipes={listWithCooking}
+          currentUserId={session.user.id}
+          heading={
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <h1 className="font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink lg:text-[40px]">
+                Naše recepty
+              </h1>
+              <p className="text-base text-ink-3">{pluralRecepty(recipeList.length)}</p>
+            </div>
+          }
+        />
       </main>
     </div>
   );

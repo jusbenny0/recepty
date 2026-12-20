@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
 import { getPhotoUrl } from "@/lib/photo-utils";
-import { tagLabel } from "@/lib/tag-labels";
+import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, normalizeText } from "@/lib/utils";
 
 interface RecipeFormProps {
@@ -60,7 +60,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     initialData?.ingredients ? formatIngredientsToText(initialData.ingredients) : ""
   );
   const [instructions, setInstructions] = useState(initialData?.instructions || "");
-  const [tags, setTags] = useState<string[]>(initialData?.tags || []);
+  const [tags, setTags] = useState<string[]>(() => tagKeys(initialData?.tags));
   const [tagInput, setTagInput] = useState("");
   const [servings, setServings] = useState<number>(initialData?.servings ?? 4);
   const [isFavorite, setIsFavorite] = useState<boolean>(initialData?.is_favorite ?? false);
@@ -77,7 +77,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const addTag = (text: string) => {
-    const trimmed = text.trim().toLowerCase().replace(/^#+/, "");
+    const trimmed = tagKey(text);
     if (trimmed && !tags.includes(trimmed)) {
       setTags((prev) => [...prev, trimmed]);
     }

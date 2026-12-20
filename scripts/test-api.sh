@@ -217,6 +217,25 @@ jqok "PATCH: prep_minutes 30" '.prep_minutes==30'
 check "PATCH multipart prep_minutes prázdné → null" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -F 'prep_minutes=' "$BASE_URL/api/recipes/$WITHPH")" 200
 jqok "PATCH: prep_minutes null" '.prep_minutes==null'
 
+echo "== Štítky: normalizace při ukládání, náhodný recept na webu"
+check "PATCH JSON štítky ve starém zápisu" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -H 'Content-Type: application/json' -d '{"tags":["Bez-masa","bezmasé","Polivka","Grilování "]}' "$BASE_URL/api/recipes/$WITHPH")" 200
+jqok "PATCH JSON: štítky sloučené na klíče" '.tags==["bezmasa","polevka","grilování"]'
+check "PATCH multipart štítky" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X PATCH "${A[@]}" -F 'tags=Bez masa, S masem ,nedelni,Dezert,sladké,Testštítek API' "$BASE_URL/api/recipes/$WITHPH")" 200
+jqok "PATCH multipart: štítky sloučené, dezert a sladké zvlášť" '.tags==["bezmasa","maso","nedele","dezert","sladke","testštítek api"]'
+nahodny() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
+# stránky webu chtějí cookie (proxy.ts), ne Bearer: přihlásit A do cookie jar
+curl -s -o /dev/null -c "$TMP/jar" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg u "$(U a username)" --arg p "$(U a password)" '{username:$u,password:$p}')" "$BASE_URL/api/auth/sign-in/username"
+C=(-b "$TMP/jar")
+R=$(nahodny "$BASE_URL/recepty/nahodny")
+check "/recepty/nahodny bez přihlášení → /login" "${R%% *} ${R##*/}" "307 login"
+R=$(nahodny "${C[@]}" "$BASE_URL/recepty/nahodny")
+if [[ "$R" =~ ^307\ .*/recepty/([0-9]+)$ ]]; then ok "/recepty/nahodny → detail ($R)"; else bad "/recepty/nahodny → detail: $R"; fi
+R=$(nahodny "${C[@]}" -G --data-urlencode 'stitek=TESTŠTÍTEK API' "$BASE_URL/recepty/nahodny")
+if [[ "$R" =~ /recepty/$WITHPH$ ]]; then ok "/recepty/nahodny se štítkem (jiná velikost písmen) → jediný recept s ním ($R)"; else bad "stitek: $R (čekáno /recepty/$WITHPH)"; fi
+R=$(nahodny "${C[@]}" "$BASE_URL/recepty/nahodny?stitek=neexistujici-stitek")
+check "/recepty/nahodny se štítkem bez receptů → /recepty" "${R%% *} ${R##*/}" "307 recepty"
+
 echo
 echo "Výsledek: $PASS ok, $FAIL chyb"
 [[ $FAIL -eq 0 ]]

@@ -7,6 +7,7 @@ import { recipes, recipeVariations, user as userTable } from "@/db/schema";
 import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
 import { getRecipeAccess, type AccessViewer } from "@/lib/recipe-access";
+import { normalizeTags } from "@/lib/recipe-input";
 
 export interface RecipeEditorInfo {
   id: string;
@@ -158,7 +159,7 @@ export async function copyRecipe(
           instructions: source.instructions,
           photo_key: photoKey,
           photo_placeholder: placeholder,
-          tags: source.tags,
+          tags: normalizeTags(source.tags ?? []),
           servings: source.servings,
           prep_minutes: source.prep_minutes,
           user_id: viewer.id,

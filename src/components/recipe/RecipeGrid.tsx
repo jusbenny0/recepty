@@ -1,18 +1,20 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Search, X, Heart } from "lucide-react";
+import { Search, X, Heart, Dices } from "lucide-react";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
-import { tagLabel } from "@/lib/tag-labels";
+import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
 
 interface RecipeGridProps {
   initialRecipes: RecipeCardItem[];
   currentUserId?: string | null;
+  /** Nadpis stránky; vpravo od něj se vykreslí tlačítko „Náhodný recept“ (respektuje zvolený štítek). */
+  heading?: React.ReactNode;
 }
 
 // Filtry seznamu (hledání, štítek, jen oblíbené) přežijí návrat z detailu v rámci
@@ -25,7 +27,7 @@ interface StoredFilters {
   onlyFavorites: boolean;
 }
 
-export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
+export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGridProps) {
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -42,7 +44,8 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- obnova z externího úložiště při mountu, ne odvozený stav
       if (typeof parsed.searchQuery === "string") setSearchQuery(parsed.searchQuery);
       if (typeof parsed.selectedTag === "string" || parsed.selectedTag === null) {
-        setSelectedTag(parsed.selectedTag ?? null);
+        // starší uložený štítek („bez-masa“) převést na klíč, jinak by žádný filtr nebyl aktivní
+        setSelectedTag(parsed.selectedTag ? tagKey(parsed.selectedTag) || null : null);
       }
       if (typeof parsed.onlyFavorites === "boolean") setOnlyFavorites(parsed.onlyFavorites);
     } catch {
@@ -75,16 +78,15 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
     setFavoriteOverrides((prev) => ({ ...prev, [id]: newFav }));
   };
 
-  // Extract all unique tags
+  // Klíče štítků receptů (tagKey): „bez-masa“, „Bez masa“ a „Bezmasé“ ze starých dat jsou jeden filtr
+  const recipeTagKeys = useMemo(() => new Map(recipes.map((r) => [r.id, tagKeys(r.tags)])), [recipes]);
+
+  // Všechny štítky pro řadu filtrů, seřazené podle popisku
   const allTags = useMemo(() => {
     const set = new Set<string>();
-    recipes.forEach((r) => {
-      r.tags?.forEach((t) => {
-        if (t.trim()) set.add(t.trim().toLowerCase());
-      });
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "cs"));
-  }, [recipes]);
+    recipeTagKeys.forEach((keys) => keys.forEach((k) => set.add(k)));
+    return Array.from(set).sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), "cs"));
+  }, [recipeTagKeys]);
 
   // Oblíbené recepty (pro horizontální řadu nad mřížkou) — bez ohledu na aktivní filtry
   const favoriteRecipes = useMemo(() => {
@@ -101,10 +103,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
       .filter((r) => {
         // Tag filter
         if (selectedTag) {
-          const hasTag = r.tags?.some(
-            (t) => t.trim().toLowerCase() === selectedTag.toLowerCase()
-          );
-          if (!hasTag) return false;
+          if (!recipeTagKeys.get(r.id)?.includes(selectedTag)) return false;
         }
 
         // Favorites filter
@@ -132,7 +131,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
         // …pak abecedně (česky, bez diakritiky)
         return compareRecipeTitles(a.title, b.title);
       });
-  }, [recipes, searchQuery, selectedTag, onlyFavorites]);
+  }, [recipes, recipeTagKeys, searchQuery, selectedTag, onlyFavorites]);
 
   const hasActiveFilters = Boolean(searchQuery || selectedTag || onlyFavorites);
   const showFavoriteShelf = favoriteRecipes.length > 0 && !hasActiveFilters;
@@ -143,8 +142,51 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
     setOnlyFavorites(false);
   };
 
+  // Řada štítků: po načtení a po změně štítku je aktivní pilulka celá vidět („Všechny“ = úplně vlevo),
+  // aby na kraji nezůstal useknutý kus cihlového tlačítka.
+  const tagRowRef = useRef<HTMLDivElement>(null);
+  const tagRowReady = useRef(false);
+  useEffect(() => {
+    const row = tagRowRef.current;
+    if (!row) return;
+    const behavior: ScrollBehavior = tagRowReady.current ? "smooth" : "instant";
+    tagRowReady.current = true;
+    const active = row.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!selectedTag || !active) {
+      row.scrollTo({ left: 0, behavior });
+      return;
+    }
+    const pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+    const left = active.offsetLeft - pad;
+    const right = active.offsetLeft + active.offsetWidth + pad - row.clientWidth;
+    if (row.scrollLeft > left) row.scrollTo({ left, behavior });
+    else if (row.scrollLeft < right) row.scrollTo({ left: right, behavior });
+  }, [selectedTag, allTags.length]);
+
+  // Náhodný recept: přesměrování na serveru (/recepty/nahodny), se zvoleným štítkem jen z něj.
+  // Obyčejný odkaz, ne <Link>: prefetch by los provedl dopředu a pokaždé vracel stejný recept.
+  const randomHref = selectedTag ? `/recepty/nahodny?stitek=${encodeURIComponent(selectedTag)}` : "/recepty/nahodny";
+  const headingRow = heading ? (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">{heading}</div>
+      {recipes.length > 0 && (
+        <a
+          href={randomHref}
+          className="inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] border-line bg-wash px-3.5 text-base font-semibold text-ink transition-colors hover:bg-rule-strong sm:px-5"
+          title={selectedTag ? `Náhodný recept se štítkem ${tagLabel(selectedTag)}` : "Náhodný recept"}
+        >
+          <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="sm:hidden">Náhodný</span>
+          <span className="hidden sm:inline">Náhodný recept</span>
+        </a>
+      )}
+    </div>
+  ) : null;
+
   if (recipes.length === 0) {
     return (
+      <div className="space-y-6">
+      {headingRow}
       <div className="flex flex-col items-center gap-4 py-16 text-center">
         <p className="font-heading text-xl font-semibold text-ink">
           {!currentUserId
@@ -155,11 +197,13 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
           <Button size="default">{currentUserId ? "Přidat recept" : "Přihlásit se"}</Button>
         </Link>
       </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-8">
+      {headingRow}
       {/* Běžící minutka z detailu: plovoucí pilulka zpět na recept */}
       <div className="fixed bottom-4 right-4 z-30 pb-safe">
         <TimerBar compact />
@@ -206,7 +250,13 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
 
         {/* Filtr štítků — pilulky */}
         {allTags.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+          // Mobil a tablet: jedna posuvná řada až ke krajům obrazovky (-mx = odsazení <main>), useknutá
+          // pilulka končí na hraně displeje jako náznak posunu, ne napůl schovaná uprostřed plochy.
+          // Desktop (lg): štítky se zalomí do více řádků, nic se neusekává.
+          <div
+            ref={tagRowRef}
+            className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-1 scrollbar-none lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+          >
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
@@ -249,7 +299,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
                 <RecipeCard
                   recipe={recipe}
                   currentUserId={currentUserId}
-                  onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
+                  onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
                   onFavoriteToggle={handleFavoriteToggle}
                   size="large"
                 />
@@ -288,7 +338,7 @@ export function RecipeGrid({ initialRecipes, currentUserId }: RecipeGridProps) {
                 key={recipe.id}
                 recipe={recipe}
                 currentUserId={currentUserId}
-                onTagClick={(tag) => setSelectedTag(tag.toLowerCase())}
+                onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
                 onFavoriteToggle={handleFavoriteToggle}
                 priority={index < 4}
               />

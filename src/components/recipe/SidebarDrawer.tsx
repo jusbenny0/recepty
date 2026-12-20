@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { X, Search, Heart, Globe } from "lucide-react";
-import { tagLabel } from "@/lib/tag-labels";
+import { tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
@@ -46,6 +46,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
         r,
         title: normalize(r.title),
         tags: r.tags?.map((t) => normalize(t)) ?? [],
+        keys: tagKeys(r.tags),
       })),
     [recipes]
   );
@@ -90,31 +91,27 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
     };
   }, [open, onClose]);
 
+  // Štítky podle klíče (tagKey), aby „bez-masa“ a „Bezmasé“ ze starých dat nebyly dva filtry
   const allTags = useMemo(() => {
     const set = new Set<string>();
-    recipes.forEach((r) => r.tags?.forEach((t) => t.trim() && set.add(t.trim().toLowerCase())));
-    return Array.from(set).sort();
-  }, [recipes]);
+    normalized.forEach(({ keys }) => keys.forEach((k) => set.add(k)));
+    return Array.from(set).sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), "cs"));
+  }, [normalized]);
 
   // Počty receptů per tag (badge na štítcích) — předpočítané
   const tagCounts = useMemo(() => {
     const map = new Map<string, number>();
-    recipes.forEach((r) =>
-      r.tags?.forEach((t) => {
-        const key = t.trim().toLowerCase();
-        if (key) map.set(key, (map.get(key) ?? 0) + 1);
-      })
-    );
+    normalized.forEach(({ keys }) => keys.forEach((k) => map.set(k, (map.get(k) ?? 0) + 1)));
     return map;
-  }, [recipes]);
+  }, [normalized]);
 
   const filtered = useMemo(() => {
     const q = normalize(query);
     return normalized
-      .filter(({ r, title, tags }) => {
+      .filter(({ r, title, tags, keys }) => {
         if (onlyFav && !r.is_favorite) return false;
         if (onlyPublic && r.visibility !== "public") return false;
-        if (selectedTag && !tags.includes(selectedTag)) return false;
+        if (selectedTag && !keys.includes(selectedTag)) return false;
         if (q && !(title.includes(q) || tags.some((t) => t.includes(q)))) return false;
         return true;
       })

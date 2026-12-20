@@ -1,6 +1,8 @@
 /**
- * Štítky slovy jako v appce (`ReceptFormular.tsx`, STITKY): „Oběd“, „Bez masa“ místo „#obed“, „#bezmasa“ (N14).
- * Jen zobrazení: uložená hodnota, filtry i API dál pracují s původním štítkem bez diakritiky.
+ * Štítky: klíč pro uložení a porovnání (`tagKey`) a popisek slovy jako v appce (`tagLabel`,
+ * `ReceptFormular.tsx`, STITKY): „Oběd“, „Bez masa“ místo „#obed“, „#bezmasa“ (N14).
+ * Uložená hodnota, filtry i API pracují s klíčem bez diakritiky; popisek je jen zobrazení.
+ * Bez závislostí na serveru, používá se i v klientských komponentách.
  */
 const STITKY: Record<string, string> = {
   obed: "Oběd",
@@ -13,12 +15,55 @@ const STITKY: Record<string, string> = {
   sladke: "Sladké",
   nedele: "Nedělní",
   vecere: "Večeře",
+  snidane: "Snídaně",
+  priloha: "Příloha",
+  dezert: "Dezert",
 };
 
-/** „obed“ → „Oběd“; vlastní štítek („grilování“) jen s velkým písmenem na začátku, bez mřížky. */
+/** Jiné zápisy známých štítků (po odstranění diakritiky, mezer a pomlček) → klíč. */
+const ALIASY: Record<string, string> = {
+  bezmase: "bezmasa",
+  polivka: "polevka",
+  smasem: "maso",
+  nedelni: "nedele",
+};
+
+/** „Bez-masa“ → „bezmasa“: malá písmena, bez diakritiky, bez mezer, pomlček a podtržítek. */
+function squash(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\s\-_–—]+/g, "");
+}
+
+/**
+ * Klíč štítku: známé štítky a jejich aliasy sjednotí („Bez masa“, „bez-masa“, „Bezmasé“ → „bezmasa“),
+ * vlastní neznámý štítek jen ořízne a převede na malá písmena („Grilování “ → „grilování“).
+ */
+export function tagKey(tag: string): string {
+  const t = tag.trim().replace(/^#+/, "").trim();
+  if (!t) return "";
+  const s = squash(t);
+  if (s in STITKY) return s;
+  if (s in ALIASY) return ALIASY[s];
+  return t.toLocaleLowerCase("cs");
+}
+
+/** Klíče štítků receptu bez prázdných a bez duplicit (pořadí podle prvního výskytu). */
+export function tagKeys(tags: readonly string[] | null | undefined): string[] {
+  const out: string[] = [];
+  for (const t of tags ?? []) {
+    const k = tagKey(t);
+    if (k && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+/** „obed“ → „Oběd“, „bez-masa“ → „Bez masa“; vlastní štítek („grilování“) jen s velkým písmenem na začátku, bez mřížky. */
 export function tagLabel(tag: string): string {
-  const t = tag.trim().replace(/^#+/, "");
-  const known = STITKY[t.toLowerCase()];
+  const k = tagKey(tag);
+  const known = STITKY[k];
   if (known) return known;
-  return t ? t.charAt(0).toLocaleUpperCase("cs") + t.slice(1) : t;
+  return k ? k.charAt(0).toLocaleUpperCase("cs") + k.slice(1) : k;
 }

@@ -3,6 +3,7 @@
  * Generuje se lokálně (sharp + SVG), nic se nestahuje.
  * Barvy z palety „Cihlová“ (stejná jako web a appka), krémové písmo.
  */
+import { tagKeys } from "@/lib/tag-labels";
 import sharp from "sharp";
 
 const BARVY = ["#9c3b22", "#2a1a12", "#5c4436", "#7a4a26", "#6e2a18", "#4a3326"];
@@ -13,7 +14,7 @@ function escapeXml(s: string) {
 
 /** Popisek zástupné fotky podle štítků (plán 6.11). */
 export function placeholderLabel(tags: string[]): string {
-  const t = tags.map((x) => x.toLowerCase());
+  const t = tagKeys(tags);
   if (t.includes("obed")) return "RECEPTÁŘ · OBĚD";
   if (t.includes("polevka")) return "RECEPTÁŘ · POLÉVKA";
   return "RECEPTÁŘ";
