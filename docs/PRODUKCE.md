@@ -15,7 +15,7 @@ Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Herme
 | co | počet |
 |---|---|
 | účty | 2 (1 admin), oba s e-mailem `<jméno>@recepty.local`, `email_verified = true`, `must_change_password = false` |
-| recepty | 164, všechny živé (Koš prázdný), **všechny `visibility = 'public'`**, jediný vlastník (Lenka, ne admin), `user_id IS NULL` 0, kopie 0 |
+| recepty | 164, všechny živé (Koš prázdný), **všechny `visibility = 'public'`**, jediný vlastník: jeden účet, který není admin (podle zadání Lenčin), `user_id IS NULL` 0, kopie 0 |
 | zástupné fotky | 100 receptů má `photo_placeholder = true` |
 | variace | 8 (všech 8 s vlastní fotkou) |
 | lístečky | 26 |
@@ -59,7 +59,7 @@ Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Herme
   `.next-new`, výměna, kontrola `/login` 200 a `/api/recipes` 401, při chybě návrat **jen buildu** (DB se nevrací).
 - **Zálohy [prod]:** cron root `30 4 * * * /usr/local/sbin/recepty-backup.sh`: `pg_dump | gzip` + `tar` uploads do `/srv/backups/recepty`,
   drží posledních 7 kusů od každého (dnes 107 MB). Slabiny: leží na stejném disku jako aplikace, `tar … || true` polkne chybu, selhání nikdo nehlásí,
-  obnova se nikdy nezkoušela, dumpy z `nasadit.sh` (16 MB) se nerotují. Na Hermesovi je `rclone` bez nastavených remotů; Lotes už denně kopíruje
+  zkouška obnovy není nikde zapsaná [neověřeno], adresář `recepty-zalohy/` (dumpy z `nasadit.sh` po ~83 kB a jeden ruční tar fotek, celkem 16 MB) se nerotuje. Na Hermesovi je `rclone` bez nastavených remotů; Lotes už denně kopíruje
   zálohu na úložiště `media:` (skript `/usr/local/sbin/lotes-backup`), to je hotový vzor zdarma.
 - **Doména [prod]:** `recepty.bmq.cz` jde přes Cloudflare Tunnel na `127.0.0.1:3010`. Apex `bmq.cz` dnes obsluhuje **jiný web** (odpověď 307 na `/en`).
   DNS bmq.cz je u Cloudflare, nemá MX, SPF ani DMARC.
@@ -184,7 +184,9 @@ WHERE g.legacy_family
   AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.user_id = u.id);
 --    Krok je jednorázový (záznam v app_migrations, viz níže): jinak by po otevření registrace (D7) přidal do Rodiny každý nový účet.
 
--- 3) Recepty do skupiny (D1: jen group_id, visibility beze změny)
+-- 3) Recepty do skupiny (D1: jen group_id, visibility beze změny). Běží před převodem v D2;
+--    po D2 se zamkne záznamem v app_migrations (jinak by později chytil cizí 'public' recepty starých klientů).
+--    Kroky 1–3 jsou jedna jednorázová migrace 'skupina-rodina'.
 UPDATE recipes r SET group_id = g.id
 FROM groups g
 WHERE g.legacy_family AND r.group_id IS NULL AND r.visibility = 'public';
@@ -213,8 +215,11 @@ UPDATE recipes SET visibility = 'private' WHERE visibility = 'public' AND group_
 - Přihlašovací pole „E-mail nebo jméno“: obsahuje `@` → `/api/auth/sign-in/email`, jinak `/api/auth/sign-in/username` (web i appka).
 - Stávající účty mají `email = <jméno>@recepty.local` a `email_verified = true` [prod]. Proto:
   - `email_verified` se **nesmí** nastavit na false: username plugin by pak přihlášení odmítl (`node_modules/better-auth/dist/plugins/username/index.mjs`, ř. 200).
-  - Doplnění e-mailu = Better Auth `/change-email` **bez** `sendChangeEmailConfirmation`: u ověřeného účtu pak Better Auth pošle ověřovací odkaz rovnou
-    na novou adresu a e-mail změní až po kliknutí (`update-user.mjs`, `changeEmail`). Potvrzení na starou adresu by šlo na neexistující `@recepty.local`.
+  - Doplnění e-mailu = Better Auth `/change-email` **bez** `sendChangeEmailConfirmation`: u ověřeného účtu pak Better Auth pošle odkaz
+    (`requestType: "change-email-verification"`) rovnou na novou adresu a e-mail změní až po kliknutí. Ověřeno v `node_modules/better-auth/dist/api/routes/`:
+    `update-user.mjs` (konec `changeEmail`) a `email-verification.mjs` (větev `change-email-verification`): `emailVerified` zůstane, jak bylo (true),
+    přihlášená relace není potřeba (jen když existuje, musí patřit stejnému účtu), druhý e-mail neodchází. Potvrzení na starou adresu by šlo
+    na neexistující `@recepty.local`, proto `sendChangeEmailConfirmation` nenastavovat.
   - `sendResetPassword`, `sendVerificationEmail` a všechny šablony **nic neposílají** na adresy `@recepty.local` (jen log). Dokud účet nemá skutečný e-mail,
     funguje dnešní reset přes admina (`/api/zapomenute-heslo`).
 
@@ -263,10 +268,15 @@ user: {
 - Nové env (jen názvy): `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`.
 
 ### 3.3 Zapomenuté heslo (sjednocená stránka `/zapomenute-heslo`)
-Jedno pole „E-mail nebo jméno“ a vždy stejná odpověď („Pokud účet existuje, poslali jsme e-mail, nebo dostal žádost správce.“):
-- e-mail → `auth.api.requestPasswordReset` (Better Auth, má vlastní limit 3 / 60 s),
+Jedno pole „E-mail nebo jméno“ a vždy stejná odpověď („Pokud účet existuje, poslali jsme e-mail, nebo dostal žádost správce.“).
+Stránka volá jen `POST /api/zapomenute-heslo { identifikator }` (rozšířená stávající routa), ta rozhodne:
+- e-mail → `auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-hesla" } })`,
 - jméno → účet se skutečným ověřeným e-mailem: totéž na jeho e-mail; účet s `@recepty.local`: dnešní `recordPasswordResetRequest` (žádost správci).
-`/api/zapomenute-heslo` zůstane jako vstup appky.
+
+Pozor: captcha plugin i limit Better Auth běží jen nad HTTP požadavky na `/api/auth/*` (`onRequest` v `plugins/captcha/index.mjs`,
+`onRequestRateLimit` v `api/index.mjs`), volání `auth.api.*` ze serveru je obchází. Proto si routa `/api/zapomenute-heslo` sama:
+ověří Turnstile (`x-captcha-response` → `siteverify`, sdílená funkce se 5.1), drží dnešní limit 10 / 15 min / IP a přidá 3 / h na identifikátor.
+Appka tuhle routu nevolá [kód: `../app/src` ji nezná], zapomenuté heslo v ní otevře web, takže Turnstile appku nerozbije.
 
 ### 3.4 DNS pro `send.bmq.cz` (krok pro Adama, Cloudflare DNS)
 Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [neověřeno]:
@@ -323,7 +333,8 @@ Přesné hodnoty ukáže Resend po přidání domény `send.bmq.cz`. Typicky [ne
 - **Přihlášení po chybách** vlastní hook (`hooks.before` v `auth.ts`, logika v `src/lib/prihlaseni-limit.ts`): počítadlo neúspěchů podle
   (normalizovaný identifikátor) i (IP), v paměti procesu jako dnešní `allowRequestFromIp`. Po 5 chybách za 15 min vyžaduje `x-captcha-response`
   (ověří stejné `siteverify`), jinak `403 { code: "CAPTCHA_REQUIRED" }`. Web ukáže widget, appka hlášku „Zkuste to za 15 minut nebo se přihlaste na webu“.
-- `/api/zapomenute-heslo` (appka, jméno) a `POST /api/pozvanky/*/prijmout` beze změny captcha, jen limity.
+- `/api/zapomenute-heslo` ověřuje Turnstile sama (3.3), protože interní `auth.api.requestPasswordReset` plugin obchází.
+  `POST /api/pozvanky/*/prijmout` bez captcha, jen limity.
 - Env: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`. Bez klíčů (dev) se captcha nezapíná.
 - CSP: přidat `script-src https://challenges.cloudflare.com`, `frame-src https://challenges.cloudflare.com`, `connect-src https://challenges.cloudflare.com`.
 - Turnstile je zdarma [neověřeno, platí pro základní použití].
@@ -448,10 +459,11 @@ spouštění **systemd timerem** `recepty-backup.timer` (04:30, `Persistent=true
   Ověřovací e-mail vede na web (`/api/auth/verify-email?…&callbackURL=/overeno`), stránka `/overeno` má tlačítko `recepty://login` (scheme `recepty` už existuje).
   Android App Links (`/.well-known/assetlinks.json`) až později.
 - **Zapomenuté heslo:** odkaz na web `/zapomenute-heslo`.
-- **Viditelnost:** editor receptu „Jen já / Skupina“ + výběr skupiny (`GET /api/skupiny`). Starší verze appky posílají `public`/`private`; server `public` uloží
-  jako `group` do skupiny receptu, u nového receptu do mé jediné skupiny, při víc skupinách do poslední použité, bez skupiny → `private`.
-  V odpovědích API zůstane pole `visibility`; pro staré verze přidat `visibility_legacy: "public" | "private"` není potřeba, pokud appka neznámou hodnotu
-  zobrazí jako „Skupina“ (ověřit v kódu appky při D8).
+- **Viditelnost:** editor receptu „Jen já / Skupina“ + výběr skupiny (`GET /api/skupiny`).
+- **Dnešní APK a `group` [kód, ověřeno]:** appka posílá `visibility` jen při založení receptu, a to vždy `'public'` (`../app/src/lib/endpoints.ts`, `createRecipe`);
+  úprava (`updateRecipe`, PATCH) viditelnost neposílá a appka ji nikde nezobrazuje (typ `'public' | 'private'` jen v `Recipe`). Pravidlo pro D2 na serveru:
+  `POST /api/recipes` s `visibility = 'public'` → `group` do mé jediné skupiny, při víc skupinách do poslední použité (`user.last_group_id`, aditivní sloupec),
+  bez skupiny → `private`. PATCH bez `visibility` nic nemění. Hodnotu `group` v odpovědích stará appka jen přenese, nic nerozbije.
 - **Účet** (`src/app/ucet.tsx`): e-mail (doplnit/změnit → web), skupiny (seznam), odkazy na /podminky, /soukromi, „Smazat účet“ → web.
 - **Změny v API:** nové `/api/skupiny*`, `/api/pozvanky/*`, `/api/ucet/export`, `/api/health`; `/api/users` vrací jen spolučleny; recepty přijímají
   `visibility: "private" | "group"` + `group_id`; `user` v odpovědích má `name` pro autory bez `username`.
@@ -465,7 +477,7 @@ Každá dávka: vlastní větev z `produkce`, aditivní migrace v `migrate-appka
 | dávka | co | soubory | testy | riziko | Adam |
 |---|---|---|---|---|---|
 | **D1 model** | tabulky `groups`, `group_members`, `group_invites`, `uploads`, `app_migrations`, `recipes.group_id`; naplnění „Rodina“ (2.4, kroky 0–4). `visibility` beze změny, kód tabulky nečte | `src/db/schema.ts`, `src/scripts/migrate-appka.ts`, `src/lib/photos.ts` (zápis do `uploads`) | `scripts/test-migrace-skupiny.ts`: 2× spuštění = stejný stav; 164 receptů má `group_id`; 2 členové; `uploads` = počet souborů | nízké, nic nečte nové sloupce | nic |
-| **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` od appky | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
+| **D2 přístup** (po D1) | `group` v CHECK a v `recipe-access.ts`; převod `public`→`group`; `/api/photos` přes `canView`; `/api/users`, `addEditor`, cooldown a historie jen pro spolučleny; `deleteUser` bez převodu na admina; popisky „Jen já / Rodina“; mapování `public` z `POST /api/recipes` (dnešní APK, kap. 9) | `src/lib/recipe-access.ts`, `src/lib/recipe-editors.ts`, `src/lib/cooking.ts`, `src/app/api/{photos,users,history,recipes}/…`, `src/components/recipe/RecipeForm.tsx`, `RecipeDetailView.tsx`, `src/app/actions/users.ts` | `scripts/test-skupiny-pristup.ts`: cizí účet nevidí recept, fotku, historii ani v `/api/users`; člen vidí; editor jen spolučlen; staré `public` → `group`; regrese `test-editors.sh`, `test-share.sh`, `test-kos.sh`, `test-vareni.ts` | **střední**: chyba = rodina nevidí recepty. Návratové SQL v 2.4 | po nasazení 2 min kontrola (Lenka vidí vše, Adam taky) |
 | **D3 zálohy + monitoring** (může hned, paralelně s D1/D2) | `scripts/zaloha.sh`, systemd timer, kopie na `media:`, test obnovy, `/api/health`, upozornění ntfy, UptimeRobot | `scripts/zaloha.sh`, `scripts/systemd/*`, `src/app/api/health/route.ts`, `src/proxy.ts`, `scripts/nasadit.sh` | ruční obnova na localhost; `curl /api/health`; simulované selhání → přijde ntfy | nízké | ntfy téma do telefonu; účet UptimeRobot; (později) R2/B2 |
 | **D4 e-mail** (po D2) | Resend, šablony, ověření, reset e-mailem, změna/doplnění e-mailu, sjednocené zapomenuté heslo, `/ucet` (profil), `minPasswordLength` 8, `mustChangePassword` default false. Registrace **vypnutá** | `src/lib/auth.ts`, `src/lib/email.ts`, `src/lib/email-sablony.ts`, `src/lib/password-reset.ts`, `src/app/{ucet,overeno,reset-hesla,zapomenute-heslo}/…`, `src/proxy.ts` | `scripts/test-email.ts` bez klíče (log), `@recepty.local` se neposílá, reset tokenem, změna e-mailu u ověřeného účtu jde na novou adresu, přihlášení jménem dál funguje | střední: překlep v DNS = e-maily ve spamu | Resend účet + API klíč do `.env`, DNS záznamy 3.4, doplnit si e-mail v profilu (oba účty) |
 | **D5 skupiny a pozvánky** (po D2, s D4 kvůli e-mailovým pozvánkám) | API a stránky z kap. 4 | `src/lib/skupiny.ts`, `src/app/api/skupiny/**`, `src/app/api/pozvanky/**`, `src/app/skupiny/**`, `src/app/pozvanka/[token]/page.tsx`, `src/lib/limit.ts` | `scripts/test-skupiny.ts`: vytvoření, pozvání, přijetí (expirace, `max_uses`, cizí e-mail), odchod (recepty → `private`), předání vlastnictví, smazání | střední | nic |
