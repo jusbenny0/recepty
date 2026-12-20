@@ -11,6 +11,34 @@ import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
+import { groupIdForRecipe, normalizeStoredVisibility, parseVisibilityInput } from "@/lib/skupiny";
+
+/**
+ * Změna viditelnosti v PATCH (D2). 'public' od starých klientů = 'group', jiné hodnoty = 'private'.
+ * Stejná hodnota (formulář ji posílá vždy, i editor) projde beze změny; jinou mění jen vlastník a admin.
+ * 'group' = skupina autora receptu (groupIdForRecipe); autor bez skupiny → 400.
+ */
+async function visibilityChange(
+  raw: unknown,
+  existing: { user_id: string | null; visibility: string; group_id: number | null },
+  canChangeVisibility: boolean
+): Promise<{ update: Partial<typeof recipes.$inferInsert> } | { response: NextResponse }> {
+  const next = parseVisibilityInput(raw);
+  if (next === null || next === normalizeStoredVisibility(existing.visibility)) {
+    // staré 'public' se při uložení srovná na 'group' (jen když recept skupinu má)
+    if (next === "group" && existing.visibility === "public" && existing.group_id !== null) return { update: { visibility: "group" } };
+    return { update: {} };
+  }
+  if (!canChangeVisibility) {
+    return { response: NextResponse.json({ error: "Viditelnost receptu může měnit jen jeho vlastník" }, { status: 403 }) };
+  }
+  if (next === "private") return { update: { visibility: "private" } };
+  const groupId = await groupIdForRecipe(existing.user_id, existing.group_id);
+  if (groupId === null) {
+    return { response: NextResponse.json({ error: "Autor receptu není v žádné skupině, recept může být jen soukromý" }, { status: 400 }) };
+  }
+  return { update: { visibility: "group", group_id: groupId } };
+}
 
 export async function GET(
   _request: Request,
@@ -151,9 +179,6 @@ export async function PATCH(
         { status: 403 }
       );
     }
-    // Viditelnost mění jen vlastník a admin; stejná hodnota (formulář ji posílá vždy) projde
-    const visibilityForbidden = () =>
-      NextResponse.json({ error: "Viditelnost receptu může měnit jen jeho vlastník" }, { status: 403 });
 
     const contentType = request.headers.get("content-type") || "";
     const updateData: Partial<typeof recipes.$inferInsert> = {
@@ -267,13 +292,12 @@ export async function PATCH(
       }
 
       if (rawVisibility !== null) {
-        const visStr = String(rawVisibility).trim();
-        const nextVisibility = visStr === "public" ? "public" : "private";
-        if (nextVisibility !== existing.visibility && !access.canChangeVisibility) {
+        const change = await visibilityChange(rawVisibility, existing, access.canChangeVisibility);
+        if ("response" in change) {
           if (newPhotoKey) await deletePhotoFile(newPhotoKey);
-          return visibilityForbidden();
+          return change.response;
         }
-        updateData.visibility = nextVisibility;
+        Object.assign(updateData, change.update);
       }
     } else {
       // JSON body
@@ -345,9 +369,9 @@ export async function PATCH(
       }
 
       if (body.visibility !== undefined) {
-        const nextVisibility = String(body.visibility).trim() === "public" ? "public" : "private";
-        if (nextVisibility !== existing.visibility && !access.canChangeVisibility) return visibilityForbidden();
-        updateData.visibility = nextVisibility;
+        const change = await visibilityChange(body.visibility, existing, access.canChangeVisibility);
+        if ("response" in change) return change.response;
+        Object.assign(updateData, change.update);
       }
 
       if (body.prep_minutes !== undefined) {

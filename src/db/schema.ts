@@ -116,10 +116,13 @@ export const recipes = pgTable('recipes', {
   copied_from_owner: text('copied_from_owner'),
   // Koš (migrace migrate-appka.ts): čas odstranění; NULL = recept žije. Po TRASH_DAYS se smaže natrvalo.
   deleted_at: timestamp('deleted_at', { withTimezone: true }),
-  // Skupina receptu (D1, migrace migrate-appka.ts). V D1 ji kód jen plní, nečte; význam dostane v D2 (visibility 'group').
+  // Skupina receptu (D1, migrace migrate-appka.ts). Od D2: visibility 'group' = recept vidí členové této skupiny.
+  // U soukromého receptu je to „domovská“ skupina autora (kam recept půjde, když ho přepne na skupinu).
   group_id: integer('group_id').references((): AnyPgColumn => groups.id, { onDelete: 'set null' }),
 }, (table) => [
-  check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'public')`),
+  // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
+  // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).
+  check('recipes_visibility_check', sql`${table.visibility} IN ('private', 'group', 'public')`),
   check('recipes_prep_minutes_check', sql`${table.prep_minutes} IS NULL OR (${table.prep_minutes} BETWEEN 1 AND 1440)`),
   index('idx_recipes_user_id').on(table.user_id),
   index('idx_recipes_visibility').on(table.visibility),
@@ -229,7 +232,7 @@ export const recipeEditors = pgTable('recipe_editors', {
 
 // ==========================================
 // Skupiny, pozvánky, nahrané fotky (D1, docs/PRODUKCE.md kap. 2.2; SQL v src/scripts/migrate-appka.ts)
-// V D1 se tabulky jen plní (migrace, zakládání účtu a receptu, photos.ts); oprávnění z nich čte až D2.
+// D1 tabulky založila a naplnila; od D2 z group_members čte oprávnění src/lib/recipe-access.ts (visibility 'group').
 // ==========================================
 
 export const GROUP_ROLES = ['owner', 'admin', 'member'] as const;

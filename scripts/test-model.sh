@@ -26,7 +26,7 @@ check() { if [[ "$2" == "$3" ]]; then ok "$1 ($2)"; else bad "$1: čekáno $3, j
 FAM=$(SQL "SELECT id FROM groups WHERE legacy_family" | jq -r '.[0].id // empty')
 [[ -n "$FAM" ]] || { echo "Rodina v testovací DB není: nejdřív migrate-appka (node --env-file=.env.test --import tsx src/scripts/migrate-appka.ts)."; exit 1; }
 
-FIXJSON="$(FIX setup "$SET")" || { echo "Fixture selhala"; exit 1; }
+FIXJSON="$(FIX setup "$SET" bez-skupiny)" || { echo "Fixture selhala"; exit 1; }
 U() { jq -r ".users.$1.$2" <<<"$FIXJSON"; }
 ID_A=$(U a id); ID_B=$(U b id); SVICKOVA=$(jq -r '.recipes.svickova.id' <<<"$FIXJSON")
 SQL "INSERT INTO group_members (group_id, user_id, role) VALUES ($FAM, '$ID_A', 'member')" >/dev/null
@@ -45,7 +45,7 @@ FIX img "$TMP/foto.jpg"
 echo "== Nový recept člena Rodiny"
 check "A: POST s fotkou, veřejný" "$(post_recipe "${A[@]}" -F 'title=Test model: s fotkou' -F visibility=public -F "photo=@$TMP/foto.jpg;type=image/jpeg")" 201
 R1=$(jq -r .id "$TMP/out"); K1=$(jq -r .photo_key "$TMP/out")
-check "group_id Rodiny, visibility public, uploads A, ne zástupná" "$(row "$R1" | jq -c '[.group_id, .visibility, .user_id, .placeholder]')" "[$FAM,\"public\",\"$ID_A\",false]"
+check "group_id Rodiny, visibility group (D2: public → group), uploads A, ne zástupná" "$(row "$R1" | jq -c '[.group_id, .visibility, .user_id, .placeholder]')" "[$FAM,\"group\",\"$ID_A\",false]"
 FILES=$(( $(stat -c %s "data/uploads/$K1") + $(stat -c %s "data/uploads/thumb/$K1") ))
 check "uploads.bytes = plná + náhled" "$(row "$R1" | jq -r .bytes)" "$FILES"
 check "A: POST bez fotky, soukromý" "$(post_recipe "${A[@]}" -F 'title=Test model: bez fotky' -F visibility=private)" 201
@@ -55,7 +55,7 @@ check "group_id Rodiny, visibility private, zástupná" "$(row "$R2" | jq -c '[.
 echo "== Nečlen"
 check "B: POST bez fotky" "$(post_recipe "${B[@]}" -F 'title=Test model: B' -F visibility=public)" 201
 R3=$(jq -r .id "$TMP/out")
-check "group_id NULL, uploads B" "$(row "$R3" | jq -c '[.group_id, .user_id]')" "[null,\"$ID_B\"]"
+check "group_id NULL, D2: bez skupiny soukromý, uploads B" "$(row "$R3" | jq -c '[.group_id, .visibility, .user_id]')" "[null,\"private\",\"$ID_B\"]"
 
 echo "== Kopie"
 check "A: kopie vlastního veřejného receptu" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X POST "${A[@]}" "$BASE_URL/api/recipes/$SVICKOVA/copy")" 201

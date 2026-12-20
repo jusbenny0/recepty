@@ -10,7 +10,7 @@
  */
 import { pool } from "@/db";
 import type { DecisionKind, Ingredient } from "@/db/schema";
-import { notCopiedByUserSql, visibleRecipeSql } from "@/lib/recipe-access";
+import { householdDecisionSql, notCopiedByUserSql, visibleRecipeSql } from "@/lib/recipe-access";
 
 export const COOKING = {
   COOLDOWN_DAYS: 14, // RA3: 7 nebo 14
@@ -115,7 +115,8 @@ export async function getLunchCandidates(
   opts?: CookingOptions
 ): Promise<LunchCandidate[]> {
   const o = resolveOptions(opts);
-  const scope = o.scope === "user" ? "AND user_id = $1" : "";
+  // domácnost (D2): moje záznamy + spolučlenů skupiny receptu, cizí účty ne
+  const scope = o.scope === "user" ? "AND rd.user_id = $1" : `AND ${householdDecisionSql("rd", "$1")}`;
   const res = await pool.query(
     `
     WITH today AS (
@@ -129,16 +130,16 @@ export async function getLunchCandidates(
         AND ${notCopiedByUserSql("r", "$1")}
     ),
     block AS (
-      SELECT recipe_id, max((created_at AT TIME ZONE 'Europe/Prague')::date) AS last_block_date
-      FROM recipe_decisions
-      WHERE decision = ANY($4::text[]) ${scope}
-      GROUP BY recipe_id
+      SELECT rd.recipe_id, max((rd.created_at AT TIME ZONE 'Europe/Prague')::date) AS last_block_date
+      FROM recipe_decisions rd
+      WHERE rd.decision = ANY($4::text[]) ${scope}
+      GROUP BY rd.recipe_id
     ),
     cook AS (
-      SELECT recipe_id, max(created_at) AS last_cooked_at, count(*)::int AS cook_count
-      FROM recipe_decisions
-      WHERE decision = 'cook' ${scope}
-      GROUP BY recipe_id
+      SELECT rd.recipe_id, max(rd.created_at) AS last_cooked_at, count(*)::int AS cook_count
+      FROM recipe_decisions rd
+      WHERE rd.decision = 'cook' ${scope}
+      GROUP BY rd.recipe_id
     ),
     skip AS (
       SELECT recipe_id, max((created_at AT TIME ZONE 'Europe/Prague')::date) AS last_skip_date
@@ -302,7 +303,8 @@ export async function getCookingInfo(
   for (const id of ids) out.set(id, { ...EMPTY_COOKING });
   if (ids.length === 0) return out;
   const o = resolveOptions(opts);
-  const scope = o.scope === "user" ? "AND d.user_id = $2" : "";
+  // domácnost (D2): moje záznamy + spolučlenů skupiny receptu záznamu (i u originálu kopie), cizí účty ne
+  const scope = o.scope === "user" ? "AND d.user_id = $2" : `AND ${householdDecisionSql("d", "$2")}`;
   const res = await pool.query(
     `
     WITH today AS (
@@ -403,7 +405,7 @@ export async function getTodayCook(
   return res.rows[0] ?? null;
 }
 
-/** Vidí účet recept? (public + vlastní a editované soukromé, stejně jako GET /api/recipes) */
+/** Vidí účet recept? (vlastní, editované, skupinové jako člen; stejně jako GET /api/recipes) */
 export async function isRecipeVisible(recipeId: number, userId: string): Promise<boolean> {
   const res = await pool.query(
     `SELECT 1 FROM recipes r WHERE r.id = $1 AND ${visibleRecipeSql("r", "$2")}`,

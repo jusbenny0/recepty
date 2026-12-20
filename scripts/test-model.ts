@@ -3,8 +3,8 @@
  *   node --env-file=.env.test --import tsx scripts/test-model.ts
  *
  * Všechno běží v jedné transakci, která se na konci VRÁTÍ (ROLLBACK): testovací DB zůstane, jak byla.
- * Uvnitř se D1 data smažou a nasimuluje se stav produkce (jeden vlastník všech receptů, který není admin,
- * a admin), pak:
+ * Uvnitř se D1 data smažou a nasimuluje se stav produkce před D1 (jeden vlastník všech receptů, který není admin,
+ * a admin), pak se spouští jen D1 část migrace (migrateD1Schema + migrateD1Data; D2 testuje scripts/test-skupiny-pristup.ts):
  *   - migrace 1×: Rodina, členové (vlastník owner, ostatní admin), group_id u všech receptů, uploads podle souborů;
  *   - visibility, updated_at a ostatní sloupce receptů beze změny (md5), CHECK recipes_visibility_check beze změny;
  *   - migrace 2×: stejný stav (idempotence), nic nového;
@@ -21,7 +21,7 @@ import type { PoolClient } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { pool } from "../src/db";
 import * as schema from "../src/db/schema";
-import { migrateAppka, MIGRACE_RODINA } from "../src/scripts/migrate-appka";
+import { migrateAppka, migrateD1Data, migrateD1Schema, MIGRACE_D2, MIGRACE_RODINA } from "../src/scripts/migrate-appka";
 import { familyGroupIdFor, addToFamilySql } from "../src/lib/rodina";
 
 let pass = 0;
@@ -57,8 +57,14 @@ const D1_STATE = `SELECT
   (SELECT md5(string_agg(m.group_id || ':' || m.user_id || ':' || m.role, ',' ORDER BY m.user_id)) FROM group_members m) AS members_md5`;
 const VIS_CHECK = `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'recipes_visibility_check'`;
 
+/** Jen D1 část migrace (stav před D2: bez převodu viditelnosti a bez zámku MIGRACE_D2). */
+async function d1(c: PoolClient, opts: { uploadDir?: string } = {}) {
+  await migrateD1Schema(c);
+  return migrateD1Data(c, opts);
+}
+
 async function resetD1(c: PoolClient) {
-  await c.query(`DELETE FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]);
+  await c.query(`DELETE FROM app_migrations WHERE name = ANY($1::text[])`, [[MIGRACE_RODINA, MIGRACE_D2]]);
   await c.query(`UPDATE recipes SET group_id = NULL WHERE group_id IS NOT NULL`);
   await c.query(`DELETE FROM uploads`);
   await c.query(`DELETE FROM groups`);
@@ -117,7 +123,7 @@ async function main() {
     const visBefore = (await one<{ def: string }>(c, VIS_CHECK)).def;
 
     console.log("== Migrace 1×");
-    const s1 = await migrateAppka(c, { uploadDir });
+    const s1 = await d1(c, { uploadDir });
     eq("Rodina: krok proběhl", s1.rodina, "hotovo");
     eq("členů = všechny účty", s1.clenove, nUsers);
     eq("receptů se skupinou = všechny", s1.receptySkupinou, nRecipes);
@@ -139,7 +145,7 @@ async function main() {
     eq("app_migrations zapsáno", (await one<{ n: string }>(c, `SELECT count(*) n FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA])).n, "1");
 
     console.log("== Migrace 2× (idempotence)");
-    const s2 = await migrateAppka(c, { uploadDir });
+    const s2 = await d1(c, { uploadDir });
     eq("Rodina: už bylo", s2.rodina, "uz-bylo");
     eq("nic nového", [s2.clenove, s2.receptySkupinou, s2.doplnenoReceptu, s2.uploadsNove], [0, 0, 0, 0]);
     eq("stav D1 stejný jako po 1. běhu", await one(c, D1_STATE), st1);
@@ -160,7 +166,7 @@ async function main() {
     await tx.execute(addToFamilySql(cizi, "member"));
     await tx.execute(addToFamilySql(cizi, "admin"));
     eq("addToFamilySql: člen jednou, role member", (await c.query(`SELECT role FROM group_members WHERE user_id = $1`, [cizi])).rows, [{ role: "member" }]);
-    const s3 = await migrateAppka(c, { uploadDir });
+    const s3 = await d1(c, { uploadDir });
     eq("opakovaný krok doplní recept nového člena", s3.doplnenoReceptu, 1);
 
     console.log("== Předpoklady");
@@ -168,7 +174,7 @@ async function main() {
     await resetD1(c);
     let err = "";
     try {
-      await migrateAppka(c, { uploadDir });
+      await d1(c, { uploadDir });
     } catch (e) {
       err = e instanceof Error ? e.message : String(e);
     }
@@ -178,7 +184,7 @@ async function main() {
     await c.query("SAVEPOINT prazdna");
     await resetD1(c);
     await c.query(`DELETE FROM "user"`);
-    const s4 = await migrateAppka(c, { uploadDir });
+    const s4 = await d1(c, { uploadDir });
     eq("bez účtů: krok přeskočen", s4.rodina, "preskoceno");
     eq("bez účtů: nic nezapsáno", [(await one(c, `SELECT count(*)::int n FROM groups`)), (await one(c, `SELECT count(*)::int n FROM app_migrations WHERE name = $1`, [MIGRACE_RODINA]))], [{ n: 0 }, { n: 0 }]);
     await c.query("ROLLBACK TO SAVEPOINT prazdna");

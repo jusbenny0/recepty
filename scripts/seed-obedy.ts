@@ -9,7 +9,7 @@
  *   node --env-file=.env --import tsx scripts/seed-obedy.ts --zapsat --vlastnik <username>
  *
  * Se --zapsat: idempotentní podle názvu (bez ohledu na velikost písmen), recept
- * s existujícím názvem přeskočí. Recepty jsou `public`, vlastník je účet
+ * s existujícím názvem přeskočí. Recepty patří skupině vlastníka (`group`, bez skupiny `private`), vlastník je účet
  * `--vlastnik`. Fotka se vygeneruje lokálně (barevná plocha s názvem), nic se
  * nestahuje z webu. Do ostré databáze jen s Adamovým OK.
  */
@@ -78,6 +78,7 @@ async function zapis() {
   const { db } = await import("../src/db");
   const { recipes, user } = await import("../src/db/schema");
   const { processAndSavePhoto } = await import("../src/lib/photos");
+  const { defaultGroupIdFor } = await import("../src/lib/skupiny");
   const { eq, sql } = await import("drizzle-orm");
 
   const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.username, vlastnik.toLowerCase())).limit(1);
@@ -85,6 +86,7 @@ async function zapis() {
     console.error(`Účet „${vlastnik}“ neexistuje.`);
     process.exit(1);
   }
+  const groupId = await defaultGroupIdFor(owner.id);
 
   let vlozeno = 0;
   for (let i = 0; i < VSE.length; i++) {
@@ -117,7 +119,9 @@ async function zapis() {
         photo_placeholder: true,
         is_favorite: false,
         user_id: owner.id,
-        visibility: "public",
+        // D2: recepty patří skupině vlastníka (Rodina); vlastník bez skupiny → soukromé
+        visibility: groupId !== null ? "group" : "private",
+        group_id: groupId,
       })
       .returning({ id: recipes.id });
     vlozeno++;

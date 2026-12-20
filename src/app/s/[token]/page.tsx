@@ -14,7 +14,7 @@ import { PhotoCredit } from "@/components/recipe/PhotoCredit";
  * Veřejná stránka sdíleného receptu /s/<token> (plán 5.8): jen pro čtení, bez přihlášení.
  * Ukazuje název, popis, porce, dobu, suroviny, postup a tlačítko Tisk.
  * Neukazuje autora, lístečky, verze, historii vaření, oblíbené ani odkazy do zbytku webu.
- * Fotka jen u veřejného receptu s vlastní fotkou (přes /s/<token>/foto).
+ * Fotka jen u nesoukromého (skupinového) receptu s vlastní fotkou (přes /s/<token>/foto).
  * Hlavičky X-Robots-Tag, Referrer-Policy a Cache-Control nastavuje src/proxy.ts.
  */
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function SharedRecipePage({ params }: Params) {
 
   const steps = parseInstructionSteps(recipe.instructions);
   const ingredients: Ingredient[] = recipe.ingredients ?? [];
-  const showPhoto = recipe.visibility === "public" && !recipe.photo_placeholder;
+  const showPhoto = recipe.visibility !== "private" && !recipe.photo_placeholder;
   const photoSrc = showPhoto ? `/s/${token}/foto` : null;
   const meta = [servingsText(recipe.servings), formatPrepMinutes(recipe.prep_minutes)].filter(Boolean).join(" · ");
   const url = shareUrl(token);

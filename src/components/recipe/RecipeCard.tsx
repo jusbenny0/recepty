@@ -57,8 +57,9 @@ export function RecipeCard({
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
   const [isUpdatingFav, setIsUpdatingFav] = useState(false);
   const [isPopping, setIsPopping] = useState(false);
+  // cizí skupinový recept (D2; dřív „veřejný“): ukázat autora
   const isForeignPublic = Boolean(
-    currentUserId && recipe.user_id !== currentUserId && recipe.visibility === "public"
+    currentUserId && recipe.user_id !== currentUserId && recipe.visibility !== "private"
   );
   const variationCount = recipe.variations_count ?? 0;
   const tags = tagKeys(recipe.tags).slice(0, 2);

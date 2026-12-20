@@ -6,7 +6,8 @@ import { loadRecipeAccess } from "@/lib/recipe-access";
 
 /**
  * Sdílecí odkaz receptu (plán 6.13, 5.8).
- * POST: přihlášený, který recept vidí; u soukromého jen vlastník nebo správce (editor ne: odkaz by měnil viditelnost).
+ * POST: vlastník a správce; u skupinového receptu i člen skupiny (access.canShare, D2). Editor soukromého receptu ne:
+ * odkaz by měnil viditelnost.
  * DELETE: ten, kdo odkaz vytvořil, vlastník receptu, správce. Nastaví revoked_at, nic nemaže.
  */
 
@@ -22,7 +23,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const loaded = await loadRecipeAccess(id, user);
     // cizí soukromý recept: 404 (u správce povoleno)
     if (!loaded || !loaded.access.canView) return notFound();
-    if (loaded.recipe.visibility !== "public" && !loaded.access.canChangeVisibility) {
+    if (!loaded.access.canShare) {
       return apiError(403, "forbidden", "Soukromý recept může sdílet jen jeho vlastník.");
     }
     const { token, created } = await createShare(id, user.id);

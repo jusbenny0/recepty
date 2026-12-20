@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Editoři a kopie receptů proti `next dev` ($TEST_PORT, výchozí 3011) a testovací DB.
 #   scripts/test-server.sh start && scripts/test-editors.sh
-# Účty: A vlastní veřejné recepty, B soukromý recept; C je cizí. Bearer i cookie.
+# Účty: A vlastní skupinové recepty (D2: skupina sady, dřív „veřejné“), B soukromý recept; C je člen skupiny bez práv
+# k receptům (ne editor). Bearer i cookie.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-env.sh
@@ -83,7 +84,7 @@ check "B: PATCH název (cookie)" "$(patch_title "Test: svíčková cookie" "${CB
 jqok "cookie: název změněn" '.title=="Test: svíčková cookie"'
 check "B: změna viditelnosti (JSON)" "$(req -X PATCH "${B[@]}" "${J[@]}" -d '{"visibility":"private"}' "$BASE_URL/api/recipes/$SVICKOVA")" 403
 check "B: změna viditelnosti (multipart)" "$(req -X PATCH "${B[@]}" -F 'visibility=private' "$BASE_URL/api/recipes/$SVICKOVA")" 403
-[[ "$(SQL "SELECT visibility FROM recipes WHERE id=$SVICKOVA" | jq -r '.[0].visibility')" == public ]] && ok "viditelnost zůstala public" || bad "viditelnost se změnila"
+[[ "$(SQL "SELECT visibility FROM recipes WHERE id=$SVICKOVA" | jq -r '.[0].visibility')" == group ]] && ok "viditelnost zůstala group" || bad "viditelnost se změnila"
 check "B: DELETE receptu" "$(req -X DELETE "${B[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 403
 check "B: DELETE receptu (cookie)" "$(req -X DELETE "${CB[@]}" "$BASE_URL/api/recipes/$SVICKOVA")" 403
 check "B: přidat editora C" "$(req -X POST "${B[@]}" "${J[@]}" -d "{\"user_id\":\"$ID_C\"}" "$BASE_URL/api/recipes/$SVICKOVA/editors")" 403

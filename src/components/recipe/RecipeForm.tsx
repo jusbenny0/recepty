@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Upload, ArrowLeft, Loader2, Image as ImageIcon, Heart, X, Lock, Globe } from "lucide-react";
+import { Upload, ArrowLeft, Loader2, Image as ImageIcon, Heart, X, Lock, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,10 +28,12 @@ interface RecipeFormProps {
     is_favorite?: boolean;
     visibility?: string;
   };
-  /** Existující štítky viditelné uživateli (vlastní + veřejné recepty), pro návrhy pod polem štítků. */
+  /** Existující štítky viditelné uživateli (vlastní + skupinové recepty), pro návrhy pod polem štítků. */
   existingTags?: string[];
   /** false = editor receptu: viditelnost mění jen vlastník, přepínač se neukazuje a neposílá */
   canChangeVisibility?: boolean;
+  /** D2: název skupiny autora receptu („Rodina“). null = autor není v žádné skupině, recept může být jen soukromý. */
+  groupName?: string | null;
 }
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
@@ -50,7 +52,7 @@ function Section({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true }: RecipeFormProps) {
+export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true, groupName = null }: RecipeFormProps) {
   const router = useRouter();
   const isEditing = Boolean(initialData?.id);
 
@@ -65,8 +67,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [servings, setServings] = useState<number>(initialData?.servings ?? 4);
   const [isFavorite, setIsFavorite] = useState<boolean>(initialData?.is_favorite ?? false);
   const [isPopping, setIsPopping] = useState(false);
-  const [visibility, setVisibility] = useState<"private" | "public">(
-    initialData?.visibility === "public" ? "public" : "private"
+  // D2: 'group' (staré 'public' se čte stejně) = členové skupiny autora; bez skupiny jen 'private'
+  const [visibility, setVisibility] = useState<"private" | "group">(
+    groupName && (initialData?.visibility === "group" || initialData?.visibility === "public") ? "group" : "private"
   );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(
@@ -173,7 +176,8 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       formData.append("tags", JSON.stringify(tags));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
-      if (canChangeVisibility) formData.append("visibility", visibility);
+      // bez skupiny se viditelnost neposílá: server ji nemění (a soukromý recept zůstane soukromý)
+      if (canChangeVisibility && groupName) formData.append("visibility", visibility);
 
       if (selectedFile) {
         formData.append("photo", selectedFile);
@@ -492,9 +496,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           )}
         </div>
 
-        {canChangeVisibility && (
+        {canChangeVisibility && groupName && (
         <div className="space-y-2">
-          <Label id="visibility-label">Viditelnost receptu</Label>
+          <Label id="visibility-label">Kdo recept uvidí</Label>
           <div
             role="group"
             aria-labelledby="visibility-label"
@@ -510,25 +514,25 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               )}
             >
               <Lock className="h-4 w-4" />
-              <span>Soukromý</span>
+              <span>Jen já</span>
             </button>
             <button
               type="button"
-              aria-pressed={visibility === "public"}
-              onClick={() => setVisibility("public")}
+              aria-pressed={visibility === "group"}
+              onClick={() => setVisibility("group")}
               className={cn(
                 "flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm text-base font-semibold transition-colors",
-                visibility === "public" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
+                visibility === "group" ? "bg-green text-white" : "text-ink-2 hover:bg-rule-strong/30"
               )}
             >
-              <Globe className="h-4 w-4" />
-              <span>Veřejný</span>
+              <Users className="h-4 w-4" />
+              <span className="truncate">{groupName}</span>
             </button>
           </div>
           <p className="text-base text-ink-3">
             {visibility === "private"
-              ? "Recept uvidíte jen vy."
-              : "Recept uvidí všichni přihlášení uživatelé."}
+              ? "Recept uvidí jen autor a ti, komu dá právo ho upravovat."
+              : `Recept uvidí všichni ve skupině ${groupName}.`}
           </p>
         </div>
         )}
