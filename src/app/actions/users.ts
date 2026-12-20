@@ -60,8 +60,9 @@ export async function getUsers() {
       createdAt: userTable.createdAt,
       updatedAt: userTable.updatedAt,
       // Sloupce v poddotazu ručně s tabulkou: drizzle je v dotazu nad jednou tabulkou píše bez ní
-      // a "id" by se pak vázalo na session.id → poslední přihlášení vždy „nikdy“.
-      lastLoginAt: sql<Date | null>`(SELECT max(s.created_at) FROM ${sessionTable} s WHERE s.user_id = "user".id)`,
+      // a "id" by se pak vázalo na session.id → poslední přihlášení vždy „nikdy“. mapWith: čas v UTC jako
+      // u sloupce created_at, holý řetězec by prohlížeč četl jako místní čas (o hodinu méně).
+      lastLoginAt: sql<Date | null>`(SELECT max(s.created_at) FROM ${sessionTable} s WHERE s.user_id = "user".id)`.mapWith(sessionTable.createdAt),
     })
     .from(userTable)
     .orderBy(userTable.createdAt);
