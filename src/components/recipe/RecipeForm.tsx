@@ -174,10 +174,6 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       return;
     }
 
-    if (!isEditing && !selectedFile) {
-      setErrorMessage("K novému receptu je nutné nahrát fotografii.");
-      return;
-    }
 
     setIsSubmitting(true);
 
@@ -316,10 +312,13 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="photo-input">
-                Fotografie {isEditing ? "(volitelná změna)" : "(povinná)"}
+                Fotografie (nepovinná)
               </Label>
             </div>
-            <p className="text-base text-ink-3">JPEG, PNG, WebP do 10 MB</p>
+            {/* Sestra 21. 12.: „povinná fotka neee“. Bez fotky server uloží obrázek s názvem receptu (RA4). */}
+            <p className="text-base text-ink-3">
+              {isEditing ? "Fotku můžete změnit." : "Bez fotky se ukáže obrázek s názvem receptu, fotku můžete přidat i později."}
+            </p>
             {/* D6 (PRODUKCE.md 6.3, O4): práva k fotce */}
             <p className="text-base text-ink-3">Nahráním potvrzujete, že k fotce máte práva.</p>
 
