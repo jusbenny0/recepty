@@ -26,7 +26,7 @@ export default function SoukromiPage() {
     >
       <Oddil id="spravce" nadpis="Kdo vaše údaje zpracovává">
         <p>
-          Receptář provozuje Adam (provozovatel, dále též „my“), soukromá osoba, kontakt {mail}. S čímkoli ohledně vašich údajů pište tam.
+          Receptář provozuje Adam Beneš (provozovatel, dále též „my“), soukromá osoba, kontakt {mail}. S čímkoli ohledně vašich údajů pište tam.
         </p>
       </Oddil>
 
