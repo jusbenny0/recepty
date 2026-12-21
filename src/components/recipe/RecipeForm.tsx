@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -57,6 +57,8 @@ function Section({ children }: { children: React.ReactNode }) {
     </section>
   );
 }
+
+const NAZEV_SKUPINY = "Název skupiny";
 
 export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true, groups = [], initialGroupId = null }: RecipeFormProps) {
   const router = useRouter();
@@ -149,19 +151,22 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
   };
 
+  // „+ Přidat skupinu“: připíše „Název skupiny:“ a označí text k přepsání. focus() hned v klepnutí
+  // (iOS Safari focus z časovače ignoruje), výběr až po vykreslení nového textu (useLayoutEffect).
+  const vyberSkupiny = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const v = vyberSkupiny.current;
+    if (!v) return;
+    vyberSkupiny.current = null;
+    (document.getElementById("ingredients") as HTMLTextAreaElement | null)?.setSelectionRange(v[0], v[1]);
+  }, [ingredientsText]);
   const pridatSkupinu = () => {
-    const nazev = "Název skupiny";
     const zaklad = ingredientsText.replace(/\s+$/, "");
-    const text = `${zaklad}${zaklad ? "\n" : ""}${nazev}:\n`;
+    const text = `${zaklad}${zaklad ? "\n" : ""}${NAZEV_SKUPINY}:\n`;
+    const start = text.length - NAZEV_SKUPINY.length - 2;
+    vyberSkupiny.current = [start, start + NAZEV_SKUPINY.length];
+    (document.getElementById("ingredients") as HTMLTextAreaElement | null)?.focus();
     setIngredientsText(text);
-    const start = text.length - nazev.length - 2;
-    // až po vykreslení nového textu (setTimeout, ne requestAnimationFrame: ten ve skryté kartě nepoběží)
-    setTimeout(() => {
-      const el = document.getElementById("ingredients") as HTMLTextAreaElement | null;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(start, start + nazev.length);
-    }, 0);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -181,6 +186,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
 
     if (!ingredientsText.trim()) {
       setErrorMessage("Zadejte alespoň jednu ingredienci.");
+      return;
+    }
+
+    if (ingredientsText.split("\n").some((l) => l.trim() === `${NAZEV_SKUPINY}:`)) {
+      setErrorMessage(`Přepište prosím „${NAZEV_SKUPINY}“ u surovin na název skupiny, třeba Krém.`);
       return;
     }
 
