@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { jeNadpis } from "@/lib/ingredients";
 import { Edit3, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import type { Ingredient, IngredientChange, RecipeVariation, VariationChanges } from "@/db/schema";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,9 @@ interface Props {
 const blank = (): VariationChanges => ({ version: 1, ingredients: [] });
 const ingredientLabel = (item: Ingredient) => [item.amount, item.unit, item.name].filter(Boolean).join(" ");
 
-export function VariationPanel({ recipeId, baseIngredients, variations, selectedId, canManage, onSelect, onChange, highlight = false }: Props) {
+export function VariationPanel({ recipeId, baseIngredients: vsechnySuroviny, variations, selectedId, canManage, onSelect, onChange, highlight = false }: Props) {
+  // nadpisy skupin (Těsto:, Krém:) nejdou odebrat ani nahradit; stejný název ve dvou skupinách jen jednou
+  const baseIngredients = vsechnySuroviny.filter((ing, i, all) => !jeNadpis(ing) && all.findIndex((x) => x.name === ing.name) === i);
   const selected = variations.find((item) => item.id === selectedId) ?? null;
   const [editing, setEditing] = useState<RecipeVariation | "new" | null>(null);
   const [name, setName] = useState("");

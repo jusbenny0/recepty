@@ -220,6 +220,15 @@ body {
     break-inside: avoid;
     padding: 0.6mm 0;
   }
+  /* nadpis skupiny surovin (Těsto, Krém…) */
+  .print-sheet__ingredients li.print-sheet__skupina {
+    font-weight: 700;
+    padding-top: 2.5mm;
+    break-after: avoid;
+  }
+  .print-sheet__ingredients li.print-sheet__skupina:first-child {
+    padding-top: 0;
+  }
   .print-sheet__steps {
     list-style: decimal;
     margin: 0;

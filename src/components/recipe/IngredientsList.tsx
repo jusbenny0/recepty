@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { Check } from "lucide-react";
 import { Ingredient } from "@/db/schema";
 import { cn } from "@/lib/utils";
+import { jeNadpis, nazevNadpisu, pocetVeSkupine, surovinText } from "@/lib/ingredients";
 
 interface IngredientsListProps {
   recipeId?: number;
@@ -74,13 +75,14 @@ export function IngredientsList({
   };
 
   const checkAll = () => {
-    const next = new Set(ingredients.map((_, idx) => idx));
+    const next = new Set(ingredients.flatMap((ing, idx) => (jeNadpis(ing) ? [] : [idx])));
     setCheckedIndices(next);
     persist(next);
   };
 
-  const checkedCount = checkedIndices.size;
-  const total = ingredients.length;
+  // nadpisy skupin (Těsto:, Krém:) se nezaškrtávají ani nepočítají; indexy zůstávají do celého seznamu
+  const checkedCount = ingredients.filter((ing, idx) => !jeNadpis(ing) && checkedIndices.has(idx)).length;
+  const total = ingredients.filter((ing) => !jeNadpis(ing)).length;
   const allChecked = total > 0 && checkedCount === total;
   const hasChecked = checkedCount > 0;
 
@@ -126,6 +128,22 @@ export function IngredientsList({
 
       <ul>
         {ingredients.map((ing, idx) => {
+          if (jeNadpis(ing)) {
+            return (
+              <li
+                key={idx}
+                className={cn(
+                  "flex items-baseline gap-3 border-b-2 border-ink pb-2",
+                  idx === 0 ? "pt-1" : "pt-7"
+                )}
+              >
+                <span className={cn("font-heading font-semibold text-ink", large ? "text-[22px]" : "text-[20px]")}>
+                  {nazevNadpisu(ing)}
+                </span>
+                <span className="nums text-base text-ink-3">{surovinText(pocetVeSkupine(ingredients, idx))}</span>
+              </li>
+            );
+          }
           const isChecked = checkedIndices.has(idx);
           const quantity = [ing.amount, ing.unit].filter(Boolean).join(" ");
           return (

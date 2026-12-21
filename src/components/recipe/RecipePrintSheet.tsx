@@ -4,6 +4,7 @@
  * Styly tisku jsou v globals.css (@media print, třídy .print-sheet*).
  */
 import type { Ingredient } from "@/db/schema";
+import { jeNadpis, nazevNadpisu } from "@/lib/ingredients";
 import { formatPrepMinutes, servingsText } from "@/lib/cooking-text";
 
 export interface RecipePrintSheetProps {
@@ -53,9 +54,15 @@ export function RecipePrintSheet({
 
       <h2 className="print-sheet__h2">Suroviny</h2>
       <ul className="print-sheet__ingredients">
-        {ingredients.map((i, idx) => (
-          <li key={idx}>{ingredientLine(i)}</li>
-        ))}
+        {ingredients.map((i, idx) =>
+          jeNadpis(i) ? (
+            <li key={idx} className="print-sheet__skupina">
+              {nazevNadpisu(i)}
+            </li>
+          ) : (
+            <li key={idx}>{ingredientLine(i)}</li>
+          )
+        )}
       </ul>
 
       <h2 className="print-sheet__h2">Postup</h2>

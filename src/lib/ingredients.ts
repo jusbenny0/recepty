@@ -76,6 +76,38 @@ export function parseIngredientLine(rawLine: string): Ingredient {
   };
 }
 
+/**
+ * Skupiny surovin (sestra 21. 12., Adam schválil): řádek bez množství a jednotky, který končí dvojtečkou
+ * („Těsto:“, „Na krém:“), je nadpis skupiny. Ukládá se jako obyčejná položka i s dvojtečkou, takže databáze,
+ * starší appka i úpravy textem ho zachovají; zobrazení dvojtečku skryje. Recept bez takového řádku se nemění.
+ */
+export function jeNadpis(ing: { name?: string | null; amount?: string | null; unit?: string | null } | null | undefined): boolean {
+  if (!ing) return false;
+  return !(ing.amount ?? "").trim() && !(ing.unit ?? "").trim() && /\S\s*:\s*$/.test(ing.name ?? "");
+}
+
+/** Text nadpisu bez dvojtečky: „Na krém:“ → „Na krém“. */
+export function nazevNadpisu(ing: { name?: string | null }): string {
+  return (ing.name ?? "").trim().replace(/\s*:\s*$/, "");
+}
+
+/** Počet skutečných surovin (bez nadpisů skupin). */
+export function pocetSurovin(ingredients: Ingredient[] | null | undefined): number {
+  return (ingredients ?? []).filter((i) => !jeNadpis(i)).length;
+}
+
+/** Počet surovin pod nadpisem na indexu `index` (do dalšího nadpisu). */
+export function pocetVeSkupine(ingredients: Ingredient[], index: number): number {
+  let n = 0;
+  for (let i = index + 1; i < ingredients.length && !jeNadpis(ingredients[i]); i++) n++;
+  return n;
+}
+
+/** „5 surovin“, „1 surovina“, „3 suroviny“. */
+export function surovinText(n: number): string {
+  return n === 1 ? "1 surovina" : n >= 2 && n <= 4 ? `${n} suroviny` : `${n} surovin`;
+}
+
 export function parseIngredientsText(text: string): Ingredient[] {
   if (!text) return [];
   return text

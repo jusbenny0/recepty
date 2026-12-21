@@ -4,6 +4,9 @@
  *   npx tsx scripts/test-nakup.ts
  */
 import { jeDoma, nakupPolozky, nakupText, prepniDoma, stejnaSurovina } from "../src/lib/nakup";
+import { formatIngredientsToText, jeNadpis, nazevNadpisu, parseIngredientsText, pocetSurovin, scaleIngredients } from "../src/lib/ingredients";
+import { recipeKeys } from "../src/lib/ingredient-match";
+import { surovinyKroku } from "../src/lib/suroviny-kroku";
 
 let chyby = 0;
 function eq<T>(got: T, expected: T, msg: string) {
@@ -60,6 +63,31 @@ eq(
 eq(t6.includes("- 6 vajec"), true, "přepočtený a skloňovaný název v „Mám doma“");
 eq(t6.split("\n")[0], "Nákup na: Svíčková (6 porcí)", "nadpis s porcemi");
 eq(nakupText({ ...r, ingredients: [] }, 1), "Nákup na: Svíčková (1 porce)", "recept bez surovin");
+
+// ── skupiny surovin (Těsto:, Krém:), Adam 21. 12. ──
+const textSk = ["Těsto:", "250 g hladké mouky", "150 g másla", "2 žloutky", "Na krém:", "250 ml mléka", "200 g másla", "Poleva:"].join("\n");
+const sk = parseIngredientsText(textSk);
+eq(sk.map(jeNadpis), [true, false, false, false, true, false, false, true], "řádky s dvojtečkou bez množství jsou nadpisy");
+eq(formatIngredientsToText(sk), textSk, "text → suroviny → text zachová nadpisy (úprava receptu je nesmaže)");
+eq(nazevNadpisu(sk[4]), "Na krém", "nadpis se zobrazuje bez dvojtečky");
+eq(pocetSurovin(sk), 5, "nadpisy se nepočítají mezi suroviny");
+eq(pocetSurovin(parseIngredientsText("Těsto:\nKrém:")), 0, "recept jen z nadpisů nemá suroviny (server ho odmítne)");
+eq(jeNadpis({ name: "2 vejce na potření:", amount: "", unit: "" }), true, "jen podle tvaru: bez množství a s dvojtečkou");
+eq(jeNadpis(parseIngredientsText("2 vejce na potření:")[0]), false, "s množstvím to nadpis není");
+eq(jeNadpis({ name: "sůl", amount: "", unit: "" }), false, "surovina bez množství a bez dvojtečky není nadpis");
+eq(scaleIngredients(sk, 8, 4).filter(jeNadpis).map((i) => i.name), ["Těsto:", "Na krém:", "Poleva:"], "přepočet porcí nadpisy nemění");
+eq(recipeKeys({ ingredients: [{ name: "Krém:" }, { name: "mléko" }] }).has("krem"), false, "nadpis „Krém:“ není klíč pro hledání „Co máte doma“");
+eq(surovinyKroku("Na krém uvaříme mléko.", sk), [5], "krok „Na krém…“ neoznačí nadpis, jen mléko (index 5)");
+const rSk = { title: "Řezy", ingredients: sk, baseServings: 4 };
+eq(nakupPolozky(rSk, 4).map((p) => [p.index, p.skupina]), [[1, "Těsto"], [2, "Těsto"], [3, "Těsto"], [5, "Na krém"], [6, "Na krém"]], "položky nákupu mají skupinu a původní index, nadpisy nejsou položky");
+eq(
+  nakupText(rSk, 4, ["mléko"]),
+  ["Nákup na: Řezy (4 porce)", "", "Těsto:", "- 250 g hladké mouky", "- 150 g másla", "- 2 žloutky", "", "Na krém:", "- 200 g másla", "", "Mám doma:", "- 250 ml mléka"].join("\n"),
+  "nákup po skupinách, prázdná skupina „Poleva“ vynechaná, „Mám doma“ na konci bez skupin"
+);
+const bez = [{ name: "mouka", amount: "500", unit: "g" }, { name: "vejce", amount: "2", unit: "" }];
+eq(nakupText({ title: "X", ingredients: bez, baseServings: 4 }, 4), "Nákup na: X (4 porce)\n- 500 g mouka\n- 2 vejce", "recept bez skupin beze změny");
+eq(nakupPolozky({ title: "X", ingredients: bez, baseServings: 4 }, 4).every((p) => p.skupina === null), true, "bez skupin je skupina null");
 
 if (chyby) {
   console.log(`\n${chyby} chyb`);

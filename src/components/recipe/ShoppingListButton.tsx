@@ -8,13 +8,13 @@
  * „Mám doma“ se pamatuje u receptu v localStorage jako názvy surovin a porovnává přes klíče
  * (src/lib/nakup.ts), takže přežije přepočet porcí i variaci se stejnou surovinou.
  */
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Printer, Share2, ShoppingBasket, X } from "lucide-react";
 import type { Ingredient } from "@/db/schema";
 import { Button } from "@/components/ui/button";
 import { ActionRow } from "@/components/ui/action-list";
-import { ingredientLine, nakupNadpis, nakupPolozky, nakupText, prepniDoma, type NakupPolozka } from "@/lib/nakup";
+import { ingredientLine, nakupNadpis, nakupPolozky, nakupText, poSkupinach, prepniDoma, type NakupPolozka } from "@/lib/nakup";
 import { servingsText } from "@/lib/cooking-text";
 import { cn } from "@/lib/utils";
 
@@ -163,8 +163,18 @@ export function ShoppingListButton({
                 <p className="py-3 text-base text-ink-2">Recept nemá žádné suroviny.</p>
               ) : (
                 <ul className="grid grid-cols-[auto_1fr_auto] rounded-sm border border-rule bg-wash">
-                  {polozky.map((p) => (
-                    <NakupRadek key={p.index} polozka={p} onToggle={() => prepnout(p.name)} />
+                  {poSkupinach(polozky).map((sk) => (
+                    <React.Fragment key={`sk-${sk.polozky[0].index}`}>
+                      {/* skupina receptu (Těsto, Krém…), Adam 21. 12.: nákup rozdělený po skupinách */}
+                      {sk.skupina && (
+                        <li className="col-span-3 border-b-2 border-ink bg-paper px-3.5 pb-1.5 pt-4 font-heading text-[19px] font-semibold text-ink sm:px-4">
+                          {sk.skupina}
+                        </li>
+                      )}
+                      {sk.polozky.map((p) => (
+                        <NakupRadek key={p.index} polozka={p} onToggle={() => prepnout(p.name)} />
+                      ))}
+                    </React.Fragment>
                   ))}
                 </ul>
               )}
@@ -253,11 +263,16 @@ function ShoppingPrintSheet({ nadpis, koupit, mam }: { nadpis: string; koupit: N
   return (
     <article className="print-sheet print-sheet--nakup" aria-hidden="true">
       <h1 className="print-sheet__title">{nadpis}</h1>
-      <ul className="print-sheet__nakup">
-        {koupit.map((p) => (
-          <li key={p.index}>{ingredientLine(p.scaled)}</li>
-        ))}
-      </ul>
+      {poSkupinach(koupit).map((sk) => (
+        <React.Fragment key={`sk-${sk.polozky[0].index}`}>
+          {sk.skupina && <h2 className="print-sheet__h2">{sk.skupina}</h2>}
+          <ul className="print-sheet__nakup">
+            {sk.polozky.map((p) => (
+              <li key={p.index}>{ingredientLine(p.scaled)}</li>
+            ))}
+          </ul>
+        </React.Fragment>
+      ))}
       {mam.length > 0 && (
         <>
           <h2 className="print-sheet__h2">Mám doma</h2>

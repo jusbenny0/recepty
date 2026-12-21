@@ -15,6 +15,7 @@
 // Čistá funkce bez Reactu a DB (testy: scripts/test-suroviny-kroku.ts). Vrací indexy do
 // nepřepočtených surovin; zobrazují se přepočtené scaleIngredients(…)[i] (přepočet zachová pořadí).
 import { canon, keyInRecipe, stemCs, words } from "@/lib/ingredient-match";
+import { jeNadpis } from "@/lib/ingredients";
 import { GENERIC_WORDS, INGREDIENT_GROUPS } from "@/lib/ingredient-aliases";
 import { normalizeText } from "@/lib/utils";
 
@@ -77,7 +78,8 @@ function kliceSuroviny(name: string): Klice {
 /** Indexy surovin (do `ingredients`), které text kroku zmiňuje, v pořadí receptu. */
 export function surovinyKroku(krok: string, ingredients: { name: string }[]): number[] {
   const slova = words(krok);
-  const sur = (ingredients ?? []).map((ing) => kliceSuroviny(ing?.name ?? ''));
+  // nadpis skupiny („Krém:“) nemá klíče, jinak by ho krok „Na krém…“ označil; indexy zůstávají
+  const sur = (ingredients ?? []).map((ing) => kliceSuroviny(jeNadpis(ing) ? '' : ing?.name ?? ''));
   const hit = new Set<number>();
   if (slova.some((w) => MASO.has(w))) sur.forEach((s, i) => s.masita && hit.add(i));
   for (const w of slova) {

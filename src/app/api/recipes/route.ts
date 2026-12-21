@@ -5,7 +5,7 @@ import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { kontrolaFotky, kontrolaNovehoReceptu, kontrolaTextuReceptu } from "@/lib/kvoty";
 import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
-import { parseIngredientsText } from "@/lib/ingredients";
+import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
 import { visibleRecipeCondition } from "@/lib/recipe-access";
@@ -182,7 +182,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (ingredients.length === 0) {
+    if (pocetSurovin(ingredients) === 0) {
       return NextResponse.json(
         { error: "Zadejte alespoň jednu ingredienci" },
         { status: 400 }

@@ -10,7 +10,7 @@
  */
 import type { Ingredient } from "@/db/schema";
 import { keyInRecipe, parseTerm } from "@/lib/ingredient-match";
-import { scaleIngredients } from "@/lib/ingredients";
+import { jeNadpis, nazevNadpisu, scaleIngredients } from "@/lib/ingredients";
 import { servingsText } from "@/lib/cooking-text";
 
 /** „200 g hladká mouka“: množství, jednotka a název bez prázdných částí. */
@@ -59,18 +59,42 @@ export interface NakupPolozka {
   /** přepočtená surovina k zobrazení */
   scaled: Ingredient;
   doma: boolean;
+  /** nadpis skupiny („Těsto“), pod kterou surovina v receptu je; null u receptu bez skupin */
+  skupina: string | null;
 }
 
 /** Položky seznamu v pořadí receptu, přepočtené na `servings`. */
 export function nakupPolozky(r: NakupRecept, servings: number, doma: readonly string[] = []): NakupPolozka[] {
   const puvodni = r.ingredients ?? [];
   const items = scaleIngredients(puvodni, servings, r.baseServings || servings);
-  return items.map((scaled, index) => ({
-    index,
-    name: puvodni[index]?.name ?? scaled.name,
-    scaled,
-    doma: jeDoma(puvodni[index]?.name ?? scaled.name, doma),
-  }));
+  // nadpisy skupin (Těsto:, Krém:) nejsou položky, jen označí skupinu následujících surovin
+  let skupina: string | null = null;
+  const out: NakupPolozka[] = [];
+  items.forEach((scaled, index) => {
+    if (jeNadpis(puvodni[index] ?? scaled)) {
+      skupina = nazevNadpisu(puvodni[index] ?? scaled);
+      return;
+    }
+    out.push({
+      index,
+      name: puvodni[index]?.name ?? scaled.name,
+      scaled,
+      doma: jeDoma(puvodni[index]?.name ?? scaled.name, doma),
+      skupina,
+    });
+  });
+  return out;
+}
+
+/** Položky rozdělené po skupinách receptu (prázdné skupiny vynechá); recept bez skupin = jedna skupina s nadpisem null. */
+export function poSkupinach(polozky: NakupPolozka[]): { skupina: string | null; polozky: NakupPolozka[] }[] {
+  const out: { skupina: string | null; polozky: NakupPolozka[] }[] = [];
+  for (const p of polozky) {
+    const posledni = out[out.length - 1];
+    if (posledni && posledni.skupina === p.skupina) posledni.polozky.push(p);
+    else out.push({ skupina: p.skupina, polozky: [p] });
+  }
+  return out;
 }
 
 /** Nadpis seznamu: „Nákup na: Svíčková (6 porcí)“. */
@@ -83,7 +107,11 @@ export function nakupText(r: NakupRecept, servings: number, doma: readonly strin
   const polozky = nakupPolozky(r, servings, doma);
   const koupit = polozky.filter((p) => !p.doma);
   const mam = polozky.filter((p) => p.doma);
-  const out = [nakupNadpis(r.title, servings), ...koupit.map((p) => `- ${ingredientLine(p.scaled)}`)];
+  const out = [nakupNadpis(r.title, servings)];
+  for (const sk of poSkupinach(koupit)) {
+    if (sk.skupina) out.push("", `${sk.skupina}:`);
+    out.push(...sk.polozky.map((p) => `- ${ingredientLine(p.scaled)}`));
+  }
   if (mam.length) out.push("", "Mám doma:", ...mam.map((p) => `- ${ingredientLine(p.scaled)}`));
   return out.join("\n");
 }

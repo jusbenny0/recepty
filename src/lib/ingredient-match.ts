@@ -8,7 +8,7 @@
  * Klíče receptu se berou jen ze surovin receptu, ne z názvu ani postupu.
  */
 import { normalizeText } from "@/lib/utils";
-import { UNITS } from "@/lib/ingredients";
+import { UNITS, jeNadpis } from "@/lib/ingredients";
 import {
   FILLER_WORDS,
   GENERIC_WORDS,
@@ -166,6 +166,7 @@ export interface IndexedRecipe<R extends MatchableRecipe = MatchableRecipe> {
 export function recipeKeys(recipe: { ingredients: { name: string }[] }): Set<string> {
   const keys = new Set<string>();
   for (const ing of recipe.ingredients ?? []) {
+    if (jeNadpis(ing)) continue; // nadpis skupiny („Krém:“) není surovina
     for (const k of phraseKeys(words(ing?.name ?? ""))) keys.add(k);
   }
   return keys;
@@ -291,6 +292,7 @@ export function completions(q: string, recipes: { recipe: MatchableRecipe; keys:
   for (const rec of recipes) {
     for (const k of rec.keys) counts.set(k, (counts.get(k) ?? 0) + 1);
     for (const ing of rec.recipe.ingredients ?? []) {
+      if (jeNadpis(ing)) continue;
       for (const raw of (ing?.name ?? "").toLowerCase().split(/[^\p{L}]+/u)) {
         const w = normalizeText(raw);
         if (!w || FILLERS.has(w) || UNIT_WORDS.has(w)) continue;

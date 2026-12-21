@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { jeNadpis, nazevNadpisu } from "@/lib/ingredients";
 import { notFound } from "next/navigation";
 import type { Ingredient } from "@/db/schema";
 import { getSharedRecipe, shareUrl } from "@/lib/shares";
@@ -84,6 +85,13 @@ export default async function SharedRecipePage({ params }: Params) {
             <h2 className="mb-4 text-xl font-semibold text-ink">Suroviny</h2>
             <ul className="divide-y divide-rule">
               {ingredients.map((i, idx) => {
+                if (jeNadpis(i)) {
+                  return (
+                    <li key={idx} className="border-b-2 border-ink pb-1.5 pt-6 text-[19px] font-semibold text-ink first:pt-0">
+                      {nazevNadpisu(i)}
+                    </li>
+                  );
+                }
                 const l = ingredientLine(i);
                 return (
                   <li key={idx} className="flex gap-4 py-2.5 text-[17px] text-ink">

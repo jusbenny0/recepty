@@ -149,6 +149,21 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
   };
 
+  const pridatSkupinu = () => {
+    const nazev = "Název skupiny";
+    const zaklad = ingredientsText.replace(/\s+$/, "");
+    const text = `${zaklad}${zaklad ? "\n" : ""}${nazev}:\n`;
+    setIngredientsText(text);
+    const start = text.length - nazev.length - 2;
+    // až po vykreslení nového textu (setTimeout, ne requestAnimationFrame: ten ve skryté kartě nepoběží)
+    setTimeout(() => {
+      const el = document.getElementById("ingredients") as HTMLTextAreaElement | null;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start, start + nazev.length);
+    }, 0);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -404,7 +419,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <Label htmlFor="ingredients">
             Ingredience <span className="text-danger">*</span>
           </Label>
-          <p className="text-base text-ink-3">jedna surovina na řádek, např. 500 g mouky</p>
+          <p className="text-base text-ink-3">
+            Jedna surovina na řádek, např. 500 g mouky.
+            <br />
+            Skupinu (těsto, krém, poleva) začněte řádkem s dvojtečkou, třeba <strong className="font-semibold text-ink-2">Krém:</strong>
+          </p>
           <Textarea
             id="ingredients"
             placeholder={"500 g hladké mouky\n2 vejce\n250 ml mléka\nšpetka soli"}
@@ -415,6 +434,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             className="nums leading-relaxed bg-paper"
             required
           />
+          {/* skupiny surovin (Adam 21. 12.): připíše řádek „Název skupiny:“ a označí ho k přepsání */}
+          <button
+            type="button"
+            onClick={pridatSkupinu}
+            className="inline-flex min-h-[44px] cursor-pointer items-center px-1 text-base font-semibold text-green underline-offset-4 hover:underline"
+          >
+            + Přidat skupinu
+          </button>
         </div>
       </Section>
 
