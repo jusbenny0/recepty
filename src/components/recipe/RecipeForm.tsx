@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
 import { getPhotoUrl } from "@/lib/photo-utils";
+import { chybaZOdpovedi, pripravitFotku } from "@/lib/pripravit-fotku";
 import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, normalizeText } from "@/lib/utils";
 
@@ -132,9 +133,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     .filter((t) => (tagInput.trim() ? normalizeText(t).includes(normalizeText(tagInput)) : true))
     .slice(0, 8);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const vybrana = e.target.files?.[0];
+    if (vybrana) {
+      // HEIC z galerie iOS a velké fotky převede prohlížeč na menší JPEG (src/lib/pripravit-fotku.ts)
+      const file = await pripravitFotku(vybrana);
       if (file.size > 10 * 1024 * 1024) {
         setErrorMessage("Fotka je příliš velká. Maximální povolená velikost je 10 MB.");
         return;
@@ -205,11 +208,10 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         body: formData,
       });
 
-      const data = await res.json();
-
       if (!res.ok) {
-        throw new Error(data.error || "Při ukládání receptu došlo k chybě.");
+        throw new Error(await chybaZOdpovedi(res, "Při ukládání receptu došlo k chybě."));
       }
+      const data = await res.json();
 
       router.push(`/recepty/${data.id}`);
       router.refresh();
@@ -350,7 +352,6 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                   id="photo-input"
                   type="file"
                   accept="image/*"
-                  capture="environment"
                   className="sr-only"
                   onChange={handleFileChange}
                 />

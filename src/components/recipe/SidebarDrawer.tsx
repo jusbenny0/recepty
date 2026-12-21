@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { X, Search, Heart, Users } from "lucide-react";
-import { tagKeys, tagLabel } from "@/lib/tag-labels";
-import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
+import { X, Search, Heart } from "lucide-react";
+import { tagKeys } from "@/lib/tag-labels";
+import { compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
 export interface SidebarRecipe {
@@ -20,7 +20,7 @@ interface SidebarDrawerProps {
   open: boolean;
   onClose: () => void;
   recipes: SidebarRecipe[];
-  /** D5: popisek filtru „recepty ze skupin“: název jediné skupiny účtu (Rodina), při víc skupinách „Skupiny“ */
+  /** Nepoužívá se (filtry jsou od 21. 12. jen na hlavní stránce). D5: popisek filtru „recepty ze skupin“: název jediné skupiny účtu (Rodina), při víc skupinách „Skupiny“ */
   groupFilterLabel?: string;
 }
 
@@ -33,11 +33,8 @@ function normalize(s: string): string {
  * Vysouvací sidebar (klik na logo) — obsah kuchařky: hledání, filtry (štítky, oblíbené,
  * rodinné/soukromé) a prokliky na všechny recepty.
  */
-export function SidebarDrawer({ open, onClose, recipes, groupFilterLabel = "Rodina" }: SidebarDrawerProps) {
+export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
   const [query, setQuery] = useState("");
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [onlyFav, setOnlyFav] = useState(false);
-  const [onlyPublic, setOnlyPublic] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -93,43 +90,19 @@ export function SidebarDrawer({ open, onClose, recipes, groupFilterLabel = "Rodi
     };
   }, [open, onClose]);
 
-  // Štítky podle klíče (tagKey), aby „bez-masa“ a „Bezmasé“ ze starých dat nebyly dva filtry
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    normalized.forEach(({ keys }) => keys.forEach((k) => set.add(k)));
-    return Array.from(set).sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), "cs"));
-  }, [normalized]);
-
-  // Počty receptů per tag (badge na štítcích) — předpočítané
-  const tagCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    normalized.forEach(({ keys }) => keys.forEach((k) => map.set(k, (map.get(k) ?? 0) + 1)));
-    return map;
-  }, [normalized]);
-
+  // Zpětná vazba 21. 12.: štítky a rychlé filtry jsou na hlavní stránce, tady jen obsah a hledání
+  // (hledá se v názvu i ve štítcích).
   const filtered = useMemo(() => {
     const q = normalize(query);
     return normalized
-      .filter(({ r, title, tags, keys }) => {
-        if (onlyFav && !r.is_favorite) return false;
-        if (onlyPublic && r.visibility === "private") return false;
-        if (selectedTag && !keys.includes(selectedTag)) return false;
-        if (q && !(title.includes(q) || tags.some((t) => t.includes(q)))) return false;
-        return true;
-      })
+      .filter(({ title, tags }) => !q || title.includes(q) || tags.some((t) => t.includes(q)))
       .map(({ r }) => r)
       // Abecedně jako v kuchařské knize (české řazení, bez ohledu na diakritiku/háčky)
       .sort((a, b) => compareRecipeTitles(a.title, b.title));
-  }, [normalized, query, selectedTag, onlyFav, onlyPublic]);
+  }, [normalized, query]);
 
-  const hasFilters = Boolean(query || selectedTag || onlyFav || onlyPublic);
-
-  const resetFilters = useCallback(() => {
-    setQuery("");
-    setSelectedTag(null);
-    setOnlyFav(false);
-    setOnlyPublic(false);
-  }, []);
+  const hasFilters = Boolean(query);
+  const resetFilters = useCallback(() => setQuery(""), []);
 
   // Keyboard navigation: ↑/↓ přes položky, Enter otevírá (Link je sám focusable)
   const listRef = useRef<HTMLOListElement>(null);
@@ -205,80 +178,20 @@ export function SidebarDrawer({ open, onClose, recipes, groupFilterLabel = "Rodi
               </button>
             )}
           </div>
-          {/* Rychlé filtry */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setOnlyFav((v) => !v)}
-              aria-pressed={onlyFav}
-              className={cn(
-                "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
-                onlyFav ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
-              )}
-            >
-              <Heart className={cn("h-4 w-4", onlyFav && "fill-white")} />
-              Oblíbené
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnlyPublic((v) => !v)}
-              aria-pressed={onlyPublic}
-              className={cn(
-                "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
-                onlyPublic ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
-              )}
-            >
-              <Users className="h-4 w-4 shrink-0" />
-              <span className="max-w-[16ch] truncate">{groupFilterLabel}</span>
-            </button>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="min-h-[44px] px-1 text-sm font-semibold text-green hover:underline cursor-pointer"
-              >
-                Zrušit
-              </button>
-            )}
-          </div>
-          {/* Štítky s počty */}
-          {allTags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {allTags.map((tag) => {
-                const active = selectedTag === tag;
-                const count = tagCounts.get(tag) ?? 0;
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setSelectedTag(active ? null : tag)}
-                    aria-pressed={active}
-                    className={cn(
-                      "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3 text-sm font-semibold transition-colors cursor-pointer",
-                      active ? "border-green bg-green text-white" : "border-line bg-wash text-ink-2 hover:bg-rule-strong"
-                    )}
-                  >
-                    {tagLabel(tag)}
-                    <span className={cn("nums text-sm font-normal", active ? "text-white" : "text-ink-3")}>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Seznam receptů: číslovaný rejstřík */}
         <nav className="flex-1 overflow-y-auto overscroll-contain px-4 py-2" aria-label="Recepty v obsahu">
           {filtered.length === 0 ? (
             <div className="space-y-2 py-8 text-center">
-              <p className="text-sm text-ink-3">Nic neodpovídá filtru.</p>
+              <p className="text-sm text-ink-3">Nic neodpovídá hledání.</p>
               {hasFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
                   className="min-h-[44px] text-sm font-semibold text-green hover:underline cursor-pointer"
                 >
-                  Zrušit filtry
+                  Zrušit hledání
                 </button>
               )}
             </div>

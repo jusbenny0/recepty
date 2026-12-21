@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { chybaZOdpovedi, pripravitFotku } from "@/lib/pripravit-fotku";
 
 interface Props {
   recipeId: number;
@@ -44,11 +45,11 @@ export function VariationPanel({ recipeId, baseIngredients, variations, selected
   const save = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
     const form = new FormData(); form.set("name", name); form.set("description", description); form.set("instructions_override", instructions); form.set("changes", JSON.stringify(changes));
-    if (photo) form.set("photo", photo);
+    if (photo) form.set("photo", await pripravitFotku(photo));
     const existing = editing !== "new" && editing ? editing : null;
     const response = await fetch(existing ? `/api/recipes/${recipeId}/variations/${existing.id}` : `/api/recipes/${recipeId}/variations`, { method: existing ? "PATCH" : "POST", body: form });
+    if (!response.ok) { setError(await chybaZOdpovedi(response, "Variaci se nepodařilo uložit")); setBusy(false); return; }
     const data = await response.json(); setBusy(false);
-    if (!response.ok) { setError(data.error || "Variaci se nepodařilo uložit"); return; }
     const next = existing ? variations.map((item) => item.id === data.id ? data : item) : [...variations, data];
     onChange(next); onSelect(data.id); setEditing(null);
   };

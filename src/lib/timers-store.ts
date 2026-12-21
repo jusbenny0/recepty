@@ -93,35 +93,83 @@ function ensureHydrated() {
   if (hydrated || !isBrowser()) return;
   hydrated = true;
   timers = loadFromStorage();
+  // Na pozadí (zamčený displej, jiná appka) prohlížeč časovač zpomalí nebo zastaví: po návratu hned zkontrolovat.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      if (audioCtx?.state === "suspended") audioCtx.resume().catch(() => {});
+      checkDue();
+      ensureTicking();
+    }
+  });
 }
 
-// Web Audio: krátký tón 3× za sebou. Jeden společný tón i při více
-// současně doběhlých minutkách (voláno jednou z checkDue()).
-function playBeep() {
-  if (!isBrowser()) return;
+// Zvuk (zpětná vazba z iPadu 21. 12.: „co se stane, až to dojede?“). iOS Safari pustí Web Audio jen z kontextu,
+// který vznikl nebo se odemkl při dotyku uživatele; kontext vytvořený až při doběhnutí zůstane potichu. Proto se
+// jeden společný kontext odemkne při spuštění minutky (startTimer/resumeTimer = klepnutí) a při doběhnutí se jen
+// použije. `navigator.audioSession.type = "playback"` (Safari 16.4+) pustí tón i s přepínačem ticha.
+// Tón se opakuje, dokud minutku nepotvrdíte (nejdéle REPEAT_MAX_MS). Vibrace iOS neumí (jen Android).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let audioCtx: any = null;
+let repeatHandle: ReturnType<typeof setInterval> | null = null;
+let repeatStartedAt = 0;
+const REPEAT_EVERY_MS = 4000;
+const REPEAT_MAX_MS = 2 * 60 * 1000;
+
+function getAudioCtx() {
+  if (!isBrowser()) return null;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const AudioCtx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    for (let i = 0; i < BEEP_COUNT; i++) {
-      const startAt = ctx.currentTime + (i * BEEP_GAP_MS) / 1000;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      osc.type = "sine";
-      gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.35, startAt + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startAt);
-      osc.stop(startAt + 0.2);
+    if (!audioCtx) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const AudioCtx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const session = (navigator as any).audioSession;
+      if (session && "type" in session) session.type = "playback";
+      audioCtx = new AudioCtx();
     }
-    const totalMs = BEEP_GAP_MS * BEEP_COUNT + 400;
-    window.setTimeout(() => ctx.close().catch(() => {}), totalMs);
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
   } catch {
-    // ignore (Audio API nedostupné nebo blokované)
+    return null;
+  }
+}
+
+/** Volat z klepnutí uživatele: odemkne zvuk pro pozdější tón (tichý krátký buffer). */
+export function unlockAudio() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch {
+    // ignore
+  }
+}
+
+function beepOnce() {
+  const ctx = getAudioCtx();
+  if (ctx) {
+    try {
+      for (let i = 0; i < BEEP_COUNT; i++) {
+        const startAt = ctx.currentTime + 0.05 + (i * BEEP_GAP_MS) / 1000;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        osc.type = "sine";
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.5, startAt + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + 0.25);
+      }
+    } catch {
+      // ignore (Audio API nedostupné nebo blokované)
+    }
   }
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -130,6 +178,26 @@ function playBeep() {
   } catch {
     // ignore
   }
+}
+
+// Tón hned a pak každé 4 s, dokud je nějaká minutka doběhlá a nepotvrzená.
+function playBeep() {
+  if (!isBrowser()) return;
+  beepOnce();
+  if (repeatHandle) return;
+  repeatStartedAt = Date.now();
+  repeatHandle = setInterval(() => {
+    if (!hasUnacked() || Date.now() - repeatStartedAt > REPEAT_MAX_MS) {
+      stopRepeat();
+      return;
+    }
+    beepOnce();
+  }, REPEAT_EVERY_MS);
+}
+
+function stopRepeat() {
+  if (repeatHandle) clearInterval(repeatHandle);
+  repeatHandle = null;
 }
 
 function updateDocumentTitle() {
@@ -185,6 +253,7 @@ function ensureTicking() {
 
 function setTimers(next: TimerRecord[]) {
   timers = next;
+  if (!hasUnacked()) stopRepeat();
   persist();
   checkDue();
   updateDocumentTitle();
@@ -224,6 +293,7 @@ export function startTimer(
   sourceKey?: string
 ): string {
   ensureHydrated();
+  unlockAudio();
   const id = genId();
   const now = Date.now();
   const record: TimerRecord = {
@@ -254,6 +324,7 @@ export function pauseTimer(id: string) {
 
 export function resumeTimer(id: string) {
   ensureHydrated();
+  unlockAudio();
   const now = Date.now();
   setTimers(
     timers.map((t) =>
