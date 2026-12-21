@@ -6,6 +6,8 @@ import { X, Search, Heart } from "lucide-react";
 import { tagKeys } from "@/lib/tag-labels";
 import { compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { pismenaMrizky, pismenoNazvu } from "@/lib/pismeno";
+import { cn } from "@/lib/utils";
 
 export interface SidebarRecipe {
   id: number;
@@ -101,11 +103,30 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       .sort((a, b) => compareRecipeTitles(a.title, b.title));
   }, [normalized, query]);
 
+  // Abecední rejstřík (sestra 21. 12.): oddíly podle písmena bez diakritiky, mřížka „Skočit na písmeno“.
+  const oddily = useMemo(() => {
+    const map = new Map<string, SidebarRecipe[]>();
+    filtered.forEach((r) => {
+      const p = pismenoNazvu(r.title);
+      map.set(p, [...(map.get(p) ?? []), r]);
+    });
+    // pořadí oddílů A–Z, „#“ na konec; uvnitř zůstává české řazení z `filtered`
+    return Array.from(map.entries()).sort(([a], [b]) => (a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b)));
+  }, [filtered]);
+  const pocty = useMemo(() => new Map(oddily.map(([p, list]) => [p, list.length])), [oddily]);
+  const navRef = useRef<HTMLElement>(null);
+  const [aktivni, setAktivni] = useState<string | null>(null);
+  const skocNa = (p: string) => {
+    setAktivni(p);
+    const el = navRef.current?.querySelector<HTMLElement>(`[data-pismeno="${p}"]`);
+    if (el && navRef.current) navRef.current.scrollTo({ top: el.offsetTop, behavior: "smooth" }); // nav je relative = offsetParent
+  };
+
   const hasFilters = Boolean(query);
   const resetFilters = useCallback(() => setQuery(""), []);
 
   // Keyboard navigation: ↑/↓ přes položky, Enter otevírá (Link je sám focusable)
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const onListKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -178,10 +199,37 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               </button>
             )}
           </div>
+          {!query && (
+            <div className="mt-3">
+              <p className="mb-2 text-sm font-semibold text-ink-3">Skočit na písmeno</p>
+              <div className="grid grid-cols-7 gap-1.5">
+                {pismenaMrizky(pocty).map((p) => {
+                  const ma = (pocty.get(p) ?? 0) > 0;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      disabled={!ma}
+                      onClick={() => skocNa(p)}
+                      aria-label={ma ? `Recepty na ${p}` : `Na ${p} není žádný recept`}
+                      className={cn(
+                        "h-11 rounded-sm border-[1.5px] text-lg font-bold transition-colors",
+                        !ma && "cursor-default border-rule bg-transparent font-normal text-ink-3/50",
+                        ma && aktivni === p && "cursor-pointer border-green bg-green text-white",
+                        ma && aktivni !== p && "cursor-pointer border-line bg-wash text-ink hover:bg-rule-strong"
+                      )}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Seznam receptů: číslovaný rejstřík */}
-        <nav className="flex-1 overflow-y-auto overscroll-contain px-4 py-2" aria-label="Recepty v obsahu">
+        <nav ref={navRef} className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-2" aria-label="Recepty v obsahu">
           {filtered.length === 0 ? (
             <div className="space-y-2 py-8 text-center">
               <p className="text-sm text-ink-3">Nic neodpovídá hledání.</p>
@@ -196,27 +244,38 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               )}
             </div>
           ) : (
-            <ol ref={listRef} onKeyDown={onListKeyDown}>
-              {filtered.map((r, idx) => (
-                <li key={r.id}>
-                  <Link
-                    href={`/recepty/${r.id}`}
-                    onClick={onClose}
-                    className="group flex min-h-[44px] items-center gap-3 rounded-sm py-2 px-2 -mx-2 hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
-                  >
-                    <span className="w-6 shrink-0 text-right text-sm tabular-nums text-ink-3">
-                      {idx + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-heading text-base font-semibold text-ink group-hover:underline underline-offset-2">
-                      {r.title}
-                    </span>
-                    {r.is_favorite && (
-                      <Heart className="h-4 w-4 shrink-0 fill-heart text-heart" aria-label="Oblíbený" />
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ol>
+            <div ref={listRef} onKeyDown={onListKeyDown}>
+              {oddily.map(([p, list]) => {
+                const zacatek = filtered.indexOf(list[0]);
+                return (
+                  <section key={p} data-pismeno={p} aria-label={`Písmeno ${p}`}>
+                    <h3 className="sticky top-0 z-10 flex items-baseline gap-2 border-b-[1.5px] border-ink bg-paper pb-1 pt-2 font-heading text-2xl font-bold text-ink">
+                      {p}
+                      <span className="text-sm font-normal text-ink-3">{list.length}</span>
+                    </h3>
+                    <ol start={zacatek + 1}>
+                      {list.map((r, i) => (
+                        <li key={r.id}>
+                          <Link
+                            href={`/recepty/${r.id}`}
+                            onClick={onClose}
+                            className="group flex min-h-[44px] items-center gap-3 rounded-sm py-2 px-2 -mx-2 hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+                          >
+                            <span className="w-6 shrink-0 text-right text-sm tabular-nums text-ink-3">{zacatek + i + 1}</span>
+                            <span className="min-w-0 flex-1 truncate font-heading text-base font-semibold text-ink group-hover:underline underline-offset-2">
+                              {r.title}
+                            </span>
+                            {r.is_favorite && (
+                              <Heart className="h-4 w-4 shrink-0 fill-heart text-heart" aria-label="Oblíbený" />
+                            )}
+                          </Link>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                );
+              })}
+            </div>
           )}
         </nav>
       </aside>
