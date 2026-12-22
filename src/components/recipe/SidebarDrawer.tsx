@@ -199,33 +199,6 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
               </button>
             )}
           </div>
-          {!query && (
-            <div className="mt-3">
-              <p className="mb-2 text-sm font-semibold text-ink-3">Skočit na písmeno</p>
-              <div className="grid grid-cols-7 gap-1.5">
-                {pismenaMrizky(pocty).map((p) => {
-                  const ma = (pocty.get(p) ?? 0) > 0;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      disabled={!ma}
-                      onClick={() => skocNa(p)}
-                      aria-label={ma ? `Recepty na ${p}` : `Na ${p} není žádný recept`}
-                      className={cn(
-                        "h-11 rounded-sm border-[1.5px] text-lg font-bold transition-colors",
-                        !ma && "cursor-default border-rule bg-transparent font-normal text-ink-3/50",
-                        ma && aktivni === p && "cursor-pointer border-green bg-green text-white",
-                        ma && aktivni !== p && "cursor-pointer border-line bg-wash text-ink hover:bg-rule-strong"
-                      )}
-                    >
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Seznam receptů: číslovaný rejstřík */}
@@ -278,6 +251,35 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
             </div>
           )}
         </nav>
+
+        {/* Abeceda pod seznamem (sestra 22. 12.): drží u spodního okraje, seznam nad ní roluje sám */}
+        {!query && (
+          <div className="shrink-0 border-t-[1.5px] border-rule px-4 pb-3 pt-3">
+            <p className="mb-2 text-sm font-semibold text-ink-3">Skočit na písmeno</p>
+            <div className="grid grid-cols-7 gap-1.5">
+              {pismenaMrizky(pocty).map((p) => {
+                const ma = (pocty.get(p) ?? 0) > 0;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    disabled={!ma}
+                    onClick={() => skocNa(p)}
+                    aria-label={ma ? `Recepty na ${p}` : `Na ${p} není žádný recept`}
+                    className={cn(
+                      "h-11 rounded-sm border-[1.5px] text-lg font-bold transition-colors",
+                      !ma && "cursor-default border-rule bg-transparent font-normal text-ink-3/50",
+                      ma && aktivni === p && "cursor-pointer border-green bg-green text-white",
+                      ma && aktivni !== p && "cursor-pointer border-line bg-wash text-ink hover:bg-rule-strong"
+                    )}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </aside>
     </>
   );
