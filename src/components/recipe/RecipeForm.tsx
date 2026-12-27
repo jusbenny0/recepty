@@ -234,7 +234,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
 
     if (prvniChyba) {
-      setErrorMessage(`Recept je uložený, ale některé fotky se nenahrály: ${prvniChyba} Zkuste uložit znovu, nebo je odeberte.`);
+      setErrorMessage(`Recept je uložený, ale některé fotky se nenahrály: ${prvniChyba.replace(/([^.!?])$/, "$1.")} Zkuste uložit znovu, nebo je odeberte.`);
       return false;
     }
     const order = next.flatMap((p) => (p.key ? [p.key] : []));

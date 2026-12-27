@@ -30,7 +30,7 @@ interface PhotosFieldProps {
 }
 
 const AKCE =
-  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm border-[1.5px] border-line bg-paper px-2 text-center text-base font-semibold leading-tight text-ink transition-colors hover:bg-rule-strong/30 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex min-h-[44px] items-center justify-center gap-1 rounded-sm border-[1.5px] border-line bg-paper px-1 text-center text-base font-semibold leading-tight text-ink transition-colors hover:bg-rule-strong/30 disabled:pointer-events-none disabled:opacity-40";
 
 /** Fotky receptu ve formuláři: velký náhled vybrané, miniatury v pořadí a akce pro vybranou. První je hlavní. */
 export function PhotosField({ items, selectedId, placeholderUrl, preparing, disabled, onSelect, onMove, onRemove, onAdd }: PhotosFieldProps) {
