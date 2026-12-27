@@ -14,6 +14,7 @@
  *   návratu na starší build), převod public → group (se skupinou) / private (bez skupiny), záznam 'd2-viditelnost-skupina'.
  * - D5 (docs/PRODUKCE.md kap. 4): sloupec "user".last_group_id (výchozí skupina nového receptu).
  * - D6 (docs/PRODUKCE.md kap. 6): sloupce recipes.author_name (snímek autora po smazání účtu, O2) a "user".terms_accepted_at.
+ * - sloupec recipes.step_ingredients (ruční přiřazení surovin ke krokům postupu).
  *
  * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
@@ -84,6 +85,8 @@ export async function migrateAppka(
       ADD COLUMN IF NOT EXISTS prep_minutes integer,
       ADD COLUMN IF NOT EXISTS photo_placeholder boolean NOT NULL DEFAULT false;
   `);
+  // ruční přiřazení surovin ke krokům (lib/vazby-kroku.ts); NULL = automatický odhad
+  await client.query(`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS step_ingredients jsonb`);
   // zdroj fotky z webu (scripts/fotky-z-webu.ts); NULL = vlastní nebo zástupná fotka
   await client.query(`
     ALTER TABLE recipes
