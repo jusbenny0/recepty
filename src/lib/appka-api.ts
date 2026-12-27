@@ -9,6 +9,8 @@ import { requireAuthorizedSession } from "@/lib/auth-access";
 import { visibleRecipeSql } from "@/lib/recipe-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING, type CookingInfo } from "@/lib/cooking";
 import { SkupinaChyba } from "@/lib/skupiny";
+import { listPhotosFor } from "@/lib/recipe-photos";
+import type { RecipePhoto } from "@/lib/photo-utils";
 
 export const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -102,6 +104,8 @@ export interface ApiRecipe {
   /** stránka zdroje fotky doplněné z webu a „autor, licence“; jinak null */
   photo_source: string | null;
   photo_credit: string | null;
+  /** všechny fotky, hlavní první; recept se zástupným obrázkem má prázdný seznam */
+  photos: RecipePhoto[];
   tags: string[];
   servings: number;
   prep_minutes: number | null;
@@ -129,7 +133,11 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
      WHERE r.id = ANY($1::int[]) AND ${visibleRecipeSql("r", "$2")}`,
     [ids, userId]
   );
-  const [cooking, prefs] = await Promise.all([getCookingInfo(ids, userId, now), getPreferences(ids, userId)]);
+  const [cooking, prefs, photos] = await Promise.all([
+    getCookingInfo(ids, userId, now),
+    getPreferences(ids, userId),
+    listPhotosFor(res.rows.map((r) => r.id)),
+  ]);
   const byId = new Map<number, ApiRecipe>();
   for (const r of res.rows) {
     byId.set(r.id, {
@@ -142,6 +150,7 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
       photo_placeholder: Boolean(r.photo_placeholder),
       photo_source: r.photo_source ?? null,
       photo_credit: r.photo_credit ?? null,
+      photos: photos.get(r.id) ?? [],
       tags: r.tags ?? [],
       servings: r.servings,
       prep_minutes: r.prep_minutes,

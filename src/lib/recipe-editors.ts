@@ -1,9 +1,15 @@
 /**
  * Editoři receptu a kopie receptu (oprávnění v recipe-access.ts).
  */
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
+import type { PoolClient } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { db, pool } from "@/db";
-import { recipes, recipeVariations, user as userTable } from "@/db/schema";
+import * as schema from "@/db/schema";
+import { recipePhotos, recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { uklidFotky } from "@/lib/trash";
+import { vejdeSeDoKvoty } from "@/lib/kvoty";
+import type { RecipePhoto } from "@/lib/photo-utils";
 import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { defaultGroupIdFor } from "@/lib/skupiny";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
@@ -114,6 +120,21 @@ export async function getMyCopyId(recipeId: number, viewerId: string): Promise<n
   return res.rows[0]?.id ?? null;
 }
 
+async function zeSnimku<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const vysledek = await fn(c);
+    await c.query("COMMIT");
+    return vysledek;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
 /**
  * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
  * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
@@ -123,30 +144,57 @@ export async function getMyCopyId(recipeId: number, viewerId: string): Promise<n
 export async function copyRecipe(
   sourceId: number,
   viewer: AccessViewer,
-): Promise<{ id: number } | "forbidden" | null> {
-  const [source] = await db.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
-  if (!source) return null;
-  const access = await getRecipeAccess(source, viewer);
-  if (!access.canView) return null;
-  if (!access.canCopy) return "forbidden";
+): Promise<{ id: number } | "forbidden" | "quota" | null> {
+  // Práva i obsah z jednoho snímku: co autor změní po ověření práv (zneveřejní a přidá fotku), se do kopie nedostane.
+  const nacteno = await zeSnimku(async (c) => {
+    const d = drizzle(c, { schema });
+    const [source] = await d.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
+    if (!source) return null;
+    const access = await getRecipeAccess(source, viewer, c);
+    if (!access.canView) return null;
+    if (!access.canCopy) return "forbidden" as const;
 
-  const [owner] = source.user_id
-    ? await db
-        .select({ username: userTable.username, displayUsername: userTable.displayUsername })
-        .from(userTable)
-        .where(eq(userTable.id, source.user_id))
-        .limit(1)
-    : [];
-  const variations = await db
-    .select()
-    .from(recipeVariations)
-    .where(eq(recipeVariations.recipe_id, sourceId))
-    .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+    const [owner] = source.user_id
+      ? await d
+          .select({ username: userTable.username, displayUsername: userTable.displayUsername })
+          .from(userTable)
+          .where(eq(userTable.id, source.user_id))
+          .limit(1)
+      : [];
+    const variations = await d
+      .select()
+      .from(recipeVariations)
+      .where(eq(recipeVariations.recipe_id, sourceId))
+      .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+    const fotky = await c.query<RecipePhoto>(
+      `SELECT photo_key, photo_source, photo_credit FROM recipe_photos WHERE recipe_id = $1 ORDER BY sort_order, id`,
+      [sourceId]
+    );
+    return { source, owner, variations, extras: fotky.rows.filter((f) => f.photo_key !== source.photo_key) };
+  });
+  if (nacteno === null || nacteno === "forbidden") return nacteno;
+  const { source, owner, variations, extras } = nacteno;
 
   const created: string[] = [];
   try {
     let photoKey = await copyPhotoFile(source.photo_key, { userId: viewer.id, placeholder: source.photo_placeholder });
     let placeholder = source.photo_placeholder;
+    let credit = { photo_source: source.photo_source, photo_credit: source.photo_credit };
+    if (photoKey) created.push(photoKey);
+    const extraCopies: RecipePhoto[] = [];
+    for (const extra of extras) {
+      const key = await copyPhotoFile(extra.photo_key, { userId: viewer.id });
+      if (!key) continue;
+      created.push(key);
+      extraCopies.push({ ...extra, photo_key: key });
+    }
+    // chybí-li soubor hlavní fotky, povýší se první další
+    const promoted = photoKey ? undefined : extraCopies.shift();
+    if (promoted) {
+      photoKey = promoted.photo_key;
+      placeholder = false;
+      credit = { photo_source: promoted.photo_source, photo_credit: promoted.photo_credit };
+    }
     if (!photoKey) {
       // zdrojový soubor chybí: kopie dostane zástupnou fotku
       photoKey = await processAndSavePhoto(
@@ -154,8 +202,8 @@ export async function copyRecipe(
         { userId: viewer.id, placeholder: true }
       );
       placeholder = true;
+      created.push(photoKey);
     }
-    created.push(photoKey);
     const variationPhotos = new Map<number, string | null>();
     for (const v of variations) {
       const key = v.photo_key ? await copyPhotoFile(v.photo_key, { userId: viewer.id }) : null;
@@ -163,7 +211,12 @@ export async function copyRecipe(
       variationPhotos.set(v.id, key);
     }
 
+    // před transakcí: uvnitř se nesmí brát další spojení z fondu
+    const domovska = await defaultGroupIdFor(viewer.id);
     const newId = await db.transaction(async (tx) => {
+      // zámek účtu a kvóta i s právě zkopírovanými soubory
+      await tx.execute(sql`SELECT 1 FROM "user" WHERE id = ${viewer.id} FOR NO KEY UPDATE`);
+      if (!(await vejdeSeDoKvoty(tx, viewer.id))) return null;
       const [row] = await tx
         .insert(recipes)
         .values({
@@ -173,8 +226,8 @@ export async function copyRecipe(
           instructions: source.instructions,
           photo_key: photoKey,
           photo_placeholder: placeholder,
-          photo_source: placeholder ? null : source.photo_source,
-          photo_credit: placeholder ? null : source.photo_credit,
+          photo_source: placeholder ? null : credit.photo_source,
+          photo_credit: placeholder ? null : credit.photo_credit,
           tags: normalizeTags(source.tags ?? []),
           servings: source.servings,
           prep_minutes: source.prep_minutes,
@@ -184,9 +237,12 @@ export async function copyRecipe(
           copied_from_title: source.title,
           copied_from_owner: ownerLabel(owner) ?? source.author_name ?? null,
           // domovská skupina kopírujícího (kopie zůstává soukromá, group_id říká, kam by šla při přepnutí na skupinu)
-          group_id: await defaultGroupIdFor(viewer.id),
+          group_id: domovska,
         })
         .returning({ id: recipes.id });
+      if (extraCopies.length > 0) {
+        await tx.insert(recipePhotos).values(extraCopies.map((f, i) => ({ recipe_id: row.id, ...f, sort_order: i + 1 })));
+      }
       if (variations.length > 0) {
         await tx.insert(recipeVariations).values(
           variations.map((v) => ({
@@ -203,9 +259,13 @@ export async function copyRecipe(
       }
       return row.id;
     });
+    if (newId === null) {
+      for (const key of created) await deletePhotoFile(key);
+      return "quota";
+    }
     return { id: newId };
   } catch (err) {
-    for (const key of created) await deletePhotoFile(key);
+    await uklidFotky(created);
     throw err;
   }
 }

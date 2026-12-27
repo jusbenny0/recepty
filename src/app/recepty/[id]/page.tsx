@@ -6,6 +6,7 @@ import { eq, and, asc, isNull } from "drizzle-orm";
 import { RecipeDetailView } from "@/components/recipe/RecipeDetailView";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getPhotoUrl } from "@/lib/photo-utils";
+import { listPhotos } from "@/lib/recipe-photos";
 import { getCookingInfo, pragueDate } from "@/lib/cooking";
 import { getShareInfo } from "@/lib/shares";
 import { qrSvg } from "@/lib/qr";
@@ -198,6 +199,7 @@ export default async function RecipeDetailPage({
         ...recipe,
         is_favorite: isFavorite,
       }}
+      photos={await listPhotos(id)}
       notes={notes}
       initialVariations={variations}
       initialVariationId={initialVariationId}

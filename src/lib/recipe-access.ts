@@ -137,9 +137,13 @@ export async function isRecipeEditor(recipeId: number, userId: string): Promise<
 }
 
 /** Oprávnění diváka k receptu (jeden dotaz na editora a členství ve skupině receptu). */
-export async function getRecipeAccess(recipe: AccessRecipe, viewer: AccessViewer | null): Promise<RecipeAccess> {
+export async function getRecipeAccess(
+  recipe: AccessRecipe,
+  viewer: AccessViewer | null,
+  db: Pick<typeof pool, "query"> = pool
+): Promise<RecipeAccess> {
   if (!viewer) return computeRecipeAccess(recipe, null, false, null);
-  const res = await pool.query(
+  const res = await db.query(
     `SELECT EXISTS (SELECT 1 FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2) AS is_editor,
             (SELECT role FROM group_members WHERE group_id = $3 AND user_id = $2) AS group_role`,
     [recipe.id, viewer.id, recipe.group_id]

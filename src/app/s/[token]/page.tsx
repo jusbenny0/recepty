@@ -10,6 +10,8 @@ import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { RecipePrintSheet } from "@/components/recipe/RecipePrintSheet";
 import { PrintButton } from "./PrintButton";
 import { PhotoCredit } from "@/components/recipe/PhotoCredit";
+import { PhotoGallery } from "@/components/recipe/PhotoGallery";
+import { listPhotos } from "@/lib/recipe-photos";
 
 /**
  * Veřejná stránka sdíleného receptu /s/<token> (plán 5.8): jen pro čtení, bez přihlášení.
@@ -50,6 +52,7 @@ export default async function SharedRecipePage({ params }: Params) {
   const ingredients: Ingredient[] = recipe.ingredients ?? [];
   const showPhoto = recipe.visibility !== "private" && !recipe.photo_placeholder;
   const photoSrc = showPhoto ? `/s/${token}/foto` : null;
+  const photos = showPhoto ? await listPhotos(recipe.id) : [];
   const meta = [servingsText(recipe.servings), formatPrepMinutes(recipe.prep_minutes)].filter(Boolean).join(" · ");
   const url = shareUrl(token);
   const qr = await qrSvg(url);
@@ -62,7 +65,16 @@ export default async function SharedRecipePage({ params }: Params) {
         </header>
         <main className="mx-auto w-full max-w-[860px] space-y-8 px-5 py-6 lg:px-10 lg:py-8">
           <div className="space-y-3">
-            {photoSrc && (
+            {photos.length > 1 && (
+              <PhotoGallery
+                alt={recipe.title}
+                photos={photos.map((f, i) => ({
+                  src: i === 0 ? `/s/${token}/foto` : `/s/${token}/foto?n=${i}`,
+                  caption: <PhotoCredit source={f.photo_source} credit={f.photo_credit} className="text-sm text-ink-3" />,
+                }))}
+              />
+            )}
+            {photos.length <= 1 && photoSrc && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={photoSrc}
@@ -70,7 +82,7 @@ export default async function SharedRecipePage({ params }: Params) {
                 className="aspect-4/3 w-full rounded-sm bg-wash object-cover"
               />
             )}
-            {photoSrc && <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} className="-mt-1 text-sm text-ink-3" />}
+            {photos.length <= 1 && photoSrc && <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} className="-mt-1 text-sm text-ink-3" />}
             <h1 className="font-heading text-[28px] font-semibold leading-[1.1] text-ink break-words [overflow-wrap:anywhere] lg:text-[40px]">
               {recipe.title}
             </h1>

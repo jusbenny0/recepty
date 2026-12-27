@@ -6,6 +6,8 @@
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts cleanup <sada>
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts sql "<SELECT …>" → JSON řádky
  *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts img <soubor.jpg>   → testovací fotka
+ *   node --env-file=.env.test --import tsx scripts/test-fixtures.ts drz <prefix> "<zámek>" ["<SQL>"]
+ *       drží transakci se zámkem (ohlásí <prefix>.ready), po vzniku <prefix>.go provede SQL a potvrdí (testy souběhu)
  *
  * Sada `<sada>` založí účty t_<sada>_a, t_<sada>_b, t_<sada>_c (běžné), t_<sada>_zmena
  * (mustChangePassword) a t_<sada>_cizi (mimo skupinu) a pár receptů (oběd s hovězím, polévka, soukromý recept účtu B).
@@ -102,6 +104,11 @@ async function cleanup(set: string) {
     .from(schema.recipes)
     .where(inArray(schema.recipes.user_id, ids));
   if (owned.length > 0) {
+    const extras = await db
+      .select({ photo_key: schema.recipePhotos.photo_key })
+      .from(schema.recipePhotos)
+      .where(inArray(schema.recipePhotos.recipe_id, owned.map((r) => r.id)));
+    for (const r of extras) await deletePhotoFile(r.photo_key).catch(() => {});
     await db.delete(schema.recipes).where(inArray(schema.recipes.id, owned.map((r) => r.id)));
     for (const r of owned) await deletePhotoFile(r.photo_key).catch(() => {});
   }
@@ -164,6 +171,19 @@ async function main() {
       // malá testovací fotka JPEG do souboru (pro nahrávání v test-api.sh)
       const buf = await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 40, g: 120, b: 80 } } }).jpeg().toBuffer();
       (await import("fs")).writeFileSync(arg, buf);
+    } else if (cmd === "drz" && arg) {
+      const fs = await import("fs");
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query(process.argv[4]);
+        fs.writeFileSync(`${arg}.ready`, "");
+        for (let i = 0; i < 600 && !fs.existsSync(`${arg}.go`); i++) await new Promise((r) => setTimeout(r, 100));
+        if (process.argv[5]) await c.query(process.argv[5]);
+        await c.query("COMMIT");
+      } finally {
+        c.release(true);
+      }
     } else if (cmd === "sql" && arg) {
       const res = await pool.query(arg);
       console.log(JSON.stringify(res.rows));

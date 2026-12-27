@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { kontrolaFotky, kontrolaTextuReceptu } from "@/lib/kvoty";
-import { moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
+import { CHYBA_MISTO, kontrolaFotky, kontrolaTextuReceptu, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
+import { uklidFotky, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
+import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky, zastupnyObrazek } from "@/lib/recipe-photos";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -13,6 +15,12 @@ import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
+
+class Odmitnuto extends Error {
+  constructor(readonly odpoved: NextResponse) {
+    super("odmítnuto");
+  }
+}
 
 /**
  * Změna viditelnosti v PATCH (D2, D5). 'public' od starých klientů = 'group', jiné hodnoty = 'private'.
@@ -134,6 +142,8 @@ export async function GET(
 
     return NextResponse.json({
       ...recipe,
+      /** všechny fotky, hlavní první; recept se zástupným obrázkem má prázdný seznam */
+      photos: await listPhotos(id),
       is_favorite: isFavorite,
       sticky_notes: notes,
       cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
@@ -204,9 +214,10 @@ export async function PATCH(
     };
 
     let newPhotoKey: string | null = null;
-    const oldPhotoKey = existing.photo_key;
 
     let favToUpdate: boolean | null = null;
+    let rawPhotos: unknown;
+    let rawRemovePhotos: unknown;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -216,6 +227,8 @@ export async function PATCH(
       const rawIngredients = formData.get("ingredients");
       const photoFile = formData.get("photo") as File | null;
       const rawVisibility = formData.get("visibility");
+      rawPhotos = formData.get("photos");
+      rawRemovePhotos = formData.get("remove_photos");
 
       if (title !== null) {
         const titleStr = (title as string).trim();
@@ -262,7 +275,7 @@ export async function PATCH(
 
       if (photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0) {
         // D7: místo pro fotky a limit 30 / h (kap. 5.2, 5.3)
-        const zamitnuto = await kontrolaFotky(currentUser.id);
+        const zamitnuto = await kontrolaFotky(currentUser.id, [existing.photo_key]);
         if (zamitnuto) return zamitnuto;
         const arrayBuffer = await photoFile.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
@@ -323,6 +336,8 @@ export async function PATCH(
     } else {
       // JSON body
       const body = await request.json();
+      rawPhotos = body.photos;
+      rawRemovePhotos = body.remove_photos;
       if (body.title !== undefined) {
         const titleStr = String(body.title).trim();
         if (!titleStr) {
@@ -417,17 +432,48 @@ export async function PATCH(
       return NextResponse.json({ error: chybaTextu }, { status: 400 });
     }
 
-    try {
-      const [updated] = await db
-        .update(recipes)
-        .set(updateData)
-        .where(eq(recipes.id, id))
-        .returning();
+    const upravaFotek = parseUpravaFotek(rawPhotos, rawRemovePhotos);
+    if (upravaFotek === null) {
+      if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+      return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
+    }
 
-      // If a new photo was uploaded and successfully saved to DB, clean up the old photo
-      if (newPhotoKey && oldPhotoKey && newPhotoKey !== oldPhotoKey) {
-        await deletePhotoFile(oldPhotoKey);
+    // Vše v jedné transakci se zamčeným receptem: práva, dosavadní hlavní fotka i pořadí se čtou až pod zámkem.
+    // Odmítnutí (cizí klíč, místo) vyhodí výjimku, aby se nezapsalo nic.
+    const uklidit: string[] = [];
+    let zastupny: string | null = null;
+    try {
+      // Kdyby odebrání nenechalo žádnou fotku; vyrábí se před transakcí, nepoužitý se uklidí.
+      if (upravaFotek && upravaFotek.remove.length > 0) {
+        zastupny = await zastupnyObrazek(updateData.title ?? existing.title, updateData.tags ?? existing.tags ?? [], existing.user_id);
       }
+      const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
+        if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
+        const tx = drizzle(c);
+        if (newPhotoKey) {
+          if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));
+          uklidit.push(recept.photo_key);
+        }
+        await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
+        if (upravaFotek) {
+          const usporadano = await usporadejFotky(c, id, upravaFotek, zastupny);
+          if (!usporadano) throw new Odmitnuto(NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 }));
+          uklidit.push(...usporadano);
+        }
+        return "ok" as const;
+      });
+      if (zapsano !== "ok") {
+        await uklidFotky([newPhotoKey, zastupny].filter((k): k is string => Boolean(k)));
+        return zapsano === "zakazano"
+          ? NextResponse.json({ error: "Nemáte oprávnění upravovat tento recept" }, { status: 403 })
+          : NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      }
+      newPhotoKey = null;
+      // použitý zástupný obrázek úklid nechá (odkazuje na něj recept)
+      if (zastupny) uklidit.push(zastupny);
+      zastupny = null;
+      await uklidFotky(uklidit);
+      const [updated] = await db.select().from(recipes).where(eq(recipes.id, id));
 
       if (favToUpdate !== null) {
         if (favToUpdate) {
@@ -449,12 +495,13 @@ export async function PATCH(
 
       return NextResponse.json({
         ...updated,
+        photos: await listPhotos(id),
         is_favorite: favToUpdate ?? undefined,
       });
     } catch (dbErr) {
-      if (newPhotoKey) {
-        await deletePhotoFile(newPhotoKey);
-      }
+      // smazat jen soubory, na které nic neodkazuje: zápis do DB už mohl proběhnout
+      await uklidFotky([newPhotoKey, zastupny].filter((k): k is string => Boolean(k)));
+      if (dbErr instanceof Odmitnuto) return dbErr.odpoved;
       throw dbErr;
     }
   } catch (err: unknown) {

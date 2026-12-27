@@ -16,7 +16,7 @@
  */
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { deleteUnreferencedPhotos } from "@/lib/trash";
+import { uklidFotky } from "@/lib/trash";
 import { handOverGroupsBeforeDelete, SkupinaChyba } from "@/lib/skupiny";
 
 export interface DeleteAccountStats {
@@ -112,12 +112,17 @@ async function smazatVTransakci(
       `SELECT photo_key FROM recipe_variations WHERE recipe_id = ANY($1::int[]) AND photo_key IS NOT NULL`,
       [toDelete]
     );
+    const dalsi = await c.query<{ photo_key: string }>(
+      `SELECT photo_key FROM recipe_photos WHERE recipe_id = ANY($1::int[])`,
+      [toDelete]
+    );
     const del = await c.query<{ photo_key: string }>(
       `DELETE FROM recipes WHERE id = ANY($1::int[]) RETURNING photo_key`,
       [toDelete]
     );
     for (const r of del.rows) if (r.photo_key) photoKeys.push(r.photo_key);
     for (const r of vars.rows) if (r.photo_key) photoKeys.push(r.photo_key);
+    for (const r of dalsi.rows) photoKeys.push(r.photo_key);
   }
   // Nahrané fotky účtu: smažou se jen ty, na které po smazání nic neodkazuje (fotky receptů, které zůstávají skupině, zůstávají).
   const ups = await c.query<{ key: string }>(`SELECT key FROM uploads WHERE user_id = $1`, [userId]);
@@ -158,7 +163,7 @@ export async function deleteAccountWithRecipes(
   } finally {
     client.release();
   }
-  await deleteUnreferencedPhotos(result.photoKeys);
+  await uklidFotky(result.photoKeys);
   return result.stats;
 }
 

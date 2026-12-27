@@ -47,6 +47,15 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
         )
       ).rows
     : [];
+  const dalsiFotky = mojeIds.length
+    ? (
+        await pool.query(
+          `SELECT recipe_id, photo_key, photo_source, photo_credit, sort_order, created_at
+           FROM recipe_photos WHERE recipe_id = ANY($1::int[]) ORDER BY recipe_id, sort_order, id`,
+          [mojeIds]
+        )
+      ).rows
+    : [];
   const listecky = mojeIds.length
     ? (
         await pool.query(
@@ -89,6 +98,7 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
     if (typeof key === "string" && /^[A-Za-z0-9._-]{1,200}$/.test(key)) fotky.add(key);
   };
   for (const r of recepty) if (!r.photo_placeholder) pridat(r.photo_key);
+  for (const f of dalsiFotky) pridat(f.photo_key);
   for (const v of verze) pridat(v.photo_key);
   for (const v of verzeJinde) pridat(v.photo_key);
   for (const u of nahrane) if (!u.placeholder) pridat(u.key);
@@ -107,6 +117,18 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
       zalozil_jsem: Boolean(v.moje),
     });
     verzePodle.set(v.recipe_id as number, list);
+  }
+  const fotkyPodle = new Map<number, Row[]>();
+  for (const f of dalsiFotky) {
+    const list = fotkyPodle.get(f.recipe_id as number) ?? [];
+    list.push({
+      soubor: fotky.has(f.photo_key as string) ? fotka(f.photo_key) : null,
+      zdroj: f.photo_source,
+      autor: f.photo_credit,
+      poradi: f.sort_order,
+      pridano: f.created_at,
+    });
+    fotkyPodle.set(f.recipe_id as number, list);
   }
   const listeckyPodle = new Map<number, Row[]>();
   for (const l of listecky) {
@@ -152,6 +174,7 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
       doba_minut: r.prep_minutes,
       kdo_vidi: r.visibility === "private" ? "jen já" : r.skupina ? `skupina ${r.skupina}` : "skupina",
       fotka: !r.photo_placeholder && fotky.has(r.photo_key as string) ? fotka(r.photo_key) : null,
+      dalsi_fotky: fotkyPodle.get(r.id as number) ?? [],
       zalozeno: r.created_at,
       upraveno: r.updated_at,
       v_kosi_od: r.deleted_at,

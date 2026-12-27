@@ -72,12 +72,17 @@ async function purge(condition: string, params: unknown[]): Promise<number[]> {
         `SELECT photo_key FROM recipe_variations WHERE recipe_id = ANY($1::int[]) AND photo_key IS NOT NULL`,
         [ids]
       );
+      const dalsi = await client.query<{ photo_key: string }>(
+        `SELECT photo_key FROM recipe_photos WHERE recipe_id = ANY($1::int[])`,
+        [ids]
+      );
       const del = await client.query<{ photo_key: string }>(
         `DELETE FROM recipes WHERE id = ANY($1::int[]) RETURNING photo_key`,
         [ids]
       );
       for (const r of del.rows) if (r.photo_key) photoKeys.push(r.photo_key);
       for (const r of vars.rows) if (r.photo_key) photoKeys.push(r.photo_key);
+      for (const r of dalsi.rows) photoKeys.push(r.photo_key);
     }
     await client.query("COMMIT");
   } catch (err) {
@@ -86,21 +91,31 @@ async function purge(condition: string, params: unknown[]): Promise<number[]> {
   } finally {
     client.release();
   }
-  await deleteUnreferencedPhotos(photoKeys);
+  await uklidFotky(photoKeys);
   return ids;
 }
 
 /**
- * Smaže soubory fotek (a řádky uploads), na které už neodkazuje žádný recept ani variace.
+ * Smaže soubory fotek (a řádky uploads), na které už neodkazuje žádný recept, variace ani další fotka receptu.
  * Volat až po COMMIT mazání řádků (pojistka; kopie mají vlastní soubory).
  */
 export async function deleteUnreferencedPhotos(photoKeys: Iterable<string>): Promise<void> {
   for (const key of new Set(photoKeys)) {
     const still = await pool.query(
-      `SELECT 1 FROM recipes WHERE photo_key = $1 UNION ALL SELECT 1 FROM recipe_variations WHERE photo_key = $1 LIMIT 1`,
+      `SELECT 1 FROM recipes WHERE photo_key = $1 UNION ALL SELECT 1 FROM recipe_variations WHERE photo_key = $1
+       UNION ALL SELECT 1 FROM recipe_photos WHERE photo_key = $1 LIMIT 1`,
       [key]
     );
     if ((still.rowCount ?? 0) === 0) await deletePhotoFile(key);
+  }
+}
+
+/** Úklid po zápisu do DB: chyba se jen zapíše a soubor zůstane, požadavek kvůli ní neselže. */
+export async function uklidFotky(photoKeys: Iterable<string>): Promise<void> {
+  try {
+    await deleteUnreferencedPhotos(photoKeys);
+  } catch (err) {
+    console.error("[fotky] úklid souborů selhal:", err);
   }
 }
 

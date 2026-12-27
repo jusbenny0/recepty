@@ -64,6 +64,10 @@ Značky: **[prod]** = ověřeno čtecím dotazem na produkční DB nebo na Herme
 - **Migrace:** `src/scripts/migrate-appka.ts`, idempotentní a aditivní, spouští ji `scripts/nasadit.sh` (krok 5).
 - **Nasazení:** `scripts/nasadit.sh` na Hermesovi: záloha `pg_dump -Fc` do `recepty-zalohy/`, ff-merge `origin/master`, install, migrace, build do
   `.next-new`, výměna, kontrola `/login` 200 a `/api/recipes` 401, při chybě návrat **jen buildu** (DB se nevrací).
+  > **POZOR po návratu na starší build (automatickém i ručním): NEMAZAT ÚČTY a NEVYSYPÁVAT KOŠ** (ani „Smazat natrvalo“),
+  > dokud znovu neběží nová verze. Starý kód nezná tabulku `recipe_photos`: při smazání účtu by smazal i soubory dalších
+  > fotek receptů, které mají zůstat, a po vysypání Koše (i jeho pouhém otevření, které maže recepty starší
+  > 30 dnů) by soubory dalších fotek zůstaly na disku bez evidence.
 - **Zálohy [prod]:** cron root `30 4 * * * /usr/local/sbin/recepty-backup.sh`: `pg_dump | gzip` + `tar` uploads do `/srv/backups/recepty`,
   drží posledních 7 kusů od každého (dnes 107 MB). Slabiny: leží na stejném disku jako aplikace, `tar … || true` polkne chybu, selhání nikdo nehlásí,
   zkouška obnovy není nikde zapsaná [neověřeno], adresář `recepty-zalohy/` (dumpy z `nasadit.sh` po ~83 kB a jeden ruční tar fotek, celkem 16 MB) se nerotuje. Na Hermesovi je `rclone` bez nastavených remotů; Lotes už denně kopíruje

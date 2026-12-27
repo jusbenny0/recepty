@@ -155,6 +155,22 @@ export const recipeVariations = pgTable('recipe_variations', {
   index('idx_recipe_variations_recipe_id').on(table.recipe_id),
 ]);
 
+/** Další fotky receptu v pořadí; hlavní zůstává v recipes.photo_key (kvůli návratu na starší verzi). */
+export const recipePhotos = pgTable('recipe_photos', {
+  id: serial('id').primaryKey(),
+  recipe_id: integer('recipe_id')
+    .notNull()
+    .references(() => recipes.id, { onDelete: 'cascade' }),
+  photo_key: text('photo_key').notNull(),
+  photo_source: text('photo_source'),
+  photo_credit: text('photo_credit'),
+  sort_order: integer('sort_order').notNull().default(0),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('idx_recipe_photos_key').on(table.photo_key),
+  index('idx_recipe_photos_recipe_id').on(table.recipe_id),
+]);
+
 export const stickyNotes = pgTable('sticky_notes', {
   id: serial('id').primaryKey(),
   recipe_id: integer('recipe_id')
@@ -304,6 +320,8 @@ export const uploads = pgTable('uploads', {
   bytes: integer('bytes').notNull(),
   // zástupná (vygenerovaná) fotka, do kvóty se nepočítá
   placeholder: boolean('placeholder').notNull().default(false),
+  // identifikátor pokusu z formuláře: opakované odeslání po ztracené odpovědi nic nezdvojí
+  pokus: text('pokus'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index('idx_uploads_user').on(table.user_id),
