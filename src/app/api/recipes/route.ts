@@ -11,6 +11,7 @@ import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
 import { visibleRecipeCondition } from "@/lib/recipe-access";
 import { placeholderPhoto, placeholderLabel, placeholderIndex } from "@/lib/placeholder-photo";
 import { normalizeTags, parsePrepMinutes, PHOTO_ERRORS } from "@/lib/recipe-input";
+import { CHYBA_CIZI_FOTKA } from "@/lib/recipe-photos";
 
 export async function GET(request?: Request) {
   try {
@@ -143,6 +144,11 @@ export async function POST(request: Request) {
       groupId = wantedGroupId;
     }
     const visibility = wantedVisibility === "group" && groupId !== null ? "group" : "private";
+
+    // Nový recept má nejvýš jednu fotku (`photo`); další přibývají přes /api/recipes/[id]/photos.
+    if (formData.get("photos") !== null) {
+      return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
+    }
 
     if (!title) {
       return NextResponse.json(

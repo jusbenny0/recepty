@@ -102,6 +102,11 @@ async function cleanup(set: string) {
     .from(schema.recipes)
     .where(inArray(schema.recipes.user_id, ids));
   if (owned.length > 0) {
+    const extras = await db
+      .select({ photo_key: schema.recipePhotos.photo_key })
+      .from(schema.recipePhotos)
+      .where(inArray(schema.recipePhotos.recipe_id, owned.map((r) => r.id)));
+    for (const r of extras) await deletePhotoFile(r.photo_key).catch(() => {});
     await db.delete(schema.recipes).where(inArray(schema.recipes.id, owned.map((r) => r.id)));
     for (const r of owned) await deletePhotoFile(r.photo_key).catch(() => {});
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPhotoBuffer } from "@/lib/photos";
 import { db } from "@/db";
-import { recipes, recipeVariations } from "@/db/schema";
+import { recipePhotos, recipes, recipeVariations } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
@@ -16,7 +16,7 @@ export async function GET(
   }
 
   try {
-    // Resolve either a base-recipe photo or a variation photo to its parent recipe.
+    // Resolve a main, extra or variation photo to its parent recipe.
     // Visibility always comes from the parent; unknown keys never fall through to disk.
     const [recipe] = await db
       .select({
@@ -28,7 +28,8 @@ export async function GET(
       })
       .from(recipes)
       .leftJoin(recipeVariations, eq(recipeVariations.recipe_id, recipes.id))
-      .where(or(eq(recipes.photo_key, key), eq(recipeVariations.photo_key, key)))
+      .leftJoin(recipePhotos, eq(recipePhotos.recipe_id, recipes.id))
+      .where(or(eq(recipes.photo_key, key), eq(recipeVariations.photo_key, key), eq(recipePhotos.photo_key, key)))
       .limit(1);
 
     if (!recipe) {

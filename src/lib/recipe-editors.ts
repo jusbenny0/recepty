@@ -3,7 +3,9 @@
  */
 import { asc, eq } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { recipePhotos, recipes, recipeVariations, user as userTable } from "@/db/schema";
+import { listPhotos } from "@/lib/recipe-photos";
+import type { RecipePhoto } from "@/lib/photo-utils";
 import { copyPhotoFile, deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { defaultGroupIdFor } from "@/lib/skupiny";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
@@ -143,10 +145,29 @@ export async function copyRecipe(
     .where(eq(recipeVariations.recipe_id, sourceId))
     .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
 
+  const [, ...rest] = await listPhotos(sourceId);
+  const extras = source.photo_placeholder ? [] : rest;
+
   const created: string[] = [];
   try {
     let photoKey = await copyPhotoFile(source.photo_key, { userId: viewer.id, placeholder: source.photo_placeholder });
     let placeholder = source.photo_placeholder;
+    let credit = { photo_source: source.photo_source, photo_credit: source.photo_credit };
+    if (photoKey) created.push(photoKey);
+    const extraCopies: RecipePhoto[] = [];
+    for (const extra of extras) {
+      const key = await copyPhotoFile(extra.photo_key, { userId: viewer.id });
+      if (!key) continue;
+      created.push(key);
+      extraCopies.push({ ...extra, photo_key: key });
+    }
+    // chybí-li soubor hlavní fotky, povýší se první další
+    const promoted = photoKey ? undefined : extraCopies.shift();
+    if (promoted) {
+      photoKey = promoted.photo_key;
+      placeholder = false;
+      credit = { photo_source: promoted.photo_source, photo_credit: promoted.photo_credit };
+    }
     if (!photoKey) {
       // zdrojový soubor chybí: kopie dostane zástupnou fotku
       photoKey = await processAndSavePhoto(
@@ -154,8 +175,8 @@ export async function copyRecipe(
         { userId: viewer.id, placeholder: true }
       );
       placeholder = true;
+      created.push(photoKey);
     }
-    created.push(photoKey);
     const variationPhotos = new Map<number, string | null>();
     for (const v of variations) {
       const key = v.photo_key ? await copyPhotoFile(v.photo_key, { userId: viewer.id }) : null;
@@ -173,8 +194,8 @@ export async function copyRecipe(
           instructions: source.instructions,
           photo_key: photoKey,
           photo_placeholder: placeholder,
-          photo_source: placeholder ? null : source.photo_source,
-          photo_credit: placeholder ? null : source.photo_credit,
+          photo_source: placeholder ? null : credit.photo_source,
+          photo_credit: placeholder ? null : credit.photo_credit,
           tags: normalizeTags(source.tags ?? []),
           servings: source.servings,
           prep_minutes: source.prep_minutes,
@@ -187,6 +208,9 @@ export async function copyRecipe(
           group_id: await defaultGroupIdFor(viewer.id),
         })
         .returning({ id: recipes.id });
+      if (extraCopies.length > 0) {
+        await tx.insert(recipePhotos).values(extraCopies.map((f, i) => ({ recipe_id: row.id, ...f, sort_order: i + 1 })));
+      }
       if (variations.length > 0) {
         await tx.insert(recipeVariations).values(
           variations.map((v) => ({

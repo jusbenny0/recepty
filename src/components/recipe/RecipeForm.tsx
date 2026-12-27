@@ -2,16 +2,16 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
-import { Upload, ArrowLeft, Loader2, Image as ImageIcon, Heart, X, Lock, Users } from "lucide-react";
+import { ArrowLeft, Loader2, Heart, X, Lock, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
-import { getPhotoUrl } from "@/lib/photo-utils";
+import { getPhotoUrl, MAX_FOTEK, type RecipePhoto } from "@/lib/photo-utils";
+import { PhotosField, type PhotoItem } from "@/components/recipe/PhotosField";
 import { chybaZOdpovedi, pripravitFotku } from "@/lib/pripravit-fotku";
 import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, normalizeText } from "@/lib/utils";
@@ -24,6 +24,8 @@ interface RecipeFormProps {
     ingredients: Ingredient[];
     instructions: string;
     photo_key: string;
+    /** všechny fotky, hlavní první; prázdné = recept má jen zástupný obrázek */
+    photos?: RecipePhoto[];
     tags?: string[];
     servings?: number;
     is_favorite?: boolean;
@@ -59,10 +61,21 @@ function Section({ children }: { children: React.ReactNode }) {
 }
 
 const NAZEV_SKUPINY = "Název skupiny";
+const MAX_SOUBOR = 10 * 1024 * 1024;
+
+const ulozenaFotka = (key: string, id: string = key): PhotoItem => ({
+  id,
+  key,
+  file: null,
+  url: getPhotoUrl(key),
+  thumbUrl: getPhotoUrl(key, { thumb: true }),
+});
 
 export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true, groups = [], initialGroupId = null }: RecipeFormProps) {
   const router = useRouter();
-  const isEditing = Boolean(initialData?.id);
+  // nový recept po prvním uložení (když se nenahrála některá fotka) se už jen upravuje, nezakládá znovu
+  const [savedId, setSavedId] = useState<number | null>(initialData?.id ?? null);
+  const isEditing = savedId !== null;
 
   const [title, setTitle] = useState(initialData?.title || "");
   const [description, setDescription] = useState(initialData?.description || "");
@@ -85,10 +98,12 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   );
   const multiGroup = groups.length > 1;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? groups[0]?.name ?? null;
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(
-    initialData?.photo_key ? getPhotoUrl(initialData.photo_key) : null
-  );
+  const [photos, setPhotos] = useState<PhotoItem[]>(() => (initialData?.photos ?? []).map((f) => ulozenaFotka(f.photo_key)));
+  // uložené fotky, které se mají při uložení odebrat
+  const [removedKeys, setRemovedKeys] = useState<string[]>([]);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
+  const nextPhotoId = useRef(0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -135,20 +150,96 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     .filter((t) => (tagInput.trim() ? normalizeText(t).includes(normalizeText(tagInput)) : true))
     .slice(0, 8);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const vybrana = e.target.files?.[0];
-    if (vybrana) {
+  const addPhotos = async (files: File[]) => {
+    setErrorMessage(null);
+    setPreparingPhotos(true);
+    const volno = MAX_FOTEK - photos.length;
+    let velke = 0;
+    // po jedné: převod velkých fotek je náročný na paměť telefonu
+    for (const vybrana of files.slice(0, volno)) {
       // HEIC z galerie iOS a velké fotky převede prohlížeč na menší JPEG (src/lib/pripravit-fotku.ts)
       const file = await pripravitFotku(vybrana);
-      if (file.size > 10 * 1024 * 1024) {
-        setErrorMessage("Fotka je příliš velká. Maximální povolená velikost je 10 MB.");
-        return;
+      if (file.size > MAX_SOUBOR) {
+        velke++;
+        continue;
       }
-      setSelectedFile(file);
       const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-      setErrorMessage(null);
+      const id = `nova-${nextPhotoId.current++}`;
+      setPhotos((prev) => [...prev, { id, key: null, file, url, thumbUrl: url }]);
     }
+    setPreparingPhotos(false);
+    const chyby: string[] = [];
+    if (files.length > volno) chyby.push(`Recept může mít nejvýš ${MAX_FOTEK} fotek.`);
+    if (velke > 0) chyby.push(`${velke === 1 ? "Jedna fotka je příliš velká" : "Některé fotky jsou příliš velké"}. Maximální povolená velikost je 10 MB.`);
+    if (chyby.length > 0) setErrorMessage(chyby.join(" "));
+  };
+
+  const movePhoto = (from: number, to: number) => {
+    setSelectedPhoto(photos[from].id);
+    setPhotos((prev) => {
+      const next = [...prev];
+      next.splice(to, 0, ...next.splice(from, 1));
+      return next;
+    });
+  };
+
+  const removePhoto = (index: number) => {
+    const photo = photos[index];
+    if (photo.key) setRemovedKeys((prev) => [...prev, photo.key!]);
+    else URL.revokeObjectURL(photo.url);
+    const rest = photos.filter((_, i) => i !== index);
+    setPhotos(rest);
+    setSelectedPhoto(rest[Math.min(index, rest.length - 1)]?.id ?? null);
+  };
+
+  /** Fotky se posílají až po textu: nové po jedné, pak pořadí a odebrání. Vrací false, když se některá nenahrála. */
+  const savePhotos = async (id: number, list: PhotoItem[], removed: string[]): Promise<boolean> => {
+    let zbyva = removed;
+    const patch = async (body: { photos?: string[]; remove_photos: string[] }) => {
+      const res = await fetch(`/api/recipes/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(await chybaZOdpovedi(res, "Fotky se nepodařilo uložit."));
+      zbyva = [];
+      setRemovedKeys([]);
+    };
+
+    // s odebranými by nové přesáhly limit, takže se odeberou nejdřív
+    if (zbyva.length > 0 && list.length + zbyva.length > MAX_FOTEK) await patch({ remove_photos: zbyva });
+
+    const next = [...list];
+    let prvniChyba: string | null = null;
+    for (let i = 0; i < next.length; i++) {
+      const photo = next[i];
+      if (!photo.file) continue;
+      try {
+        const body = new FormData();
+        body.append("photo", photo.file);
+        const res = await fetch(`/api/recipes/${id}/photos`, { method: "POST", body });
+        if (!res.ok) throw new Error(await chybaZOdpovedi(res, "Fotku se nepodařilo nahrát."));
+        const { photo_key } = await res.json();
+        URL.revokeObjectURL(photo.url);
+        next[i] = ulozenaFotka(photo_key, photo.id);
+      } catch (err) {
+        const error = err instanceof Error && !(err instanceof TypeError) ? err.message : "Fotku se nepodařilo nahrát. Zkontrolujte připojení.";
+        next[i] = { ...photo, error };
+        if (!prvniChyba) {
+          prvniChyba = error;
+          setSelectedPhoto(photo.id);
+        }
+      }
+      setPhotos([...next]);
+    }
+
+    if (prvniChyba) {
+      setErrorMessage(`Recept je uložený, ale některé fotky se nenahrály: ${prvniChyba} Zkuste uložit znovu, nebo je odeberte.`);
+      return false;
+    }
+    const order = next.flatMap((p) => (p.key ? [p.key] : []));
+    if (order.length > 0 || zbyva.length > 0) await patch({ photos: order, remove_photos: zbyva });
+    return true;
   };
 
   // „+ Přidat skupinu“: připíše „Název skupiny:“ a označí text k přepsání. focus() hned v klepnutí
@@ -199,7 +290,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       return;
     }
 
-
+    if (preparingPhotos) return;
     setIsSubmitting(true);
 
     try {
@@ -217,11 +308,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         if (multiGroup && visibility === "group" && groupId !== null) formData.append("group_id", String(groupId));
       }
 
-      if (selectedFile) {
-        formData.append("photo", selectedFile);
-      }
-
-      const url = isEditing ? `/api/recipes/${initialData!.id}` : "/api/recipes";
+      const url = isEditing ? `/api/recipes/${savedId}` : "/api/recipes";
       const method = isEditing ? "PATCH" : "POST";
 
       const res = await fetch(url, {
@@ -233,6 +320,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         throw new Error(await chybaZOdpovedi(res, "Při ukládání receptu došlo k chybě."));
       }
       const data = await res.json();
+      setSavedId(data.id);
+      const list = photos.map((p) => ({ ...p, error: undefined }));
+      if (!(await savePhotos(data.id, list, removedKeys))) return;
 
       router.push(`/recepty/${data.id}`);
       router.refresh();
@@ -246,7 +336,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
   };
 
-  const backUrl = isEditing ? `/recepty/${initialData!.id}` : "/recepty";
+  const backUrl = isEditing ? `/recepty/${savedId}` : "/recepty";
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl space-y-8 pb-28 sm:pb-16">
@@ -337,50 +427,27 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="photo-input">
-                Fotografie (nepovinná)
+                Fotky (nepovinné)
               </Label>
             </div>
             {/* Sestra 21. 12.: „povinná fotka neee“. Bez fotky server uloží obrázek s názvem receptu (RA4). */}
             <p className="text-base text-ink-3">
-              {isEditing ? "Fotku můžete změnit." : "Bez fotky se ukáže obrázek s názvem receptu, fotku můžete přidat i později."}
+              {isEditing ? "Fotky můžete změnit." : "Bez fotky se ukáže obrázek s názvem receptu, fotku můžete přidat i později."}
             </p>
             {/* D6 (PRODUKCE.md 6.3, O4): práva k fotce */}
             <p className="text-base text-ink-3">Nahráním potvrzujete, že k fotce máte práva.</p>
 
-            <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-wash p-5">
-              {previewUrl ? (
-                <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong">
-                  <Image
-                    src={previewUrl}
-                    alt="Náhled fotografie"
-                    fill
-                    className="object-cover"
-                    unoptimized
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center py-6 text-center">
-                  <ImageIcon className="mb-3 h-7 w-7 text-ink-3" />
-                  <p className="text-base font-semibold text-ink">Vyberte fotku</p>
-                  <p className="mt-1 text-base text-ink-3">nebo vyfoťte mobilem</p>
-                </div>
-              )}
-
-              <label
-                htmlFor="photo-input"
-                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-sm border-[1.5px] border-line bg-paper px-4 text-base font-semibold text-ink transition-colors hover:bg-rule-strong/30"
-              >
-                <Upload className="h-4 w-4" />
-                <span>{previewUrl ? "Změnit fotografii" : "Vybrat fotografii"}</span>
-                <input
-                  id="photo-input"
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={handleFileChange}
-                />
-              </label>
-            </div>
+            <PhotosField
+              items={photos}
+              selectedId={selectedPhoto}
+              placeholderUrl={removedKeys.length === 0 && initialData?.photo_key && !initialData.photos?.length ? getPhotoUrl(initialData.photo_key) : null}
+              preparing={preparingPhotos}
+              disabled={isSubmitting}
+              onSelect={setSelectedPhoto}
+              onMove={movePhoto}
+              onRemove={removePhoto}
+              onAdd={addPhotos}
+            />
           </div>
         </div>
 
@@ -636,7 +703,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
             Zrušit
           </Button>
         </Link>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || preparingPhotos}>
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -649,7 +716,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 bg-paper px-safe-5 pb-safe pt-3 sm:hidden">
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" className="w-full" disabled={isSubmitting || preparingPhotos}>
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />

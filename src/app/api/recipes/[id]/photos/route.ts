@@ -1,0 +1,59 @@
+import { NextResponse } from "next/server";
+import { requireAuthorizedSession } from "@/lib/auth-access";
+import { loadRecipeAccess } from "@/lib/recipe-access";
+import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
+import { kontrolaFotky } from "@/lib/kvoty";
+import { PHOTO_ERRORS } from "@/lib/recipe-input";
+import { MAX_FOTEK } from "@/lib/photo-utils";
+import { addPhoto, CHYBA_PLNO, listPhotos } from "@/lib/recipe-photos";
+
+const nenalezen = () => NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+const plno = () => NextResponse.json({ error: CHYBA_PLNO }, { status: 400 });
+
+/**
+ * Přidá jednu fotku (multipart pole `photo`). Po jedné, aby chyba jedné nezahodila ostatní
+ * a požadavek nepřerostl limit těla. Pořadí a odebrání řeší PATCH /api/recipes/[id].
+ */
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const recipeId = Number.parseInt((await params).id, 10);
+  if (!Number.isInteger(recipeId)) return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
+
+  let user;
+  try {
+    ({ user } = await requireAuthorizedSession());
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Unauthorized" }, { status: 401 });
+  }
+
+  let photoKey: string | null = null;
+  try {
+    const loaded = await loadRecipeAccess(recipeId, user);
+    if (!loaded || !loaded.access.canView) return nenalezen();
+    if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění upravovat tento recept" }, { status: 403 });
+    if ((await listPhotos(recipeId)).length >= MAX_FOTEK) return plno();
+
+    const photo = (await request.formData().catch(() => null))?.get("photo");
+    if (!(photo instanceof File) || photo.size === 0) return NextResponse.json({ error: "Chybí fotka" }, { status: 400 });
+
+    const zamitnuto = await kontrolaFotky(user.id);
+    if (zamitnuto) return zamitnuto;
+    photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
+
+    const vysledek = await addPhoto(recipeId, photoKey);
+    if (vysledek !== "ok") {
+      await deletePhotoFile(photoKey);
+      return vysledek === "full" ? plno() : nenalezen();
+    }
+    const key = photoKey;
+    photoKey = null;
+    return NextResponse.json({ photo_key: key, photos: await listPhotos(recipeId) }, { status: 201 });
+  } catch (err) {
+    if (photoKey) await deletePhotoFile(photoKey);
+    const message = err instanceof Error ? err.message : "";
+    if (PHOTO_ERRORS.some((prefix) => message.startsWith(prefix))) {
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
+    console.error("POST /api/recipes/[id]/photos error:", err);
+    return NextResponse.json({ error: "Fotku se nepodařilo uložit" }, { status: 500 });
+  }
+}

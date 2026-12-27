@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { PhotoCredit } from "./PhotoCredit";
+import { PhotoGallery } from "./PhotoGallery";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -28,7 +29,7 @@ import { DeleteRecipeButton } from "@/components/recipe/DeleteRecipeButton";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Ingredient, RecipeVariation, StickyNote } from "@/db/schema";
-import { getPhotoUrl } from "@/lib/photo-utils";
+import { getPhotoUrl, type RecipePhoto } from "@/lib/photo-utils";
 import { scaleIngredients } from "@/lib/ingredients";
 import { composeIngredients } from "@/lib/variations";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,8 @@ interface RecipeData {
 
 interface RecipeDetailViewProps {
   recipe: RecipeData;
+  /** všechny fotky receptu, hlavní první */
+  photos?: RecipePhoto[];
   notes: StickyNote[];
   initialVariations: RecipeVariation[];
   initialVariationId: number | null;
@@ -127,6 +130,7 @@ function pluralizeSteps(n: number): string {
 
 export function RecipeDetailView({
   recipe,
+  photos = [],
   notes,
   initialVariations,
   initialVariationId,
@@ -834,6 +838,7 @@ export function RecipeDetailView({
   if (note) metaParts.push(note);
   const tagText = tagKeys(recipe.tags).map(tagLabel).join(" · ");
   const showPhotoPlaceholder = Boolean(recipe.photo_placeholder) && !selectedVariation?.photo_key;
+  const extraPhotos = photos.slice(1);
   const canCopy = isLoggedIn && !isOwner && Boolean(myCopyId || recipe.visibility !== "private" || canDelete);
   const showShare = Boolean(share) || canShare;
 
@@ -979,6 +984,21 @@ export function RecipeDetailView({
           <div className="order-1 lg:order-2">
             {showPhotoPlaceholder ? (
               <PhotoPlaceholder className="aspect-[16/7] w-full rounded-sm lg:aspect-4/3" iconClassName="h-12 w-12 lg:h-16 lg:w-16" />
+            ) : extraPhotos.length > 0 ? (
+              <PhotoGallery
+                key={photoUrl}
+                alt={recipe.title}
+                photos={[
+                  {
+                    src: photoUrl,
+                    caption: selectedVariation?.photo_key ? null : <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} />,
+                  },
+                  ...extraPhotos.map((f) => ({
+                    src: getPhotoUrl(f.photo_key),
+                    caption: <PhotoCredit source={f.photo_source} credit={f.photo_credit} />,
+                  })),
+                ]}
+              />
             ) : (
               <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-wash">
                 <Image
@@ -991,7 +1011,7 @@ export function RecipeDetailView({
                 />
               </div>
             )}
-            {!showPhotoPlaceholder && !selectedVariation?.photo_key && (
+            {!showPhotoPlaceholder && extraPhotos.length === 0 && !selectedVariation?.photo_key && (
               <PhotoCredit source={recipe.photo_source} credit={recipe.photo_credit} />
             )}
             {selectedVariation && (

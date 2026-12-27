@@ -10,6 +10,7 @@ import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
 import { groupChoicesFor, groupIdForRecipe } from "@/lib/skupiny";
 import { compareRecipeTitles } from "@/lib/utils";
 import { tagKey } from "@/lib/tag-labels";
+import { listPhotos } from "@/lib/recipe-photos";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +94,7 @@ export default async function EditRecipePage({
       <Navbar showAddButton={false} user={session.user} showRandom={false} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
         <RecipeForm
-          initialData={recipe}
+          initialData={{ ...recipe, photos: await listPhotos(id) }}
           existingTags={existingTags}
           canChangeVisibility={access.canChangeVisibility}
           groups={ownerGroups}

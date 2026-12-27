@@ -4,7 +4,8 @@ import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } fr
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { kontrolaFotky, kontrolaTextuReceptu } from "@/lib/kvoty";
-import { moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
+import { deleteUnreferencedPhotos, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
+import { arrangePhotos, CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, patriVsechny } from "@/lib/recipe-photos";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -134,6 +135,8 @@ export async function GET(
 
     return NextResponse.json({
       ...recipe,
+      /** všechny fotky, hlavní první; recept se zástupným obrázkem má prázdný seznam */
+      photos: await listPhotos(id),
       is_favorite: isFavorite,
       sticky_notes: notes,
       cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
@@ -207,6 +210,8 @@ export async function PATCH(
     const oldPhotoKey = existing.photo_key;
 
     let favToUpdate: boolean | null = null;
+    let rawPhotos: unknown;
+    let rawRemovePhotos: unknown;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -216,6 +221,8 @@ export async function PATCH(
       const rawIngredients = formData.get("ingredients");
       const photoFile = formData.get("photo") as File | null;
       const rawVisibility = formData.get("visibility");
+      rawPhotos = formData.get("photos");
+      rawRemovePhotos = formData.get("remove_photos");
 
       if (title !== null) {
         const titleStr = (title as string).trim();
@@ -323,6 +330,8 @@ export async function PATCH(
     } else {
       // JSON body
       const body = await request.json();
+      rawPhotos = body.photos;
+      rawRemovePhotos = body.remove_photos;
       if (body.title !== undefined) {
         const titleStr = String(body.title).trim();
         if (!titleStr) {
@@ -417,8 +426,21 @@ export async function PATCH(
       return NextResponse.json({ error: chybaTextu }, { status: 400 });
     }
 
+    // Pořadí a odebrání fotek se ověří před jakýmkoli zápisem: cizí klíč nesmí změnit nic.
+    const upravaFotek = parseUpravaFotek(rawPhotos, rawRemovePhotos);
+    let fotkyVPoradku = upravaFotek !== null;
+    if (upravaFotek) {
+      // nově nahraná `photo` nahradí dosavadní hlavní, ta už se v seznamu uvést nedá
+      const mam = (await listPhotos(id)).filter((f) => !newPhotoKey || f.photo_key !== oldPhotoKey);
+      fotkyVPoradku = patriVsechny(upravaFotek, mam);
+    }
+    if (!fotkyVPoradku) {
+      if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+      return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
+    }
+
     try {
-      const [updated] = await db
+      let [updated] = await db
         .update(recipes)
         .set(updateData)
         .where(eq(recipes.id, id))
@@ -426,7 +448,15 @@ export async function PATCH(
 
       // If a new photo was uploaded and successfully saved to DB, clean up the old photo
       if (newPhotoKey && oldPhotoKey && newPhotoKey !== oldPhotoKey) {
-        await deletePhotoFile(oldPhotoKey);
+        await deleteUnreferencedPhotos([oldPhotoKey]);
+      }
+      newPhotoKey = null;
+
+      if (upravaFotek) {
+        if (!(await arrangePhotos(id, upravaFotek))) {
+          return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
+        }
+        [updated] = await db.select().from(recipes).where(eq(recipes.id, id));
       }
 
       if (favToUpdate !== null) {
@@ -449,6 +479,7 @@ export async function PATCH(
 
       return NextResponse.json({
         ...updated,
+        photos: await listPhotos(id),
         is_favorite: favToUpdate ?? undefined,
       });
     } catch (dbErr) {

@@ -352,6 +352,23 @@ export async function migrateD1Schema(client: PoolClient): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads (user_id);
   `);
 
+  // Víc fotek k receptu: jen přidaná tabulka, hlavní fotka zůstává v recipes.photo_key.
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS recipe_photos (
+      id serial PRIMARY KEY,
+      recipe_id integer NOT NULL,
+      photo_key text NOT NULL,
+      photo_source text,
+      photo_credit text,
+      sort_order integer NOT NULL DEFAULT 0,
+      created_at timestamp with time zone NOT NULL DEFAULT NOW(),
+      CONSTRAINT recipe_photos_recipe_id_recipes_id_fk
+        FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_recipe_photos_key ON recipe_photos (photo_key);
+    CREATE INDEX IF NOT EXISTS idx_recipe_photos_recipe_id ON recipe_photos (recipe_id);
+  `);
+
   await client.query(`
     CREATE TABLE IF NOT EXISTS app_migrations (
       name text PRIMARY KEY,
