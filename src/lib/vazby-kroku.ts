@@ -105,21 +105,6 @@ export function nastavVazbu(
   return sestav([...(vazby?.steps ?? []).filter((v) => v !== puvodni), nova]);
 }
 
-/** Po přepsání textu kroku ve formuláři jde volba za krokem. */
-export function prenesVazbuNaText(
-  vazby: VazbyKroku | null, steps: string[], nove: string[],
-): VazbyKroku | null {
-  if (!vazby) return null;
-  const prenesene: VazbaKroku[] = [];
-  steps.forEach((_, i) => {
-    const v = najdiVazbu(vazby, klicKroku(steps, i));
-    if (!v || i >= nove.length) return;
-    const k = klicKroku(nove, i);
-    prenesene.push({ step: k.step, ...(k.nth && { nth: k.nth }), add: v.add, remove: v.remove });
-  });
-  return sestav(prenesene);
-}
-
 const kmeny = (name: string) => new Set(words(name).map(stemCs).filter((k) => k.length >= 3));
 const spolecnyKmen = (a: Ingredient, b: Ingredient) => [...kmeny(a.name)].some((k) => kmeny(b.name).has(k));
 const stejneMnozstvi = (a: Ingredient, b: Ingredient) => !!mnozstvi(a) && norm(mnozstvi(a)) === norm(mnozstvi(b));

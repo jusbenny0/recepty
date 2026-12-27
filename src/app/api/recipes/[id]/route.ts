@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prectiVazby, premapujVazby } from "@/lib/vazby-kroku";
 import { db } from "@/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
@@ -216,6 +217,7 @@ export async function PATCH(
     let newPhotoKey: string | null = null;
 
     let favToUpdate: boolean | null = null;
+    let rawVazby: unknown;
     let rawPhotos: unknown;
     let rawRemovePhotos: unknown;
 
@@ -227,6 +229,7 @@ export async function PATCH(
       const rawIngredients = formData.get("ingredients");
       const photoFile = formData.get("photo") as File | null;
       const rawVisibility = formData.get("visibility");
+      rawVazby = formData.get("step_ingredients") ?? undefined;
       rawPhotos = formData.get("photos");
       rawRemovePhotos = formData.get("remove_photos");
 
@@ -336,6 +339,7 @@ export async function PATCH(
     } else {
       // JSON body
       const body = await request.json();
+      rawVazby = body.step_ingredients;
       rawPhotos = body.photos;
       rawRemovePhotos = body.remove_photos;
       if (body.title !== undefined) {
@@ -432,6 +436,16 @@ export async function PATCH(
       return NextResponse.json({ error: chybaTextu }, { status: 400 });
     }
 
+    // Ruční suroviny u kroků: kdo pole nepošle (starší appka), o volby nepřijde.
+    if (rawVazby !== undefined) {
+      try {
+        updateData.step_ingredients = prectiVazby(rawVazby);
+      } catch {
+        if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+        return NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 });
+      }
+    }
+
     const upravaFotek = parseUpravaFotek(rawPhotos, rawRemovePhotos);
     if (upravaFotek === null) {
       if (newPhotoKey) await deletePhotoFile(newPhotoKey);
@@ -453,6 +467,10 @@ export async function PATCH(
         if (newPhotoKey) {
           if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));
           uklidit.push(recept.photo_key);
+        }
+        // přejmenovaná surovina: uložené volby se přepíšou na nový název (pod zámkem, ze stavu v DB)
+        if (rawVazby === undefined && updateData.ingredients && recept.step_ingredients) {
+          updateData.step_ingredients = premapujVazby(recept.step_ingredients, recept.ingredients, updateData.ingredients);
         }
         await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
         if (upravaFotek) {

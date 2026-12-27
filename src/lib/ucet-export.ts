@@ -30,7 +30,7 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
   );
 
   const recepty = await q(
-    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.tags, r.servings, r.prep_minutes,
+    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.step_ingredients, r.tags, r.servings, r.prep_minutes,
             r.visibility, r.photo_key, r.photo_placeholder, r.created_at, r.updated_at, r.deleted_at,
             r.copied_from, r.copied_from_title,
             (SELECT g.name FROM groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = $1 WHERE g.id = r.group_id) AS skupina
@@ -169,6 +169,7 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
       popis: r.description,
       suroviny: r.ingredients,
       postup: r.instructions,
+      suroviny_u_kroku: r.step_ingredients ?? null,
       stitky: r.tags,
       porce: r.servings,
       doba_minut: r.prep_minutes,

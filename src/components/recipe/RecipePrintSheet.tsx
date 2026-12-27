@@ -13,6 +13,8 @@ export interface RecipePrintSheetProps {
   prepMinutes?: number | null;
   ingredients: Ingredient[];
   steps: string[];
+  /** ke každému kroku výpis surovin („“ = nic) */
+  stepNotes?: string[];
   /** URL malé fotky (jen recept s vlastní fotkou); null = bez fotky */
   photoUrl?: string | null;
   /** Sdílecí odkaz a jeho QR kód (SVG text); null = patička „Receptář · <host>“ */
@@ -32,6 +34,7 @@ export function RecipePrintSheet({
   prepMinutes,
   ingredients,
   steps,
+  stepNotes = [],
   photoUrl,
   shareUrl,
   qrSvg,
@@ -68,7 +71,10 @@ export function RecipePrintSheet({
       <h2 className="print-sheet__h2">Postup</h2>
       <ol className="print-sheet__steps">
         {steps.map((s, idx) => (
-          <li key={idx}>{s}</li>
+          <li key={idx}>
+            {s}
+            {stepNotes[idx] ? <div className="print-sheet__note">Přidáme: {stepNotes[idx]}</div> : null}
+          </li>
         ))}
       </ol>
 

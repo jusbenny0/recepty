@@ -2,6 +2,7 @@
  * Společné kousky nových API rout pro mobilní appku (plán kap. 6.1):
  * chyby `{ error, code }`, přihlášení, kontrola parametrů a tvar receptu (6.4 „recipe“).
  */
+import type { VazbyKroku } from "@/lib/vazby-kroku";
 import { NextResponse } from "next/server";
 import { pool } from "@/db";
 import type { Ingredient } from "@/db/schema";
@@ -99,6 +100,8 @@ export interface ApiRecipe {
   description: string | null;
   ingredients: Ingredient[];
   instructions: string;
+  /** ruční suroviny u kroků (lib/vazby-kroku.ts); null = automatický odhad */
+  step_ingredients: VazbyKroku | null;
   photo_key: string;
   photo_placeholder: boolean;
   /** stránka zdroje fotky doplněné z webu a „autor, licence“; jinak null */
@@ -125,7 +128,7 @@ export interface ApiRecipe {
 export async function loadApiRecipes(ids: number[], userId: string, now: Date): Promise<ApiRecipe[]> {
   if (ids.length === 0) return [];
   const res = await pool.query(
-    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit,
+    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.step_ingredients, r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit,
             r.tags, r.servings, r.prep_minutes, r.user_id, r.visibility, r.created_at, r.updated_at,
             (f.id IS NOT NULL) AS is_favorite
      FROM recipes r
@@ -146,6 +149,7 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
       description: r.description,
       ingredients: r.ingredients ?? [],
       instructions: r.instructions,
+      step_ingredients: r.step_ingredients ?? null,
       photo_key: r.photo_key,
       photo_placeholder: Boolean(r.photo_placeholder),
       photo_source: r.photo_source ?? null,

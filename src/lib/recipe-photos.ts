@@ -3,6 +3,8 @@
  * (hlavní fotka v té tabulce není). Zástupný obrázek (photo_placeholder) se mezi fotky nepočítá.
  * Zápisy zamykají řádek receptu (seZamkem), takže dvě souběžná nahrání neobejdou limit ani si nepřepíšou pořadí.
  */
+import type { VazbyKroku } from "@/lib/vazby-kroku";
+import type { Ingredient } from "@/db/schema";
 import type { PoolClient } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { pool } from "@/db";
@@ -70,7 +72,7 @@ export async function listPhotos(recipeId: number): Promise<RecipePhoto[]> {
   return (await listPhotosFor([recipeId])).get(recipeId) ?? [];
 }
 
-type Zamceny = Radek & { visibility: string; group_id: number | null; deleted_at: Date | null };
+type Zamceny = Radek & { visibility: string; group_id: number | null; deleted_at: Date | null; ingredients: Ingredient[]; step_ingredients: VazbyKroku | null };
 
 /** Účet, na který se zrovna zapisuje, se zamkne: smazání účtu (FOR UPDATE) i jiné nahrání téhož účtu počká. */
 export async function zamkniUcet(c: Db, userId: string): Promise<boolean> {
@@ -97,7 +99,7 @@ export async function seZamkem<T>(
       await c.query(`SELECT 1 FROM "user" WHERE id = (SELECT user_id FROM recipes WHERE id = $1) FOR KEY SHARE`, [recipeId]);
       await c.query(`SELECT 1 FROM groups WHERE id = (SELECT group_id FROM recipes WHERE id = $1) FOR KEY SHARE`, [recipeId]);
       const r = await c.query<Zamceny>(
-        `SELECT id, title, tags, user_id, visibility, group_id, deleted_at, photo_key, photo_placeholder, photo_source, photo_credit
+        `SELECT id, title, tags, user_id, visibility, group_id, deleted_at, photo_key, photo_placeholder, photo_source, photo_credit, ingredients, step_ingredients
          FROM recipes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
         [recipeId]
       );

@@ -239,6 +239,10 @@ body {
     break-inside: avoid;
     margin-bottom: 2mm;
   }
+  .print-sheet__note {
+    font-size: 0.9em;
+    font-style: italic;
+  }
   .print-sheet__foot {
     display: flex;
     justify-content: space-between;

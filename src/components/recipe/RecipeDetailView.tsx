@@ -27,7 +27,7 @@ import { NoteList } from "@/components/recipe/NoteList";
 import { VariationPanel } from "@/components/recipe/VariationPanel";
 import { DeleteRecipeButton } from "@/components/recipe/DeleteRecipeButton";
 import { TimerBar } from "@/components/recipe/TimerBar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Ingredient, RecipeVariation, StickyNote } from "@/db/schema";
 import { getPhotoUrl, type RecipePhoto } from "@/lib/photo-utils";
 import { scaleIngredients } from "@/lib/ingredients";
@@ -47,7 +47,8 @@ import { ShareRecipeButton, type ShareState } from "@/components/recipe/ShareRec
 import { RecipeEditorsButton, type EditorInfo } from "@/components/recipe/RecipeEditorsButton";
 import { CopyRecipeButton } from "@/components/recipe/CopyRecipeButton";
 import { ShoppingListButton } from "@/components/recipe/ShoppingListButton";
-import { surovinyKroku } from "@/lib/suroviny-kroku";
+import { surovinyProKroky, vazbyProVariantu, vypisSurovin, type VazbyKroku } from "@/lib/vazby-kroku";
+import { Pridame } from "@/components/recipe/Pridame";
 import { cookWrittenText, createCookStarter } from "@/lib/start-cooking";
 import {
   startTimer,
@@ -62,6 +63,7 @@ interface RecipeData {
   title: string;
   description: string | null;
   instructions: string;
+  step_ingredients?: VazbyKroku | null;
   photo_key: string;
   ingredients: Ingredient[];
   tags: string[];
@@ -372,11 +374,12 @@ export function RecipeDetailView({
     return scaleIngredients(composedIngredients, servings, baseServings);
   }, [composedIngredients, servings, baseServings]);
 
-  // Suroviny u kroku („Na tento krok“, jako v appce): indexy nad nepřepočtenými surovinami
+  // Suroviny u kroku („Přidáme: …“): odhad upravený ruční volbou; indexy nad nepřepočtenými surovinami
   // (přepočet skloňuje názvy), zobrazují se přepočtené displayIngredients[i].
   const stepIngredientIdx = useMemo(
-    () => instructionSteps.map((step) => surovinyKroku(step, composedIngredients)),
-    [instructionSteps, composedIngredients]
+    () => surovinyProKroky(instructionSteps, composedIngredients,
+      vazbyProVariantu(recipe.step_ingredients ?? null, selectedVariation?.changes.ingredients)),
+    [instructionSteps, composedIngredients, recipe.step_ingredients, selectedVariation]
   );
   const stepIngredients = (idx: number): Ingredient[] =>
     (stepIngredientIdx[idx] ?? []).map((i) => displayIngredients[i]).filter(Boolean);
@@ -746,7 +749,7 @@ export function RecipeDetailView({
                     >
                       {step}
                     </p>
-                    <StepIngredients items={stepIngredients(idx)} large muted={isDimmed} />
+                    <Pridame items={stepIngredients(idx)} large muted={isDimmed} />
                     {durations.length > 0 && (
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {durations.map((d, dIdx) => (
@@ -1064,6 +1067,17 @@ export function RecipeDetailView({
                 </button>
               </div>
 
+              {/* cesta k úpravě hned u postupu; na mobilu je „Upravit recept“ až pod kroky */}
+              {canEdit && !selectedVariation?.instructions_override && (
+                <Link
+                  href={`/recepty/${recipe.id}/upravit#postup`}
+                  className={`${buttonVariants({ variant: "outline" })} min-h-[48px] w-full whitespace-normal py-2 sm:w-auto`}
+                >
+                  <Pencil className="h-5 w-5" aria-hidden />
+                  Upravit kroky a jejich suroviny
+                </Link>
+              )}
+
               {/* F5: množství v textu kroků se nepřepočítává */}
               {servings !== baseServings && (
                 <p className="text-base text-ink-2">
@@ -1112,7 +1126,7 @@ export function RecipeDetailView({
                           >
                             {step}
                           </p>
-                          <StepIngredients items={stepIngredients(idx)} muted={isDone} />
+                          <Pridame items={stepIngredients(idx)} muted={isDone} />
                           {durations.length > 0 && (
                             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                               {durations.map((d, dIdx) => (
@@ -1224,42 +1238,13 @@ export function RecipeDetailView({
       prepMinutes={recipe.prep_minutes ?? null}
       ingredients={displayIngredients}
       steps={instructionSteps}
+      stepNotes={stepIngredientIdx.map((idx) => vypisSurovin(displayIngredients, idx))}
       photoUrl={recipe.photo_placeholder ? null : getPhotoUrl(selectedVariation?.photo_key || recipe.photo_key, { thumb: true })}
       shareUrl={share?.url ?? null}
       qrSvg={share?.qr_svg ?? null}
       siteHost={siteHost}
     />
     </>
-  );
-}
-
-// „Na tento krok“ (jako v appce; vzor Kitchen Stories): suroviny receptu, které krok zmiňuje,
-// přepočtené na zvolené porce. Tichý seznam bez ovládání (klik patří celému kroku);
-// když krok nic nezmiňuje, nic se neukazuje.
-function StepIngredients({ items, large = false, muted = false }: { items: Ingredient[]; large?: boolean; muted?: boolean }) {
-  if (items.length === 0) return null;
-  return (
-    <div className={cn("space-y-1.5", muted && "opacity-60")}>
-      <p className={cn("font-semibold text-ink-3", large ? "text-base" : "text-sm")}>Na tento krok</p>
-      {/* mřížka se sloupcem množství podle nejdelšího údaje (subgrid), ať název nezalamuje zbytečně */}
-      <ul className={cn("grid max-w-md grid-cols-[auto_1fr] rounded-sm border border-rule px-3.5", large ? "bg-paper" : "bg-wash")}>
-        {items.map((ing, i) => {
-          const quantity = [ing.amount, ing.unit].filter(Boolean).join(" ");
-          return (
-            <li
-              key={i}
-              className={cn(
-                "col-span-2 grid grid-cols-subgrid items-baseline gap-x-4 border-b border-rule last:border-0",
-                large ? "py-2.5 text-lg" : "py-2 text-base"
-              )}
-            >
-              <span className="nums font-semibold text-ink">{quantity}</span>
-              <span className="min-w-0 text-ink break-words [overflow-wrap:anywhere]">{ing.name}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }
 

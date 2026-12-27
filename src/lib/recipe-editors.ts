@@ -224,6 +224,7 @@ export async function copyRecipe(
           description: source.description,
           ingredients: source.ingredients,
           instructions: source.instructions,
+          step_ingredients: source.step_ingredients,
           photo_key: photoKey,
           photo_placeholder: placeholder,
           photo_source: placeholder ? null : credit.photo_source,

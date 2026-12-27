@@ -5,6 +5,7 @@ import {
   vypisSurovin, type VazbyKroku,
 } from '../src/lib/vazby-kroku';
 import { parseIngredientsText } from '../src/lib/ingredients';
+import { parseInstructionSteps, rozdelPostup, rozdelHodnotu, slozPostup, oddelovacVlozeneho } from '../src/lib/steps';
 
 let chyby = 0;
 function eq(got: unknown, expected: unknown, msg: string) {
@@ -84,6 +85,28 @@ eq(nes(['Přidej 0,2 kg hladké mouky a 2 vejce.'], vse, vse), [], 'stejné mno�
 eq(nes(['Peč 30 minut na 180 °C mouku a vejce, 1-2 vejce nech.'], vse, vse), [], 'čas, teplota a rozsah nevadí');
 eq(nes(['Přidej 3 vejce a mouku.'], vse, vse), [{ typ: 'mnozstvi', krok: 0, veVete: '3 vejce', vSurovinach: '2 vejce' }], 'kusy bez jednotky');
 eq(nes([], vse, vse), [], 'bez postupu nic nehlásí');
+
+// úprava postupu po krocích zachová tvar uloženého textu
+for (const [text, popis] of [
+  ['Uvař vodu.\nZalij čaj.', 'po řádcích'],
+  ['1. Uvař vodu.\n2. Zalij čaj.', 'číslované'],
+  ['Krok 1: Uvař vodu.\n\nKrok 2: Zalij\nčaj.', 'bloky s prázdným řádkem'],
+] as const) {
+  const r = rozdelPostup(text);
+  eq(slozPostup(r.kroky, r.oddelovac), text, `rozdělit a složit beze změny: ${popis}`);
+  eq(r.kroky.map((k) => k.text), parseInstructionSteps(text), `stejné kroky jako v detailu: ${popis}`);
+}
+const c = rozdelPostup('1. A\n2. B\n3. C');
+eq(slozPostup([c.kroky[2], c.kroky[0]], c.oddelovac), '1. C\n2. A', 'po přesunu se čísla přepíšou');
+eq(slozPostup([{ prefix: '', text: 'A\nještě A' }], '\n\n'), 'A ještě A', 'jediný blok se po uložení nerozpadne');
+eq(slozPostup([{ prefix: '', text: 'A' }, { prefix: '', text: '  ' }], '\n'), 'A', 'prázdný krok se neukládá');
+eq(rozdelHodnotu('Uvař vodu.\n', '\n'), [{ prefix: '', text: 'Uvař vodu.' }, { prefix: '', text: '' }], 'Enter založí další krok');
+eq(rozdelHodnotu('1) A\n\n2) B', '\n'), [{ prefix: '1) ', text: 'A' }, { prefix: '2) ', text: 'B' }], 'vložený celý postup');
+eq(rozdelHodnotu('A\nB', '\n\n'), null, 'v blocích jeden Enter krok nedělí');
+eq(rozdelHodnotu('jeden řádek', '\n'), null, 'bez Enteru se nedělí');
+eq(oddelovacVlozeneho('A\nještě A\n\nB'), '\n\n', 'vložené odstavce');
+eq(oddelovacVlozeneho('1. A\n2. B\n\n3. C'), '\n', 'vložený číslovaný seznam s mezerou navíc');
+eq(oddelovacVlozeneho('A\nB'), '\n', 'vložené řádky');
 
 if (chyby) { console.log(`\n${chyby} chyb`); process.exit(1); }
 console.log('\nVše v pořádku.');

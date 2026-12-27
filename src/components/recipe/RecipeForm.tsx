@@ -11,6 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ingredient } from "@/db/schema";
 import { formatIngredientsToText } from "@/lib/ingredients";
 import { getPhotoUrl, MAX_FOTEK, type RecipePhoto } from "@/lib/photo-utils";
+import { PostupEditor, usePostup } from "@/components/recipe/PostupEditor";
+import type { VazbyKroku } from "@/lib/vazby-kroku";
 import { PhotosField, type PhotoItem } from "@/components/recipe/PhotosField";
 import { chybaZOdpovedi, pripravitFotku } from "@/lib/pripravit-fotku";
 import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
@@ -23,6 +25,7 @@ interface RecipeFormProps {
     description: string | null;
     ingredients: Ingredient[];
     instructions: string;
+    step_ingredients?: VazbyKroku | null;
     photo_key: string;
     /** všechny fotky, hlavní první; prázdné = recept má jen zástupný obrázek */
     photos?: RecipePhoto[];
@@ -82,7 +85,15 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [ingredientsText, setIngredientsText] = useState(
     initialData?.ingredients ? formatIngredientsToText(initialData.ingredients) : ""
   );
-  const [instructions, setInstructions] = useState(initialData?.instructions || "");
+  const postup = usePostup(
+    {
+      instructions: initialData?.instructions || "",
+      ingredients: initialData?.ingredients ?? [],
+      step_ingredients: initialData?.step_ingredients,
+    },
+    ingredientsText
+  );
+  const { instructions } = postup;
   const [tags, setTags] = useState<string[]>(() => tagKeys(initialData?.tags));
   const [tagInput, setTagInput] = useState("");
   const [servings, setServings] = useState<number>(initialData?.servings ?? 4);
@@ -321,6 +332,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       formData.append("description", description.trim());
       formData.append("ingredients", ingredientsText.trim());
       formData.append("instructions", instructions.trim());
+      formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
       formData.append("tags", JSON.stringify(tags));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
@@ -554,21 +566,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       {/* Postup */}
       <Section>
         <SectionHeading>Postup</SectionHeading>
-        <div className="space-y-2">
+        <div id="postup" className="scroll-mt-24 space-y-2">
           <Label htmlFor="instructions">
             Postup přípravy <span className="text-danger">*</span>
           </Label>
-          <p className="text-base text-ink-3">každý krok na nový řádek</p>
-          <Textarea
-            id="instructions"
-            placeholder="Popište jednotlivé kroky přípravy..."
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            rows={8}
-            autoGrow
-            className="leading-relaxed bg-paper"
-            required
-          />
+          <p className="text-base text-ink-3">
+            Každý krok zvlášť. Suroviny se ke krokům přiřadí samy, a když nesedí, upravte je ťuknutím.
+          </p>
+          <PostupEditor postup={postup} />
         </div>
       </Section>
 

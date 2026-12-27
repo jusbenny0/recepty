@@ -35,6 +35,7 @@ run "test-zapomenute-heslo" bash scripts/test-zapomenute-heslo.sh
 run "test-vareni" bash scripts/test-vareni.sh
 run "test-fotky" bash scripts/test-fotky.sh
 run "test-vic-fotek" bash scripts/test-vic-fotek.sh
+run "test-kroky" bash scripts/test-kroky.sh
 run "test-health" bash scripts/test-health.sh
 run "test-model (D1 přes API)" bash scripts/test-model.sh
 run "test-skupiny-pristup (D2)" "${NODE[@]}" scripts/test-skupiny-pristup.ts
