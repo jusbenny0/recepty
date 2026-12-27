@@ -1,0 +1,89 @@
+// Testy ručního přiřazení surovin ke krokům (lib/vazby-kroku.ts). Vymyšlené recepty.
+// Spuštění: npx tsx scripts/test-vazby-kroku.ts
+import {
+  nastavVazbu, nesoulady, odkazNaSurovinu, prectiVazby, premapujVazby, surovinyProKroky, vazbyProVariantu,
+  vypisSurovin, type VazbyKroku,
+} from '../src/lib/vazby-kroku';
+import { parseIngredientsText } from '../src/lib/ingredients';
+
+let chyby = 0;
+function eq(got: unknown, expected: unknown, msg: string) {
+  const a = JSON.stringify(got);
+  const e = JSON.stringify(expected);
+  if (a !== e) {
+    chyby++;
+    console.log(`✗ ${msg}\n  očekáváno: ${e}\n  dostali:   ${a}`);
+  } else console.log(`✓ ${msg}`);
+}
+
+const suroviny = parseIngredientsText('200 g hladké mouky\n2 vejce\n300 ml mléka\n1 špetka soli\n50 g másla');
+const kroky = ['Smíchej mouku s mlékem.', 'Přidej vejce a osol.', 'Peč na pánvi.'];
+const jmena = (v: VazbyKroku | null, k = kroky, s = suroviny) =>
+  surovinyProKroky(k, s, v).map((idx) => idx.map((i) => s[i].name));
+const odkaz = (i: number, s = suroviny) => odkazNaSurovinu(s, i);
+/** ke kroku „Peč na pánvi.“ přidá máslo, z prvního ubere mléko */
+const rucne = () => {
+  let v = nastavVazbu(null, kroky, 2, suroviny, [4]);
+  v = nastavVazbu(v, kroky, 0, suroviny, [0]);
+  return v;
+};
+
+eq(jmena(null), [['hladké mouky', 'mléka'], ['vejce', 'soli'], []], 'bez ruční volby platí odhad');
+eq(jmena(rucne()), [['hladké mouky'], ['vejce', 'soli'], ['másla']], 'ruční volba přebíjí odhad');
+eq(rucne()!.steps.map((s) => s.step).sort(), ['Peč na pánvi.', 'Smíchej mouku s mlékem.'], 'ukládají se jen upravené kroky');
+eq(nastavVazbu(rucne(), kroky, 2, suroviny, []) && nastavVazbu(nastavVazbu(rucne(), kroky, 2, suroviny, []), kroky, 0, suroviny, [0, 2]), null, 'návrat k odhadu nic neukládá');
+
+const prehazene = [kroky[2], kroky[0], kroky[1]];
+eq(jmena(rucne(), prehazene), [['másla'], ['hladké mouky'], ['vejce', 'soli']], 'volba přežije přeskládání kroků');
+eq(jmena(rucne(), kroky, [...suroviny].reverse()), [['hladké mouky'], ['soli', 'vejce'], ['másla']], 'a přeskládání surovin');
+eq(jmena(rucne(), ['Peč na pánvi dozlatova.']), [[]], 'změněný text kroku (starší appka) se vrátí k odhadu');
+eq(jmena(rucne(), ['  Peč na   pánvi. ']), [['másla']], 'bílé znaky v textu kroku nevadí');
+
+const dvakrat = ['Počkej.', 'Počkej.'];
+eq(jmena(nastavVazbu(null, dvakrat, 1, suroviny, [2]), dvakrat), [[], ['mléka']], 'stejný text dvakrát: volba patří druhému výskytu');
+
+const skupiny = parseIngredientsText('Těsto:\n200 ml mléka\nKrém:\n500 ml mléka');
+eq(surovinyProKroky(['Hotovo.'], skupiny, nastavVazbu(null, ['Hotovo.'], 0, skupiny, [3])), [[3]], 'stejný název: rozhodne skupina');
+
+const prejmenovane = parseIngredientsText('200 g hladké mouky\n2 vejce\n300 ml mléka\n1 špetka soli\n50 g oleje');
+eq(jmena(premapujVazby(rucne(), suroviny, prejmenovane), kroky, prejmenovane)[2], ['oleje'], 'přejmenovaná surovina (stejné místo a množství)');
+const upresnene = parseIngredientsText('50 g rozpuštěného másla\n200 g hladké mouky\n2 vejce\n300 ml mléka\n1 špetka soli');
+eq(jmena(premapujVazby(rucne(), suroviny, upresnene), kroky, upresnene)[2], ['rozpuštěného másla'], 'přejmenovaná a přesunutá surovina');
+const bez = suroviny.slice(0, 4);
+eq(jmena(premapujVazby(rucne(), suroviny, bez), kroky, bez)[2], [], 'odebraná surovina z kroku zmizí');
+eq(premapujVazby(rucne(), suroviny, bez)!.steps.length, 2, 'ale volba zůstane uložená pro případ návratu');
+
+eq(
+  jmena(vazbyProVariantu(rucne(), [{ type: 'replace', name: 'másla', ingredient: { name: 'sádla', amount: '40', unit: 'g' } }]), kroky,
+    suroviny.map((s) => (s.name === 'másla' ? { name: 'sádla', amount: '40', unit: 'g' } : s)))[2],
+  ['sádla'], 'varianta s náhradou suroviny volbu převezme');
+
+eq(prectiVazby(null), null, 'prázdný vstup');
+eq(prectiVazby(JSON.stringify(rucne())), rucne(), 'vstup jako JSON text');
+eq(prectiVazby({ version: 1, steps: [{ step: 'A', add: [], remove: [] }] }), null, 'krok bez úprav se zahodí');
+for (const [spatne, popis] of [
+  ['{', 'rozbitý JSON'], [{ version: 2, steps: [] }, 'cizí verze'], [{ version: 1, steps: [{ step: 1 }] }, 'krok bez textu'],
+  [{ version: 1, steps: Array(101).fill({ step: 'A', add: [{ name: 'x' }], remove: [] }) }, 'moc kroků'],
+  [{ version: 1, steps: [{ step: 'A', add: [{ name: 'x'.repeat(301) }], remove: [] }] }, 'dlouhý název'],
+] as const) {
+  let hozeno = false;
+  try { prectiVazby(spatne); } catch { hozeno = true; }
+  eq(hozeno, true, `odmítne: ${popis}`);
+}
+
+eq(vypisSurovin(suroviny, [0, 1]), '200 g hladké mouky, 2 vejce', 'výpis „Přidáme“');
+
+const nes = (k: string[], s: string, puvodni: string, v: VazbyKroku | null = null) =>
+  nesoulady(k, parseIngredientsText(s), v, parseIngredientsText(puvodni));
+const vse = '200 g hladké mouky\n2 vejce';
+eq(nes(['Smíchej mouku a vejce.'], vse, vse), [], 'vše sedí');
+eq(nes(['Smíchej mouku.'], vse, vse), [{ typ: 'nepouzita', surovina: 1 }], 'surovina v žádném kroku');
+eq(nes(['Smíchej mouku a vejce.', 'Přidej mléko.'], vse, `${vse}\n300 ml mléka`), [{ typ: 'odebrana', krok: 1, nazev: 'mléka' }], 'krok zmiňuje odebranou surovinu');
+eq(nes(['Přidej 250 g mouky a vejce.'], vse, vse), [{ typ: 'mnozstvi', krok: 0, veVete: '250 g mouky', vSurovinach: '200 g hladké mouky' }], 'jiné množství ve větě');
+eq(nes(['Přidej 0,2 kg hladké mouky a 2 vejce.'], vse, vse), [], 'stejné množství v jiné jednotce');
+eq(nes(['Peč 30 minut na 180 °C mouku a vejce, 1-2 vejce nech.'], vse, vse), [], 'čas, teplota a rozsah nevadí');
+eq(nes(['Přidej 3 vejce a mouku.'], vse, vse), [{ typ: 'mnozstvi', krok: 0, veVete: '3 vejce', vSurovinach: '2 vejce' }], 'kusy bez jednotky');
+eq(nes([], vse, vse), [], 'bez postupu nic nehlásí');
+
+if (chyby) { console.log(`\n${chyby} chyb`); process.exit(1); }
+console.log('\nVše v pořádku.');

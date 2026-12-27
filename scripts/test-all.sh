@@ -17,6 +17,7 @@ run "test-decisions" "${NODE[@]}" scripts/test-decisions.ts
 run "test-decisions (TZ=UTC)" env TZ=UTC "${NODE[@]}" scripts/test-decisions.ts
 run "test-ingredients" npx tsx scripts/test-ingredients.ts
 run "test-suroviny-kroku" npx tsx scripts/test-suroviny-kroku.ts
+run "test-vazby-kroku" npx tsx scripts/test-vazby-kroku.ts
 run "test-nakup" npx tsx scripts/test-nakup.ts
 run "test-stitky" npx tsx scripts/test-stitky.ts
 run "test-vareni (Začít vařit, bez serveru)" npx tsx scripts/test-vareni.ts
