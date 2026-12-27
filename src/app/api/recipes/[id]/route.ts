@@ -6,7 +6,7 @@ import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { CHYBA_MISTO, kontrolaFotky, kontrolaTextuReceptu, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
 import { uklidFotky, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
-import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky } from "@/lib/recipe-photos";
+import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky, zastupnyObrazek } from "@/lib/recipe-photos";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -275,7 +275,7 @@ export async function PATCH(
 
       if (photoFile && typeof photoFile.arrayBuffer === "function" && photoFile.size > 0) {
         // D7: místo pro fotky a limit 30 / h (kap. 5.2, 5.3)
-        const zamitnuto = await kontrolaFotky(currentUser.id);
+        const zamitnuto = await kontrolaFotky(currentUser.id, [existing.photo_key]);
         if (zamitnuto) return zamitnuto;
         const arrayBuffer = await photoFile.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
@@ -443,6 +443,10 @@ export async function PATCH(
     const uklidit: string[] = [];
     let zastupny: string | null = null;
     try {
+      // Kdyby odebrání nenechalo žádnou fotku; vyrábí se před transakcí, nepoužitý se uklidí.
+      if (upravaFotek && upravaFotek.remove.length > 0) {
+        zastupny = await zastupnyObrazek(updateData.title ?? existing.title, updateData.tags ?? existing.tags ?? [], existing.user_id);
+      }
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
         const tx = drizzle(c);
@@ -452,20 +456,21 @@ export async function PATCH(
         }
         await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
         if (upravaFotek) {
-          const usporadano = await usporadejFotky(c, id, upravaFotek);
+          const usporadano = await usporadejFotky(c, id, upravaFotek, zastupny);
           if (!usporadano) throw new Odmitnuto(NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 }));
-          uklidit.push(...usporadano.smazat);
-          zastupny = usporadano.zastupny;
+          uklidit.push(...usporadano);
         }
         return "ok" as const;
       });
       if (zapsano !== "ok") {
-        if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+        await uklidFotky([newPhotoKey, zastupny].filter((k): k is string => Boolean(k)));
         return zapsano === "zakazano"
           ? NextResponse.json({ error: "Nemáte oprávnění upravovat tento recept" }, { status: 403 })
           : NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
       }
       newPhotoKey = null;
+      // použitý zástupný obrázek úklid nechá (odkazuje na něj recept)
+      if (zastupny) uklidit.push(zastupny);
       zastupny = null;
       await uklidFotky(uklidit);
       const [updated] = await db.select().from(recipes).where(eq(recipes.id, id));

@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const photo = form?.get("photo");
     if (!(photo instanceof File) || photo.size === 0) return NextResponse.json({ error: "Chybí fotka" }, { status: 400 });
 
-    const zamitnuto = await kontrolaFotky(user.id);
+    const zamitnuto = await kontrolaFotky(user.id, replace ? [replace] : []);
     if (zamitnuto) return zamitnuto;
     photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
 

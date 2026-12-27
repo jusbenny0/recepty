@@ -324,7 +324,7 @@ cekej 1; pust; wait "$BG"
 check "kopie vznikla" "$(cat "$TMP/p")" 201
 req "${B[@]}" "$BASE_URL/api/recipes/$(J d.id <"$TMP/p.body")" >/dev/null
 read -r Q1 Q2 <<<"$(J 'd.photos.map((f) => f.photo_key).join(" ")' <"$TMP/out")"
-check "kopie má obě různé fotky" "$(MD "$Q1") $(MD "${Q2:-nic}")" "$(MD "$K") $(MD "$M")"
+check "kopie má obě různé fotky (stav z jednoho snímku)" "$(MD "$Q1") $(MD "${Q2:-nic}")" "$(MD "$M") $(MD "$K")"
 
 echo "== Kvóta včetně právě přidávaného"
 dopln() { SQL "DELETE FROM uploads WHERE key = 'test-$SET-kvota'" >/dev/null; SQL "INSERT INTO uploads (key, user_id, bytes) SELECT 'test-$SET-kvota', '$(U "$1" id)', 209715200 - 10 - coalesce(sum(bytes) FILTER (WHERE NOT coalesce(placeholder, false)), 0) FROM uploads WHERE user_id = '$(U "$1" id)'" >/dev/null; }
@@ -353,6 +353,62 @@ bg s -X POST "${B[@]}" -H 'Content-Type: application/json' -d "{\"heslo\":\"$(U 
 cekej 2 "$TMP/s"; pust; wait "$NAHRANI" "$SMAZANI"
 check "účet smazán" "$(cat "$TMP/s")" 200
 vse_na_disku "$CESNECKA" "po smazání účtu"
+
+echo "== Kopie: autor během ní recept zneveřejní a přidá fotku"
+add "$GULAS" "${A[@]}" >/dev/null; NOVA=$(J d.photo_key <"$TMP/out")
+PRED=$(keys "$KURE" | wc -w)
+zamkni "LOCK TABLE recipe_variations IN ACCESS EXCLUSIVE MODE" "UPDATE recipes SET visibility = 'private', group_id = NULL WHERE id = $KURE; UPDATE recipe_photos SET recipe_id = $KURE, sort_order = 99 WHERE photo_key = '$NOVA'"
+bg p -X POST "${C[@]}" "$BASE_URL/api/recipes/$KURE/copy"
+cekej 1; pust; wait "$BG"
+check "kopie vznikla ze stavu před zneveřejněním" "$(cat "$TMP/p")" 201
+req "${C[@]}" "$BASE_URL/api/recipes/$(J d.id <"$TMP/p.body")" >/dev/null
+check "originál mezitím fotku dostal" "$(SQL "SELECT recipe_id FROM recipe_photos WHERE photo_key = '$NOVA'" | J 'd[0].recipe_id')" "$KURE"
+check "pozdější fotku kopírující nedostal" "$(J d.photos.length <"$TMP/out")" "$PRED"
+
+echo "== Zástupný obrázek po chybě zápisu"
+novy() { req -X POST "${A[@]}" -F "title=Test: $1" -F ingredients=voda -F instructions=vařit -F "photo=@$TMP/foto.jpg;type=image/jpeg" "$BASE_URL/api/recipes" >/dev/null; J d.id <"$TMP/out"; }
+R=$(novy sirotek); P=$(hlavni "$R")
+SQL "CREATE FUNCTION test_padej() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN RAISE EXCEPTION 'test'; END \$\$" >/dev/null
+SQL "CREATE TRIGGER test_padej BEFORE UPDATE ON recipes FOR EACH ROW WHEN (OLD.id = $R AND NEW.photo_key IS DISTINCT FROM OLD.photo_key) EXECUTE FUNCTION test_padej()" >/dev/null
+PRED="$(POCET uploads) $(ls data/uploads | wc -l)"
+check "odebrání s chybou zápisu" "$(patch "$R" "{\"remove_photos\":$(arr "$P")}" "${A[@]}")" 500
+check "po chybě nezbyl zástupný obrázek" "$(POCET uploads) $(ls data/uploads | wc -l)" "$PRED"
+SQL "DROP TRIGGER test_padej ON recipes" >/dev/null; SQL "DROP FUNCTION test_padej()" >/dev/null
+
+echo "== Smazání skupiny během úpravy receptu"
+R=$(novy skupina); P=$(hlavni "$R"); add "$R" "${A[@]}" >/dev/null; P2=$(J d.photo_key <"$TMP/out")
+req -X POST "${A[@]}" -H 'Content-Type: application/json' -d '{"name":"Test: zamykání"}' "$BASE_URL/api/skupiny" >/dev/null; SK=$(J d.id <"$TMP/out")
+SQL "UPDATE recipes SET visibility = 'group', group_id = $SK WHERE id = $R" >/dev/null
+zamkni "SELECT 1 FROM recipes WHERE id = $R FOR UPDATE"
+bg p -X PATCH "${A[@]}" -H 'Content-Type: application/json' -d "{\"title\":\"Test: skupina 2\",\"photos\":$(arr "$P2" "$P")}" "$BASE_URL/api/recipes/$R"; UPRAVA=$BG
+cekej 1
+bg s -X DELETE "${A[@]}" "$BASE_URL/api/skupiny/$SK"; SMAZANI=$BG
+cekej 2 "$TMP/s"; pust; wait "$UPRAVA" "$SMAZANI"
+check "úprava i smazání skupiny prošly" "$(cat "$TMP/p") $(cat "$TMP/s")" "200 200"
+
+echo "== Výměna za menší fotku při plné kvótě"
+plna() { SQL "DELETE FROM uploads WHERE key = 'test-$SET-kvota'" >/dev/null; SQL "UPDATE uploads SET bytes = 5000000, user_id = '$(U a id)' WHERE key = '$1'" >/dev/null; SQL "INSERT INTO uploads (key, user_id, bytes) SELECT 'test-$SET-kvota', '$(U a id)', 209715200 - coalesce(sum(bytes) FILTER (WHERE NOT coalesce(placeholder, false)), 0) FROM uploads WHERE user_id = '$(U a id)'" >/dev/null; }
+R=$(novy kvota); P=$(hlavni "$R"); plna "$P"
+check "výměna na /photos" "$(add "$R" "${A[@]}" -F "replace=$P")" 201
+P=$(hlavni "$R"); plna "$P"
+check "výměna přes PATCH" "$(req -X PATCH "${A[@]}" -F "photo=@$TMP/foto.jpg;type=image/jpeg" "$BASE_URL/api/recipes/$R")" 200
+SQL "DELETE FROM uploads WHERE key = 'test-$SET-kvota'" >/dev/null
+
+echo "== Fond o jednom spojení (nic nečeká na druhé spojení)"
+server() { bash scripts/test-server.sh stop >/dev/null; for _ in $(seq 50); do curl -s -o /dev/null "$BASE_URL/login" || break; sleep 0.2; done; bash scripts/test-server.sh start >/dev/null; }
+DATABASE_POOL_MAX=1 server; trap 'server; cleanup' EXIT
+M1=(--max-time 60)
+R=$(novy fond); P=$(hlavni "$R")
+check "odebrání poslední fotky (zástupný obrázek)" "$(patch "$R" "{\"remove_photos\":$(arr "$P")}" "${A[@]}" "${M1[@]}")" 200
+check "kopie" "$(req "${M1[@]}" -X POST "${C[@]}" "$BASE_URL/api/recipes/$GULAS/copy")" 201
+dopln a
+check "zamítnutý nový recept (úklid po transakci)" "$(req "${M1[@]}" -X POST "${A[@]}" -F title='Test: fond' -F ingredients=voda -F instructions=vařit -F "photo=@$TMP/foto.jpg;type=image/jpeg" "$BASE_URL/api/recipes")" 413
+SQL "DELETE FROM uploads WHERE key = 'test-$SET-kvota'" >/dev/null
+PO="title=Test: opakovaný"
+for n in p s; do bg $n "${M1[@]}" -X POST "${A[@]}" -F "$PO" -F ingredients=voda -F instructions=vařit -F pokus=00000000-0000-4000-8000-00000000f0f0 -F "photo=@$TMP/foto.jpg;type=image/jpeg" "$BASE_URL/api/recipes"; [[ $n == p ]] && PRVNI=$BG; done
+wait "$PRVNI" "$BG"
+check "souběžně opakované založení: jeden vznikl, druhý ho dostal" "$(printf '%s\n' "$(cat "$TMP/p")" "$(cat "$TMP/s")" | sort | tr '\n' ' ')" "200 201 "
+server; trap cleanup EXIT
 
 echo
 echo "test-vic-fotek: prošlo $PASS, selhalo $FAIL"

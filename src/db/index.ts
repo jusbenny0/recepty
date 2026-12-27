@@ -14,6 +14,8 @@ const pool =
   globalForDb.pool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,
+    // jen pro test, že nic nečeká na druhé spojení, když už jedno drží (výchozí 10)
+    max: Number(process.env.DATABASE_POOL_MAX) || 10,
   });
 
 if (process.env.NODE_ENV !== 'production') {

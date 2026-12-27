@@ -117,6 +117,9 @@ export async function GET(request?: Request) {
   }
 }
 
+/** Transakce se má vrátit bez zápisu (recept už je, nebo došlo místo). */
+class Zpet extends Error {}
+
 async function receptZPokusu(db: Pick<typeof pool, "query">, userId: string, pokus: string): Promise<number | null> {
   const r = await db.query<{ id: number }>(
     `SELECT r.id FROM recipes r JOIN uploads u ON u.key = r.photo_key
@@ -271,22 +274,16 @@ export async function POST(request: Request) {
 
     // Zámek účtu: dvě odeslání téhož pokusu ani dvě nahrání se nepotkají, smazání účtu počká.
     const c = await pool.connect();
-    let inserted: typeof recipes.$inferSelect;
+    let inserted: typeof recipes.$inferSelect | undefined;
+    let mezitim: number | null = null;
+    let plno = false;
     try {
       await c.query("BEGIN");
       await zamkniUcet(c, user.id);
       const tx = drizzle(c);
-      const mezitim = pokus ? await receptZPokusu(c, user.id, pokus) : null;
-      if (mezitim) {
-        await c.query("ROLLBACK");
-        await uklidFotky([photoKey]);
-        return await odpovedUzMam(mezitim);
-      }
-      if (hasPhoto && !(await vejdeSeDoKvoty(tx, user.id))) {
-        await c.query("ROLLBACK");
-        await uklidFotky([photoKey]);
-        return odpovedKvota(CHYBA_MISTO);
-      }
+      mezitim = pokus ? await receptZPokusu(c, user.id, pokus) : null;
+      plno = !mezitim && hasPhoto && !(await vejdeSeDoKvoty(tx, user.id));
+      if (mezitim || plno) throw new Zpet();
       if (pokus) await c.query(`UPDATE uploads SET pokus = $2 WHERE key = $1`, [photoKey, pokus]);
       [inserted] = await tx
         .insert(recipes)
@@ -310,9 +307,14 @@ export async function POST(request: Request) {
       await c.query("COMMIT");
     } catch (err) {
       await c.query("ROLLBACK").catch(() => {});
-      throw err;
+      if (!(err instanceof Zpet)) throw err;
     } finally {
       c.release();
+    }
+    // úklid i odpověď berou spojení z fondu, proto až po uvolnění toho transakčního
+    if (!inserted) {
+      await uklidFotky([photoKey]);
+      return mezitim ? await odpovedUzMam(mezitim) : odpovedKvota(CHYBA_MISTO);
     }
     photoKey = null;
 

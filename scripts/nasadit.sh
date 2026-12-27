@@ -37,7 +37,8 @@ uklid_zaloh() {
 varovani_navratu() {
   printf '\n!!! POZOR – BĚŽÍ STARŠÍ BUILD !!!\n'
   printf 'NEMAZAT ÚČTY a NEVYSYPÁVAT KOŠ (ani „Smazat natrvalo“), dokud znovu neběží nová verze.\n'
-  printf 'Starý kód nezná další fotky receptů: smazání účtu by smazalo i ty, které mají zůstat. Platí i po ručním návratu.\n\n'
+  printf 'Starý kód nezná další fotky receptů: smazání účtu by smazalo i ty, které mají zůstat. Platí i po ručním návratu.\n'
+  printf 'Otevření Koše samo maže recepty starší 30 dnů a soubory jejich dalších fotek pak zůstanou na disku.\n\n'
 }
 http() { curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$PORT$1" || echo 000; }
 

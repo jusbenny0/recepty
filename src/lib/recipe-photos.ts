@@ -79,8 +79,9 @@ export async function zamkniUcet(c: Db, userId: string): Promise<boolean> {
 }
 
 /**
- * Transakce se zamčeným receptem a právy ověřenými až pod zámkem. Pořadí zámků: účet upravujícího, účet autora, recept
- * (stejně jako smazání účtu: účet před receptem). null = recept (nebo účet) není; "zakazano" = smí jen číst.
+ * Transakce se zamčeným receptem a právy ověřenými až pod zámkem. Pořadí zámků: účet upravujícího, účet autora, skupina,
+ * recept (stejně jako smazání účtu a úpravy skupin). Uvnitř se používá jen spojení `c`, žádné další z fondu.
+ * null = recept (nebo účet) není; "zakazano" = smí jen číst.
  */
 export async function seZamkem<T>(
   recipeId: number,
@@ -92,8 +93,9 @@ export async function seZamkem<T>(
     await c.query("BEGIN");
     const vysledek = await (async () => {
       if (!(await zamkniUcet(c, viewer.id))) return null;
-      // autor se zamkne taky: zástupný obrázek se zapisuje na něj (FK uploads.user_id)
+      // autor a skupina: zápis do receptu si je může vyžádat přes cizí klíč, a to už by bylo v opačném pořadí
       await c.query(`SELECT 1 FROM "user" WHERE id = (SELECT user_id FROM recipes WHERE id = $1) FOR KEY SHARE`, [recipeId]);
+      await c.query(`SELECT 1 FROM groups WHERE id = (SELECT group_id FROM recipes WHERE id = $1) FOR KEY SHARE`, [recipeId]);
       const r = await c.query<Zamceny>(
         `SELECT id, title, tags, user_id, visibility, group_id, deleted_at, photo_key, photo_placeholder, photo_source, photo_credit
          FROM recipes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
@@ -227,16 +229,16 @@ export function patriVsechny(uprava: UpravaFotek, fotky: RecipePhoto[]): boolean
 
 /**
  * Přeskládá a odebere fotky v otevřené transakci se zamčeným receptem. Autor a licence jdou s fotkou.
- * Po odebrání všech dostane recept zástupný obrázek. false = některý klíč k receptu nepatří (nic se nezmění).
- * Vrací klíče k úklidu po COMMIT; po ROLLBACK uklidit `zastupny`.
+ * Po odebrání všech dostane recept `zastupny` obrázek, vyrobený volajícím před transakcí (nepoužitý ať uklidí).
+ * false = některý klíč k receptu nepatří (nic se nezmění). Jinak vrací klíče k úklidu po COMMIT.
  */
 export async function usporadejFotky(
   c: PoolClient,
   recipeId: number,
-  uprava: UpravaFotek
-): Promise<{ smazat: string[]; zastupny: string | null } | false> {
+  uprava: UpravaFotek,
+  zastupny: string | null
+): Promise<string[] | false> {
   const smazat: string[] = [];
-  let zastupny: string | null = null;
   const recept = (
     await c.query<Radek>(
       `SELECT id, title, tags, user_id, photo_key, photo_placeholder, photo_source, photo_credit FROM recipes WHERE id = $1`,
@@ -250,7 +252,7 @@ export async function usporadejFotky(
     ...uprava.order.map((k) => podle.get(k)!),
     ...ted.filter((f) => !uprava.order.includes(f.photo_key) && !uprava.remove.includes(f.photo_key)),
   ];
-  if (nove.length === ted.length && nove.every((f, i) => f.photo_key === ted[i].photo_key)) return { smazat, zastupny };
+  if (nove.length === ted.length && nove.every((f, i) => f.photo_key === ted[i].photo_key)) return smazat;
 
   const hlavni = nove[0];
   if (hlavni) {
@@ -260,11 +262,7 @@ export async function usporadejFotky(
     );
     if (recept.photo_placeholder) smazat.push(recept.photo_key);
   } else {
-    const tags = recept.tags ?? [];
-    zastupny = await processAndSavePhoto(
-      await placeholderPhoto(recept.title, placeholderIndex(recept.title), placeholderLabel(tags)),
-      { userId: recept.user_id ?? undefined, placeholder: true }
-    );
+    if (!zastupny) throw new Error("chybí zástupný obrázek");
     await c.query(
       `UPDATE recipes SET photo_key = $2, photo_placeholder = true, photo_source = NULL, photo_credit = NULL, updated_at = now() WHERE id = $1`,
       [recipeId, zastupny]
@@ -278,5 +276,13 @@ export async function usporadejFotky(
     );
   }
   smazat.push(...uprava.remove);
-  return { smazat, zastupny };
+  return smazat;
+}
+
+/** Zástupný obrázek receptu; vyrábí se mimo transakci (zápis do uploads bere spojení z fondu). */
+export async function zastupnyObrazek(title: string, tags: string[], userId: string | null): Promise<string> {
+  return processAndSavePhoto(await placeholderPhoto(title, placeholderIndex(title), placeholderLabel(tags)), {
+    userId: userId ?? undefined,
+    placeholder: true,
+  });
 }

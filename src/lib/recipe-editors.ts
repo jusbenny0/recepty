@@ -2,7 +2,10 @@
  * Editoři receptu a kopie receptu (oprávnění v recipe-access.ts).
  */
 import { asc, eq, sql } from "drizzle-orm";
+import type { PoolClient } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { db, pool } from "@/db";
+import * as schema from "@/db/schema";
 import { recipePhotos, recipes, recipeVariations, user as userTable } from "@/db/schema";
 import { uklidFotky } from "@/lib/trash";
 import { vejdeSeDoKvoty } from "@/lib/kvoty";
@@ -117,6 +120,21 @@ export async function getMyCopyId(recipeId: number, viewerId: string): Promise<n
   return res.rows[0]?.id ?? null;
 }
 
+async function zeSnimku<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const vysledek = await fn(c);
+    await c.query("COMMIT");
+    return vysledek;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
 /**
  * Uloží kopii receptu pro diváka: vlastník = divák, soukromá, s copied_from.
  * Fotky (receptu i variací) se zkopírují jako nové soubory. null = divák recept nevidí / neexistuje.
@@ -127,47 +145,44 @@ export async function copyRecipe(
   sourceId: number,
   viewer: AccessViewer,
 ): Promise<{ id: number } | "forbidden" | "quota" | null> {
-  const [source] = await db.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
-  if (!source) return null;
-  const access = await getRecipeAccess(source, viewer);
-  if (!access.canView) return null;
-  if (!access.canCopy) return "forbidden";
+  // Práva i obsah z jednoho snímku: co autor změní po ověření práv (zneveřejní a přidá fotku), se do kopie nedostane.
+  const nacteno = await zeSnimku(async (c) => {
+    const d = drizzle(c, { schema });
+    const [source] = await d.select().from(recipes).where(eq(recipes.id, sourceId)).limit(1);
+    if (!source) return null;
+    const access = await getRecipeAccess(source, viewer, c);
+    if (!access.canView) return null;
+    if (!access.canCopy) return "forbidden" as const;
 
-  const [owner] = source.user_id
-    ? await db
-        .select({ username: userTable.username, displayUsername: userTable.displayUsername })
-        .from(userTable)
-        .where(eq(userTable.id, source.user_id))
-        .limit(1)
-    : [];
-  const variations = await db
-    .select()
-    .from(recipeVariations)
-    .where(eq(recipeVariations.recipe_id, sourceId))
-    .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
-
-  // Hlavní i další fotky jedním dotazem, ať souběžné přeskládání originálu nic neztratí ani nezdvojí.
-  const snimek = await pool.query<RecipePhoto & { hlavni: boolean; zastupna: boolean }>(
-    `SELECT photo_key, photo_source, photo_credit, true AS hlavni, photo_placeholder AS zastupna, 0 AS sort_order, 0 AS radek
-     FROM recipes WHERE id = $1
-     UNION ALL
-     SELECT photo_key, photo_source, photo_credit, false, false, sort_order, id FROM recipe_photos WHERE recipe_id = $1
-     ORDER BY hlavni DESC, sort_order, radek`,
-    [sourceId]
-  );
-  const hlavni = snimek.rows.find((f) => f.hlavni);
-  if (!hlavni) return null;
-  const extras = snimek.rows.filter((f) => !f.hlavni && f.photo_key !== hlavni.photo_key);
+    const [owner] = source.user_id
+      ? await d
+          .select({ username: userTable.username, displayUsername: userTable.displayUsername })
+          .from(userTable)
+          .where(eq(userTable.id, source.user_id))
+          .limit(1)
+      : [];
+    const variations = await d
+      .select()
+      .from(recipeVariations)
+      .where(eq(recipeVariations.recipe_id, sourceId))
+      .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+    const fotky = await c.query<RecipePhoto>(
+      `SELECT photo_key, photo_source, photo_credit FROM recipe_photos WHERE recipe_id = $1 ORDER BY sort_order, id`,
+      [sourceId]
+    );
+    return { source, owner, variations, extras: fotky.rows.filter((f) => f.photo_key !== source.photo_key) };
+  });
+  if (nacteno === null || nacteno === "forbidden") return nacteno;
+  const { source, owner, variations, extras } = nacteno;
 
   const created: string[] = [];
   try {
-    let photoKey = await copyPhotoFile(hlavni.photo_key, { userId: viewer.id, placeholder: hlavni.zastupna });
-    let placeholder = hlavni.zastupna;
-    let credit = { photo_source: hlavni.photo_source, photo_credit: hlavni.photo_credit };
+    let photoKey = await copyPhotoFile(source.photo_key, { userId: viewer.id, placeholder: source.photo_placeholder });
+    let placeholder = source.photo_placeholder;
+    let credit = { photo_source: source.photo_source, photo_credit: source.photo_credit };
     if (photoKey) created.push(photoKey);
     const extraCopies: RecipePhoto[] = [];
-    for (const { photo_key, photo_source, photo_credit } of extras) {
-      const extra = { photo_key, photo_source, photo_credit };
+    for (const extra of extras) {
       const key = await copyPhotoFile(extra.photo_key, { userId: viewer.id });
       if (!key) continue;
       created.push(key);
@@ -196,6 +211,8 @@ export async function copyRecipe(
       variationPhotos.set(v.id, key);
     }
 
+    // před transakcí: uvnitř se nesmí brát další spojení z fondu
+    const domovska = await defaultGroupIdFor(viewer.id);
     const newId = await db.transaction(async (tx) => {
       // zámek účtu a kvóta i s právě zkopírovanými soubory
       await tx.execute(sql`SELECT 1 FROM "user" WHERE id = ${viewer.id} FOR NO KEY UPDATE`);
@@ -220,7 +237,7 @@ export async function copyRecipe(
           copied_from_title: source.title,
           copied_from_owner: ownerLabel(owner) ?? source.author_name ?? null,
           // domovská skupina kopírujícího (kopie zůstává soukromá, group_id říká, kam by šla při přepnutí na skupinu)
-          group_id: await defaultGroupIdFor(viewer.id),
+          group_id: domovska,
         })
         .returning({ id: recipes.id });
       if (extraCopies.length > 0) {
