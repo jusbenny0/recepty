@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { kontrolaFotky, kontrolaTextuReceptu } from "@/lib/kvoty";
-import { deleteUnreferencedPhotos, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
-import { arrangePhotos, CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, patriVsechny } from "@/lib/recipe-photos";
+import { CHYBA_MISTO, kontrolaFotky, kontrolaTextuReceptu, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
+import { uklidFotky, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
+import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky } from "@/lib/recipe-photos";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -14,6 +15,12 @@ import { getShareInfo } from "@/lib/shares";
 import { getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
+
+class Odmitnuto extends Error {
+  constructor(readonly odpoved: NextResponse) {
+    super("odmítnuto");
+  }
+}
 
 /**
  * Změna viditelnosti v PATCH (D2, D5). 'public' od starých klientů = 'group', jiné hodnoty = 'private'.
@@ -207,7 +214,6 @@ export async function PATCH(
     };
 
     let newPhotoKey: string | null = null;
-    const oldPhotoKey = existing.photo_key;
 
     let favToUpdate: boolean | null = null;
     let rawPhotos: unknown;
@@ -426,38 +432,43 @@ export async function PATCH(
       return NextResponse.json({ error: chybaTextu }, { status: 400 });
     }
 
-    // Pořadí a odebrání fotek se ověří před jakýmkoli zápisem: cizí klíč nesmí změnit nic.
     const upravaFotek = parseUpravaFotek(rawPhotos, rawRemovePhotos);
-    let fotkyVPoradku = upravaFotek !== null;
-    if (upravaFotek) {
-      // nově nahraná `photo` nahradí dosavadní hlavní, ta už se v seznamu uvést nedá
-      const mam = (await listPhotos(id)).filter((f) => !newPhotoKey || f.photo_key !== oldPhotoKey);
-      fotkyVPoradku = patriVsechny(upravaFotek, mam);
-    }
-    if (!fotkyVPoradku) {
+    if (upravaFotek === null) {
       if (newPhotoKey) await deletePhotoFile(newPhotoKey);
       return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
     }
 
+    // Vše v jedné transakci se zamčeným receptem: práva, dosavadní hlavní fotka i pořadí se čtou až pod zámkem.
+    // Odmítnutí (cizí klíč, místo) vyhodí výjimku, aby se nezapsalo nic.
+    const uklidit: string[] = [];
+    let zastupny: string | null = null;
     try {
-      let [updated] = await db
-        .update(recipes)
-        .set(updateData)
-        .where(eq(recipes.id, id))
-        .returning();
-
-      // If a new photo was uploaded and successfully saved to DB, clean up the old photo
-      if (newPhotoKey && oldPhotoKey && newPhotoKey !== oldPhotoKey) {
-        await deleteUnreferencedPhotos([oldPhotoKey]);
+      const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
+        if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
+        const tx = drizzle(c);
+        if (newPhotoKey) {
+          if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));
+          uklidit.push(recept.photo_key);
+        }
+        await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
+        if (upravaFotek) {
+          const usporadano = await usporadejFotky(c, id, upravaFotek);
+          if (!usporadano) throw new Odmitnuto(NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 }));
+          uklidit.push(...usporadano.smazat);
+          zastupny = usporadano.zastupny;
+        }
+        return "ok" as const;
+      });
+      if (zapsano !== "ok") {
+        if (newPhotoKey) await deletePhotoFile(newPhotoKey);
+        return zapsano === "zakazano"
+          ? NextResponse.json({ error: "Nemáte oprávnění upravovat tento recept" }, { status: 403 })
+          : NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
       }
       newPhotoKey = null;
-
-      if (upravaFotek) {
-        if (!(await arrangePhotos(id, upravaFotek))) {
-          return NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 });
-        }
-        [updated] = await db.select().from(recipes).where(eq(recipes.id, id));
-      }
+      zastupny = null;
+      await uklidFotky(uklidit);
+      const [updated] = await db.select().from(recipes).where(eq(recipes.id, id));
 
       if (favToUpdate !== null) {
         if (favToUpdate) {
@@ -483,9 +494,9 @@ export async function PATCH(
         is_favorite: favToUpdate ?? undefined,
       });
     } catch (dbErr) {
-      if (newPhotoKey) {
-        await deletePhotoFile(newPhotoKey);
-      }
+      // smazat jen soubory, na které nic neodkazuje: zápis do DB už mohl proběhnout
+      await uklidFotky([newPhotoKey, zastupny].filter((k): k is string => Boolean(k)));
+      if (dbErr instanceof Odmitnuto) return dbErr.odpoved;
       throw dbErr;
     }
   } catch (err: unknown) {

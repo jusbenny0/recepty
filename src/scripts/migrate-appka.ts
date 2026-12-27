@@ -367,6 +367,7 @@ export async function migrateD1Schema(client: PoolClient): Promise<void> {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_recipe_photos_key ON recipe_photos (photo_key);
     CREATE INDEX IF NOT EXISTS idx_recipe_photos_recipe_id ON recipe_photos (recipe_id);
+    ALTER TABLE uploads ADD COLUMN IF NOT EXISTS pokus text;
   `);
 
   await client.query(`

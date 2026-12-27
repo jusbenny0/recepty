@@ -1,14 +1,17 @@
 /**
  * Fotky receptu. Hlavní fotka je `recipes.photo_key`, další jsou v `recipe_photos` v pořadí `sort_order`
  * (hlavní fotka v té tabulce není). Zástupný obrázek (photo_placeholder) se mezi fotky nepočítá.
- * Zápisy zamykají řádek receptu, takže dvě souběžná nahrání neobejdou limit ani si nepřepíšou pořadí.
+ * Zápisy zamykají řádek receptu (seZamkem), takže dvě souběžná nahrání neobejdou limit ani si nepřepíšou pořadí.
  */
 import type { PoolClient } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { pool } from "@/db";
+import { vejdeSeDoKvoty } from "@/lib/kvoty";
 import { MAX_FOTEK, type RecipePhoto } from "@/lib/photo-utils";
 import { processAndSavePhoto } from "@/lib/photos";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
-import { deleteUnreferencedPhotos } from "@/lib/trash";
+import { getRecipeAccess, type AccessViewer, type RecipeAccess } from "@/lib/recipe-access";
+import { uklidFotky } from "@/lib/trash";
 
 export const CHYBA_PLNO = `Recept může mít nejvýš ${MAX_FOTEK} fotek.`;
 export const CHYBA_CIZI_FOTKA = "Některá z fotek k tomuto receptu nepatří. Načtěte prosím stránku znovu.";
@@ -67,16 +70,42 @@ export async function listPhotos(recipeId: number): Promise<RecipePhoto[]> {
   return (await listPhotosFor([recipeId])).get(recipeId) ?? [];
 }
 
-async function seZamkem<T>(recipeId: number, fn: (c: PoolClient, recept: Radek) => Promise<T>): Promise<T | null> {
+type Zamceny = Radek & { visibility: string; group_id: number | null; deleted_at: Date | null };
+
+/** Účet, na který se zrovna zapisuje, se zamkne: smazání účtu (FOR UPDATE) i jiné nahrání téhož účtu počká. */
+export async function zamkniUcet(c: Db, userId: string): Promise<boolean> {
+  const r = await c.query(`SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
+  return (r.rowCount ?? 0) > 0;
+}
+
+/**
+ * Transakce se zamčeným receptem a právy ověřenými až pod zámkem. Pořadí zámků: účet upravujícího, účet autora, recept
+ * (stejně jako smazání účtu: účet před receptem). null = recept (nebo účet) není; "zakazano" = smí jen číst.
+ */
+export async function seZamkem<T>(
+  recipeId: number,
+  viewer: AccessViewer,
+  fn: (c: PoolClient, recept: Zamceny, access: RecipeAccess) => Promise<T>
+): Promise<T | "zakazano" | null> {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
-    const r = await c.query<Radek>(
-      `SELECT id, title, tags, user_id, photo_key, photo_placeholder, photo_source, photo_credit
-       FROM recipes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
-      [recipeId]
-    );
-    const vysledek = r.rows[0] ? await fn(c, r.rows[0]) : null;
+    const vysledek = await (async () => {
+      if (!(await zamkniUcet(c, viewer.id))) return null;
+      // autor se zamkne taky: zástupný obrázek se zapisuje na něj (FK uploads.user_id)
+      await c.query(`SELECT 1 FROM "user" WHERE id = (SELECT user_id FROM recipes WHERE id = $1) FOR KEY SHARE`, [recipeId]);
+      const r = await c.query<Zamceny>(
+        `SELECT id, title, tags, user_id, visibility, group_id, deleted_at, photo_key, photo_placeholder, photo_source, photo_credit
+         FROM recipes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+        [recipeId]
+      );
+      const recept = r.rows[0];
+      if (!recept) return null;
+      const access = await getRecipeAccess(recept, viewer, c);
+      if (!access.canView) return null;
+      if (!access.canEdit) return "zakazano" as const;
+      return fn(c, recept, access);
+    })();
     await c.query("COMMIT");
     return vysledek;
   } catch (err) {
@@ -87,32 +116,76 @@ async function seZamkem<T>(recipeId: number, fn: (c: PoolClient, recept: Radek) 
   }
 }
 
+/** Fotka, kterou už tenhle pokus k receptu uložil (odpověď se cestou ztratila a klient to zkouší znovu). */
+export async function fotkaZPokusu(db: Db, userId: string, recipeId: number, pokus: string): Promise<string | null> {
+  const r = await db.query<{ key: string }>(
+    `SELECT u.key FROM uploads u WHERE u.user_id = $1 AND u.pokus = $2
+       AND (EXISTS (SELECT 1 FROM recipes WHERE id = $3 AND photo_key = u.key)
+         OR EXISTS (SELECT 1 FROM recipe_photos WHERE recipe_id = $3 AND photo_key = u.key))
+     LIMIT 1`,
+    [userId, pokus, recipeId]
+  );
+  return r.rows[0]?.key ?? null;
+}
+
+/** Identifikátor pokusu z požadavku; cokoli jiného se ignoruje. */
+export const parsePokus = (raw: unknown): string | null =>
+  typeof raw === "string" && /^[A-Za-z0-9-]{8,80}$/.test(raw) ? raw : null;
+
 /**
- * Přidá už uloženou fotku: k receptu se zástupným obrázkem jako hlavní, jinak na konec.
- * "full" = recept jich má nejvýš povolený počet; null = recept není. V obou případech soubor smaže volající.
+ * Přidá už uloženou fotku: k receptu se zástupným obrázkem jako hlavní, jinak na konec. S `replace` ji vymění
+ * za uvedenou na jejím místě (tak jde vyměnit fotku i v plném receptu a původní zmizí až s uloženou náhradou).
+ * Vrací klíč uložené fotky (jiný než `key`, když ji tentýž pokus už uložil), jinak důvod; soubor `key` pak smaže volající.
  */
-export async function addPhoto(recipeId: number, key: string): Promise<"ok" | "full" | null> {
-  let nahrazena: string | null = null;
-  const vysledek = await seZamkem(recipeId, async (c, recept) => {
+export async function addPhoto(
+  recipeId: number,
+  viewer: AccessViewer,
+  key: string,
+  opts: { replace?: string | null; pokus?: string | null } = {}
+): Promise<{ key: string } | "full" | "cizi" | "misto" | "zakazano" | null> {
+  const nahrazene: string[] = [];
+  const vysledek = await seZamkem(recipeId, viewer, async (c, recept) => {
+    const { replace, pokus } = opts;
+    if (pokus) {
+      const uz = await fotkaZPokusu(c, viewer.id, recipeId, pokus);
+      if (uz) return { key: uz };
+    }
     const dalsi = await dalsiFotky(c, recipeId);
-    if (vsechny(recept, dalsi).length >= MAX_FOTEK) return "full" as const;
-    if (recept.photo_placeholder) {
+    const ted = vsechny(recept, dalsi);
+    if (replace && !ted.some((f) => f.photo_key === replace)) return "cizi" as const;
+    if (!replace && ted.length >= MAX_FOTEK) return "full" as const;
+    if (!(await vejdeSeDoKvoty(drizzle(c), viewer.id, replace ? [replace] : []))) {
+      // ať souběžné nahrání po nás už odmítnutý soubor nepočítá
+      await c.query(`DELETE FROM uploads WHERE key = $1`, [key]);
+      return "misto" as const;
+    }
+
+    if (recept.photo_placeholder || replace === recept.photo_key) {
       await c.query(
         `UPDATE recipes SET photo_key = $2, photo_placeholder = false, photo_source = NULL, photo_credit = NULL, updated_at = now() WHERE id = $1`,
         [recipeId, key]
       );
-      nahrazena = recept.photo_key;
+      nahrazene.push(recept.photo_key);
     } else {
-      await c.query(
-        `INSERT INTO recipe_photos (recipe_id, photo_key, sort_order)
-         SELECT $1, $2, COALESCE(MAX(sort_order), 0) + 1 FROM recipe_photos WHERE recipe_id = $1`,
-        [recipeId, key]
-      );
+      if (replace) {
+        await c.query(
+          `UPDATE recipe_photos SET photo_key = $3, photo_source = NULL, photo_credit = NULL WHERE recipe_id = $1 AND photo_key = $2`,
+          [recipeId, replace, key]
+        );
+        nahrazene.push(replace);
+      } else {
+        await c.query(
+          `INSERT INTO recipe_photos (recipe_id, photo_key, sort_order)
+           SELECT $1, $2, COALESCE(MAX(sort_order), 0) + 1 FROM recipe_photos WHERE recipe_id = $1`,
+          [recipeId, key]
+        );
+      }
       await c.query(`UPDATE recipes SET updated_at = now() WHERE id = $1`, [recipeId]);
     }
-    return "ok" as const;
+    if (pokus) await c.query(`UPDATE uploads SET pokus = $2 WHERE key = $1`, [key, pokus]);
+    return { key };
   });
-  if (nahrazena) await deleteUnreferencedPhotos([nahrazena]);
+  await uklidFotky(nahrazene);
   return vysledek;
 }
 
@@ -153,55 +226,57 @@ export function patriVsechny(uprava: UpravaFotek, fotky: RecipePhoto[]): boolean
 }
 
 /**
- * Přeskládá a odebere fotky. Autor a licence jdou s fotkou. Po odebrání všech dostane recept zástupný obrázek.
- * false = některý klíč k receptu nepatří (nic se nezmění); null = recept není.
+ * Přeskládá a odebere fotky v otevřené transakci se zamčeným receptem. Autor a licence jdou s fotkou.
+ * Po odebrání všech dostane recept zástupný obrázek. false = některý klíč k receptu nepatří (nic se nezmění).
+ * Vrací klíče k úklidu po COMMIT; po ROLLBACK uklidit `zastupny`.
  */
-export async function arrangePhotos(recipeId: number, uprava: UpravaFotek): Promise<boolean | null> {
+export async function usporadejFotky(
+  c: PoolClient,
+  recipeId: number,
+  uprava: UpravaFotek
+): Promise<{ smazat: string[]; zastupny: string | null } | false> {
   const smazat: string[] = [];
   let zastupny: string | null = null;
-  try {
-    const vysledek = await seZamkem(recipeId, async (c, recept) => {
-      const ted = vsechny(recept, await dalsiFotky(c, recipeId));
-      if (!patriVsechny(uprava, ted)) return false;
-      const podle = new Map(ted.map((f) => [f.photo_key, f]));
-      const nove = [
-        ...uprava.order.map((k) => podle.get(k)!),
-        ...ted.filter((f) => !uprava.order.includes(f.photo_key) && !uprava.remove.includes(f.photo_key)),
-      ];
-      if (nove.length === ted.length && nove.every((f, i) => f.photo_key === ted[i].photo_key)) return true;
+  const recept = (
+    await c.query<Radek>(
+      `SELECT id, title, tags, user_id, photo_key, photo_placeholder, photo_source, photo_credit FROM recipes WHERE id = $1`,
+      [recipeId]
+    )
+  ).rows[0];
+  const ted = vsechny(recept, await dalsiFotky(c, recipeId));
+  if (!patriVsechny(uprava, ted)) return false;
+  const podle = new Map(ted.map((f) => [f.photo_key, f]));
+  const nove = [
+    ...uprava.order.map((k) => podle.get(k)!),
+    ...ted.filter((f) => !uprava.order.includes(f.photo_key) && !uprava.remove.includes(f.photo_key)),
+  ];
+  if (nove.length === ted.length && nove.every((f, i) => f.photo_key === ted[i].photo_key)) return { smazat, zastupny };
 
-      const hlavni = nove[0];
-      if (hlavni) {
-        await c.query(
-          `UPDATE recipes SET photo_key = $2, photo_placeholder = false, photo_source = $3, photo_credit = $4, updated_at = now() WHERE id = $1`,
-          [recipeId, hlavni.photo_key, hlavni.photo_source, hlavni.photo_credit]
-        );
-        if (recept.photo_placeholder) smazat.push(recept.photo_key);
-      } else {
-        const tags = recept.tags ?? [];
-        zastupny = await processAndSavePhoto(
-          await placeholderPhoto(recept.title, placeholderIndex(recept.title), placeholderLabel(tags)),
-          { userId: recept.user_id ?? undefined, placeholder: true }
-        );
-        await c.query(
-          `UPDATE recipes SET photo_key = $2, photo_placeholder = true, photo_source = NULL, photo_credit = NULL, updated_at = now() WHERE id = $1`,
-          [recipeId, zastupny]
-        );
-      }
-      await c.query(`DELETE FROM recipe_photos WHERE recipe_id = $1`, [recipeId]);
-      for (const [i, f] of nove.slice(1).entries()) {
-        await c.query(
-          `INSERT INTO recipe_photos (recipe_id, photo_key, photo_source, photo_credit, sort_order) VALUES ($1, $2, $3, $4, $5)`,
-          [recipeId, f.photo_key, f.photo_source, f.photo_credit, i + 1]
-        );
-      }
-      smazat.push(...uprava.remove);
-      return true;
-    });
-    if (vysledek) await deleteUnreferencedPhotos(smazat);
-    return vysledek;
-  } catch (err) {
-    if (zastupny) await deleteUnreferencedPhotos([zastupny]);
-    throw err;
+  const hlavni = nove[0];
+  if (hlavni) {
+    await c.query(
+      `UPDATE recipes SET photo_key = $2, photo_placeholder = false, photo_source = $3, photo_credit = $4, updated_at = now() WHERE id = $1`,
+      [recipeId, hlavni.photo_key, hlavni.photo_source, hlavni.photo_credit]
+    );
+    if (recept.photo_placeholder) smazat.push(recept.photo_key);
+  } else {
+    const tags = recept.tags ?? [];
+    zastupny = await processAndSavePhoto(
+      await placeholderPhoto(recept.title, placeholderIndex(recept.title), placeholderLabel(tags)),
+      { userId: recept.user_id ?? undefined, placeholder: true }
+    );
+    await c.query(
+      `UPDATE recipes SET photo_key = $2, photo_placeholder = true, photo_source = NULL, photo_credit = NULL, updated_at = now() WHERE id = $1`,
+      [recipeId, zastupny]
+    );
   }
+  await c.query(`DELETE FROM recipe_photos WHERE recipe_id = $1`, [recipeId]);
+  for (const [i, f] of nove.slice(1).entries()) {
+    await c.query(
+      `INSERT INTO recipe_photos (recipe_id, photo_key, photo_source, photo_credit, sort_order) VALUES ($1, $2, $3, $4, $5)`,
+      [recipeId, f.photo_key, f.photo_source, f.photo_credit, i + 1]
+    );
+  }
+  smazat.push(...uprava.remove);
+  return { smazat, zastupny };
 }

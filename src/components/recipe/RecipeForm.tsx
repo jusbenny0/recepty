@@ -104,6 +104,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
   const [preparingPhotos, setPreparingPhotos] = useState(false);
   const nextPhotoId = useRef(0);
+  // Identifikátor pokusu: opakované odeslání po ztracené odpovědi nevytvoří druhý recept ani dvojitou fotku.
+  // (crypto.randomUUID na http adrese není.)
+  const [pokus] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -202,12 +205,23 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error(await chybaZOdpovedi(res, "Fotky se nepodařilo uložit."));
-      zbyva = [];
       setRemovedKeys([]);
     };
 
-    // s odebranými by nové přesáhly limit, takže se odeberou nejdřív
-    if (zbyva.length > 0 && list.length + zbyva.length > MAX_FOTEK) await patch({ remove_photos: zbyva });
+    // Odebrané fotky zmizí až po nahrání nových. Když je recept plný, nová jednu z nich rovnou nahradí (replace).
+    const naServeru = async (): Promise<string[]> => {
+      const res = await fetch(`/api/recipes/${id}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(await chybaZOdpovedi(res, "Fotky se nepodařilo uložit."));
+      return ((await res.json()).photos as { photo_key: string }[]).map((f) => f.photo_key);
+    };
+    let pocet = 0;
+    if (zbyva.length > 0) {
+      // po ztracené odpovědi už některá na serveru být nemusí
+      const server = await naServeru();
+      zbyva = zbyva.filter((k) => server.includes(k));
+      pocet = server.length;
+    }
+    const kVymene = [...zbyva];
 
     const next = [...list];
     let prvniChyba: string | null = null;
@@ -217,9 +231,13 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       try {
         const body = new FormData();
         body.append("photo", photo.file);
+        body.append("pokus", `${pokus}-${photo.id}`);
+        const nahradit = pocet >= MAX_FOTEK ? kVymene.shift() : undefined;
+        if (nahradit) body.append("replace", nahradit);
         const res = await fetch(`/api/recipes/${id}/photos`, { method: "POST", body });
         if (!res.ok) throw new Error(await chybaZOdpovedi(res, "Fotku se nepodařilo nahrát."));
         const { photo_key } = await res.json();
+        if (!nahradit) pocet++;
         URL.revokeObjectURL(photo.url);
         next[i] = ulozenaFotka(photo_key, photo.id);
       } catch (err) {
@@ -236,6 +254,10 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     if (prvniChyba) {
       setErrorMessage(`Recept je uložený, ale některé fotky se nenahrály: ${prvniChyba.replace(/([^.!?])$/, "$1.")} Zkuste uložit znovu, nebo je odeberte.`);
       return false;
+    }
+    if (zbyva.length > 0) {
+      const server = await naServeru();
+      zbyva = zbyva.filter((k) => server.includes(k));
     }
     const order = next.flatMap((p) => (p.key ? [p.key] : []));
     if (order.length > 0 || zbyva.length > 0) await patch({ photos: order, remove_photos: zbyva });
@@ -311,10 +333,17 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       const url = isEditing ? `/api/recipes/${savedId}` : "/api/recipes";
       const method = isEditing ? "PATCH" : "POST";
 
-      const res = await fetch(url, {
+      if (!isEditing) formData.append("pokus", pokus);
+      let res = await fetch(url, {
         method,
         body: formData,
       });
+      // 200 u nového receptu = už ho uložil dřívější pokus, doplní se jen mezitím upravený text
+      if (!isEditing && res.status === 200) {
+        const { id } = await res.json();
+        setSavedId(id);
+        res = await fetch(`/api/recipes/${id}`, { method: "PATCH", body: formData });
+      }
 
       if (!res.ok) {
         throw new Error(await chybaZOdpovedi(res, "Při ukládání receptu došlo k chybě."));

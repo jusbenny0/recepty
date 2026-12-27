@@ -91,7 +91,7 @@ async function purge(condition: string, params: unknown[]): Promise<number[]> {
   } finally {
     client.release();
   }
-  await deleteUnreferencedPhotos(photoKeys);
+  await uklidFotky(photoKeys);
   return ids;
 }
 
@@ -107,6 +107,15 @@ export async function deleteUnreferencedPhotos(photoKeys: Iterable<string>): Pro
       [key]
     );
     if ((still.rowCount ?? 0) === 0) await deletePhotoFile(key);
+  }
+}
+
+/** Úklid po zápisu do DB: chyba se jen zapíše a soubor zůstane, požadavek kvůli ní neselže. */
+export async function uklidFotky(photoKeys: Iterable<string>): Promise<void> {
+  try {
+    await deleteUnreferencedPhotos(photoKeys);
+  } catch (err) {
+    console.error("[fotky] úklid souborů selhal:", err);
   }
 }
 

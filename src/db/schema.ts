@@ -320,6 +320,8 @@ export const uploads = pgTable('uploads', {
   bytes: integer('bytes').notNull(),
   // zástupná (vygenerovaná) fotka, do kvóty se nepočítá
   placeholder: boolean('placeholder').notNull().default(false),
+  // identifikátor pokusu z formuláře: opakované odeslání po ztracené odpovědi nic nezdvojí
+  pokus: text('pokus'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index('idx_uploads_user').on(table.user_id),

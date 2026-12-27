@@ -33,6 +33,12 @@ uklid_zaloh() {
   done < <(ls -1t "$ZALOHY"/recepty-*-pred-*.dump 2>/dev/null || true)
   echo "úklid záloh z nasazení: $n souborů ($([ "$smazat" = 1 ] && echo smazáno || echo jen výpis)), ponecháno 10 nejnovějších a posledních 30 dní"
 }
+# Starší build nezná tabulku recipe_photos: další fotky receptů by při mazání považoval za nepoužité.
+varovani_navratu() {
+  printf '\n!!! POZOR – BĚŽÍ STARŠÍ BUILD !!!\n'
+  printf 'NEMAZAT ÚČTY a NEVYSYPÁVAT KOŠ (ani „Smazat natrvalo“), dokud znovu neběží nová verze.\n'
+  printf 'Starý kód nezná další fotky receptů: smazání účtu by smazalo i ty, které mají zůstat. Platí i po ručním návratu.\n\n'
+}
 http() { curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$PORT$1" || echo 000; }
 
 cd "$APP"
@@ -126,5 +132,6 @@ rm -rf .next
 [ -d .next-old ] && mv .next-old .next
 systemctl start "$SLUZBA"; sleep 5
 echo "po návratu /login: $(http /login). Kód je na $NOVY (build $STARY); databáze: migrace jsou aditivní, záloha $Z"
+varovani_navratu
 journalctl -u "$SLUZBA" -n 30 --no-pager
 exit 1

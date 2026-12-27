@@ -16,7 +16,7 @@
  */
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { deleteUnreferencedPhotos } from "@/lib/trash";
+import { uklidFotky } from "@/lib/trash";
 import { handOverGroupsBeforeDelete, SkupinaChyba } from "@/lib/skupiny";
 
 export interface DeleteAccountStats {
@@ -163,7 +163,7 @@ export async function deleteAccountWithRecipes(
   } finally {
     client.release();
   }
-  await deleteUnreferencedPhotos(result.photoKeys);
+  await uklidFotky(result.photoKeys);
   return result.stats;
 }
 

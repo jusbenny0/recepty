@@ -49,6 +49,20 @@ export async function smiDalsiFotku(userId: string): Promise<boolean> {
 }
 
 /**
+ * Po uložení souborů: vejde se součet i s právě přidaným? `uvolni` = klíče, které tahle změna zároveň smaže.
+ * Volat v transakci se zamčeným účtem, ať se dvě nahrání nesečtou mimo sebe.
+ */
+export async function vejdeSeDoKvoty(d: Pick<typeof db, "execute">, userId: string, uvolni: string[] = []): Promise<boolean> {
+  const bez = uvolni.length ? sql`AND key NOT IN (${sql.join(uvolni.map((k) => sql`${k}`), sql`, `)})` : sql``;
+  const res = await d.execute(
+    sql`SELECT coalesce(sum(bytes), 0) AS n FROM uploads WHERE user_id = ${userId} AND NOT coalesce(placeholder, false) ${bez}`
+  );
+  return Number((res.rows?.[0] as { n?: string } | undefined)?.n ?? 0) <= KVOTY.fotekBajtu;
+}
+
+export const CHYBA_MISTO = "Místo pro fotky je plné (200 MB). Smažte prosím nějaké recepty s fotkou.";
+
+/**
  * Nový recept nebo kopie: limit 60 / h a kvóta receptů. Vrací odpověď s chybou, nebo null (smí).
  * Limit se započte jen když projde kvóta (zamítnutý pokus ho nespotřebuje).
  */
@@ -65,7 +79,7 @@ export async function kontrolaNovehoReceptu(userId: string): Promise<NextRespons
 /** Nahrání fotky: kvóta místa a limit 30 / h. Vrací odpověď s chybou, nebo null (smí). */
 export async function kontrolaFotky(userId: string): Promise<NextResponse | null> {
   if (!(await smiDalsiFotku(userId))) {
-    return odpovedKvota("Místo pro fotky je plné (200 MB). Smažte prosím nějaké recepty s fotkou.");
+    return odpovedKvota(CHYBA_MISTO);
   }
   if (!povolit(`fotka:${userId}`, LIMITY.fotka)) {
     return odpovedLimit("Příliš mnoho nahraných fotek za hodinu. Zkuste to prosím později.");

@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
-import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
-import { kontrolaFotky, kontrolaNovehoReceptu, kontrolaTextuReceptu } from "@/lib/kvoty";
+import { processAndSavePhoto } from "@/lib/photos";
+import { pool } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { parsePokus, zamkniUcet } from "@/lib/recipe-photos";
+import { uklidFotky } from "@/lib/trash";
+import { kontrolaFotky, kontrolaNovehoReceptu, kontrolaTextuReceptu, CHYBA_MISTO, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
 import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
@@ -113,6 +117,20 @@ export async function GET(request?: Request) {
   }
 }
 
+async function receptZPokusu(db: Pick<typeof pool, "query">, userId: string, pokus: string): Promise<number | null> {
+  const r = await db.query<{ id: number }>(
+    `SELECT r.id FROM recipes r JOIN uploads u ON u.key = r.photo_key
+     WHERE r.user_id = $1 AND u.user_id = $1 AND u.pokus = $2 AND r.deleted_at IS NULL LIMIT 1`,
+    [userId, pokus]
+  );
+  return r.rows[0]?.id ?? null;
+}
+
+async function odpovedUzMam(id: number) {
+  const [recept] = await db.select().from(recipes).where(eq(recipes.id, id));
+  return NextResponse.json(recept, { status: 200 });
+}
+
 export async function POST(request: Request) {
   let photoKey: string | null = null;
   try {
@@ -144,6 +162,11 @@ export async function POST(request: Request) {
       groupId = wantedGroupId;
     }
     const visibility = wantedVisibility === "group" && groupId !== null ? "group" : "private";
+
+    // Opakované odeslání po ztracené odpovědi: recept z tohoto pokusu už je (200 místo 201, klient pak jen upraví).
+    const pokus = parsePokus(formData.get("pokus"));
+    const uz = pokus ? await receptZPokusu(pool, user.id, pokus) : null;
+    if (uz) return odpovedUzMam(uz);
 
     // Nový recept má nejvýš jednu fotku (`photo`); další přibývají přes /api/recipes/[id]/photos.
     if (formData.get("photos") !== null) {
@@ -246,9 +269,28 @@ export async function POST(request: Request) {
       );
     }
 
-    const [inserted] = await db
-      .insert(recipes)
-      .values({
+    // Zámek účtu: dvě odeslání téhož pokusu ani dvě nahrání se nepotkají, smazání účtu počká.
+    const c = await pool.connect();
+    let inserted: typeof recipes.$inferSelect;
+    try {
+      await c.query("BEGIN");
+      await zamkniUcet(c, user.id);
+      const tx = drizzle(c);
+      const mezitim = pokus ? await receptZPokusu(c, user.id, pokus) : null;
+      if (mezitim) {
+        await c.query("ROLLBACK");
+        await uklidFotky([photoKey]);
+        return await odpovedUzMam(mezitim);
+      }
+      if (hasPhoto && !(await vejdeSeDoKvoty(tx, user.id))) {
+        await c.query("ROLLBACK");
+        await uklidFotky([photoKey]);
+        return odpovedKvota(CHYBA_MISTO);
+      }
+      if (pokus) await c.query(`UPDATE uploads SET pokus = $2 WHERE key = $1`, [photoKey, pokus]);
+      [inserted] = await tx
+        .insert(recipes)
+        .values({
         title,
         description,
         ingredients,
@@ -263,8 +305,16 @@ export async function POST(request: Request) {
         photo_placeholder: !hasPhoto,
         // skupina autora (u soukromého „domovská“: kam recept půjde, když ho autor dá skupině); bez skupiny NULL
         group_id: groupId,
-      })
-      .returning();
+        })
+        .returning();
+      await c.query("COMMIT");
+    } catch (err) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      c.release();
+    }
+    photoKey = null;
 
     if (visibility === "group" && groupId !== null) await rememberLastGroup(user.id, groupId);
 
@@ -280,9 +330,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ...inserted, is_favorite }, { status: 201 });
   } catch (err: unknown) {
-    if (photoKey) {
-      await deletePhotoFile(photoKey);
-    }
+    if (photoKey) await uklidFotky([photoKey]);
     const message = err instanceof Error ? err.message : "";
     if (message === "Unauthorized" || message.includes("Nejprve si musíte")) {
       return NextResponse.json({ error: message }, { status: 401 });
