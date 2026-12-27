@@ -78,9 +78,16 @@ check "dva stejné kroky s volbou u prvního" "$(patch "$R" "$DVA")" 200
 check "smazání prvního bez pole" "$(patch "$R" '{"instructions":"Vmíchej."}')" 200
 detail "$R"; jqok "volba nepřeskočila na druhý" "d.step_ingredients === null"
 
+TRI='{"instructions":"Vmíchej.\nUpeč.\nVmíchej.","step_ingredients":{"version":1,"steps":[{"step":"Vmíchej.","add":[{"name":"rozpuštěného másla","amount":"50 g"}]}]}}'
+check "stejné kroky s jiným mezi nimi" "$(patch "$R" "$TRI")" 200
+check "přesun prvního na konec bez pole" "$(patch "$R" '{"instructions":"Upeč.\nVmíchej.\nVmíchej."}')" 200
+detail "$R"; jqok "volba se nepřipsala jinému kroku" "d.step_ingredients === null"
+
 echo "== Konce řádků"
 check "postup s LF z formuláře" "$(req -X PATCH "${A[@]}" -F "instructions=$(printf 'Vmíchej.\r\nUpeč.')" "$BASE_URL/api/recipes/$R")" 200
 detail "$R"; jqok "uloží se bez CR, když je recept neměl" "d.instructions === 'Vmíchej.\\nUpeč.'"
+check "výslovně poslané CRLF v JSON" "$(patch "$R" '{"instructions":"Vmíchej.\r\nUpeč."}')" 200
+detail "$R"; jqok "JSON zůstane, jak přišel" "d.instructions === 'Vmíchej.\\r\\nUpeč.'"
 check "volba pro zrušení" "$(patch "$R" '{"step_ingredients":{"version":1,"steps":[{"step":"Upeč.","add":[{"name":"rozpuštěného másla","amount":"50 g"}]}]}}')" 200
 
 echo "== Zrušení volby"

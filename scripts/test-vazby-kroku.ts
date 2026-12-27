@@ -148,5 +148,41 @@ eq(oddelovacVlozeneho('A\nještě A\n\nB'), '\n\n', 'vložené odstavce');
 eq(oddelovacVlozeneho('1. A\n2. B\n\n3. C'), '\n', 'vložený číslovaný seznam s mezerou navíc');
 eq(oddelovacVlozeneho('A\nB'), '\n', 'vložené řádky');
 
+// 2. kontrola, nález 1: desetinné číslo a záporná teplota nejsou číslování
+for (const [radek, cekam] of [
+  ['0.5 l vody.', '0.5 l vody.'], ['  1.5 hodiny peč.', '1.5 hodiny peč.'], ['180.5 °C.', '180.5 °C.'], ['-18 °C mraz.', '-18 °C mraz.'],
+  ['Krok 1.5 litru.', 'Krok 1.5 litru.'], ['1) Uvař.', 'Uvař.'], ['- 18 minut peč.', '18 minut peč.'], ['Krok 2: Peč.', 'Peč.'], ['2.Peč.', 'Peč.'],
+] as const) eq(parseInstructionSteps(`Začni.\n${radek}`)[1], cekam, `předpona: ${JSON.stringify(radek)}`);
+
+// tabulka: po rozdělení, úpravě a složení čte detail stejné kroky jako editor
+const bile = (l: string[]) => l.map((x) => x.replace(/\s+/g, ' ').trim());
+for (const text of [
+  '1. A.\n2. B.\n3. C.', '1) A.\n2) B.\n3) C.', 'Krok 1: A.\nKrok 2: B.\nKrok 3: C.', '- A.\n- B.\n- C.',
+  '1.\n- Promíchej.\n\n2. Peč.', 'Připrav.\n  0.5 l vody.\n  -18 °C.\n1.5 hodiny.', '1. 0.5 l vody.\n2. 180.5 °C.\n3. C.',
+  'Příprava:\nPromíchej.\n\nPečení:\nPeč.\n\nHotovo.', '1.A.\r\n2.B.\r\n3.C.', '  1. A.\r\n\r\n    2. B.\r\n\r\n  3. C.',
+  '1.\nA.\n\n2.\nB.\n\n3.\nC.',
+]) {
+  const { kroky: k, oddelovac } = rozdelPostup(text);
+  const upravy: [string, typeof k][] = [
+    ['beze změny', k],
+    ['úprava', k.map((x, i) => (i === k.length - 1 ? { ...x, text: '5 minut.' } : x))],
+    ['přidání', [...k, { prefix: k[k.length - 1].prefix, text: '2 vejce.' }]],
+    ['smazání posledního', k.slice(0, -1)],
+    ['smazání prvního', k.slice(1)],
+    ['posun', [...k.slice(1), k[0]]],
+  ];
+  eq(bile(k.map(textKrokuEditoru)), bile(parseInstructionSteps(text)), `editor čte jako detail: ${JSON.stringify(text)}`);
+  for (const [popis, nove] of upravy) {
+    if (!nove.length) continue;
+    eq(bile(parseInstructionSteps(slozPostup(nove, oddelovac))), bile(nove.map(textKrokuEditoru)), `${popis}: ${JSON.stringify(text)}`);
+  }
+}
+
+// nález 3: starší appka přesune jeden ze stejných kroků
+const vua = ['Vmíchej.', 'Upeč.', 'Vmíchej.'];
+const volbaVua = nastavVazbu(null, vua, 0, suroviny, [4]);
+eq(srovnejSKroky(volbaVua, vua, ['Upeč.', 'Vmíchej.', 'Vmíchej.']), null, 'přesunutý stejný krok: volba se zruší');
+eq(srovnejSKroky(volbaVua, vua, vua), volbaVua, 'beze změny kroků volba zůstane');
+
 if (chyby) { console.log(`\n${chyby} chyb`); process.exit(1); }
 console.log('\nVše v pořádku.');

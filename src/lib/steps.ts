@@ -1,4 +1,8 @@
-const PREFIX = /^(?:krok\s*\d+[:.]?|\d+[\.\)]\s*|-\s*)/i;
+// Číslování nebo odrážka. Za tečkou, závorkou ani pomlčkou nesmí být číslice („0.5 l“, „-18 °C“).
+const CISLOVANI = String.raw`(?:krok\s*\d+(?![.,]?\d)[:.]?|\d+[.)](?!\d)|-(?!\d))`;
+const PREFIX = new RegExp(`^${CISLOVANI}`, "i");
+const PREFIX_S_MEZERAMI = new RegExp(`^\\s*(?:${CISLOVANI}\\s*)?`, "i");
+const SEZNAM = new RegExp(`\\n\\s*${CISLOVANI}`, "i");
 
 /** Text kroku, jak ho vidí čtenář; jediné místo, kde se odřezává číslování (i od odsazeného řádku). */
 export const ocistiKrok = (block: string) => block.trim().replace(PREFIX, "").trim();
@@ -30,12 +34,17 @@ export interface KrokTextu {
 export type Oddelovac = "\n" | "\n\n";
 
 function krokZBloku(block: string): KrokTextu {
-  const prefix = block.match(/^\s*(?:(?:krok\s*\d+[:.]?|\d+[\.\)]|-)\s*)?/i)![0].trimStart();
+  const prefix = block.match(PREFIX_S_MEZERAMI)![0].trimStart();
   return { prefix, text: block.trim().slice(prefix.length).trim() };
 }
 
 /** Krok z formuláře tak, jak ho po uložení přečte detail (klíč pro ruční volbu). */
-export const textKrokuEditoru = (k: KrokTextu) => ocistiKrok(k.prefix + k.text);
+export const textKrokuEditoru = (k: KrokTextu) => ocistiKrok(spojKrok(k.prefix, k.text));
+
+/** „3.“ + „2 vejce“ by bez mezery dalo desetinné číslo, které se neodřízne. */
+function spojKrok(prefix: string, text: string): string {
+  return prefix + (prefix && !/\s$/.test(prefix) && /^\s*\d/.test(text) ? " " : "") + text;
+}
 
 /** Uložený postup na kroky tak, aby šel po úpravě složit ve stejném tvaru. */
 export function rozdelPostup(instructions: string): { kroky: KrokTextu[]; oddelovac: Oddelovac } {
@@ -49,7 +58,7 @@ export function rozdelPostup(instructions: string): { kroky: KrokTextu[]; oddelo
 /** Jak dělit postup vložený najednou: prázdné řádky jen tehdy, když mezi nimi nejsou další číslované řádky. */
 export function oddelovacVlozeneho(value: string): Oddelovac {
   const bloky = value.replace(/\r\n/g, "\n").trim().split(/\n\s*\n+/);
-  const seznam = bloky.some((b) => /\n\s*(?:krok\s*\d+|\d+[.)]\s|-\s)/i.test(b));
+  const seznam = bloky.some((b) => SEZNAM.test(b));
   return bloky.length > 1 && !seznam ? "\n\n" : "\n";
 }
 
@@ -69,11 +78,10 @@ export function rozdelHodnotu(value: string, oddelovac: Oddelovac): KrokTextu[] 
 /** Kroky zpátky na text postupu; číslování se přepíše podle nového pořadí. */
 export function slozPostup(kroky: KrokTextu[], oddelovac: Oddelovac): string {
   const plne = kroky.filter((k) => k.text.trim());
-  return plne
-    .map((k, i) => {
-      // jeden blok s Enterem by se při čtení rozpadl na víc kroků
-      const text = oddelovac === "\n\n" && plne.length > 1 ? k.text.trim() : k.text.trim().replace(/\s*\n\s*/g, " ");
-      return k.prefix.replace(/\d+/, String(i + 1)) + text;
-    })
-    .join(oddelovac);
+  const bloky = oddelovac === "\n\n" && plne.length > 1;
+  return plne.map((k, i) => {
+    const krok = spojKrok(k.prefix.replace(/\d+/, String(i + 1)), k.text.trim());
+    // bez prázdných řádků je každý řádek krok, zalomení (i uvnitř předpony) se proto spojí mezerou
+    return bloky ? krok : krok.replace(/\s*\n\s*/g, " ");
+  }).join(oddelovac);
 }

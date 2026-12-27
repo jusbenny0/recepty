@@ -88,7 +88,9 @@ export function usePostup(
   }, [stav, puvodni]);
   const instructions = zmeneno ? slozPostup(stav.kroky, stav.oddelovac) : puvodni.instructions;
   const vazby = vazbyKUlozeni(stav.kroky, volby);
-  return { stav, setStav, suroviny, volby, instructions, zmeneno, vazby, puvodniSuroviny: puvodni.ingredients };
+  const [puvodniVazby] = useState(() => JSON.stringify(vazby));
+  const vazbyZmeneny = JSON.stringify(vazby) !== puvodniVazby;
+  return { stav, setStav, suroviny, volby, instructions, zmeneno, vazby, vazbyZmeneny, puvodniSuroviny: puvodni.ingredients };
 }
 
 const ikona = "h-11 min-w-11 px-2.5";

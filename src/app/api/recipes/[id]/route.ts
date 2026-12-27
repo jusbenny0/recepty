@@ -470,7 +470,7 @@ export async function PATCH(
           uklidit.push(recept.photo_key);
         }
         // konce řádků z formuláře (CRLF) nesmí přepsat postup, který je neměl
-        if (updateData.instructions !== undefined && !recept.instructions.includes("\r\n")) {
+        if (contentType.includes("multipart/form-data") && updateData.instructions !== undefined && !recept.instructions.includes("\r\n")) {
           updateData.instructions = updateData.instructions.replace(/\r\n/g, "\n");
         }
         const kroky = parseInstructionSteps(updateData.instructions ?? recept.instructions);

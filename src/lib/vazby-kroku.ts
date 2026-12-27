@@ -195,17 +195,19 @@ export function vazbyProVariantu(
   return sestav(vazby.steps.map((v) => ({ ...v, add: prepis(v.add), remove: prepis(v.remove) })));
 }
 
-const pocetKroku = (steps: string[], text: string) => steps.filter((s) => textKroku(s) === textKroku(text)).length;
+const mistaKroku = (steps: string[], text: string) =>
+  steps.flatMap((s, i) => (textKroku(s) === textKroku(text) ? [i] : []));
 
 /**
- * Postup se změnil a klient volby neposlal (starší appka): zůstanou jen volby u textů, kterých je
- * pořád stejně. Jinak by šla volba k jinému kroku nebo by v datech zůstal smazaný text.
+ * Postup se změnil a klient volby neposlal (starší appka): zůstanou jen volby u kroků, které jde
+ * určit jednoznačně. U stejně napsaných kroků jen když všechny zůstaly na svých místech.
  */
 export function srovnejSKroky(vazby: VazbyKroku | null, stare: string[], nove: string[]): VazbyKroku | null {
   if (!vazby) return null;
   return sestav(vazby.steps.filter((v) => {
-    const n = pocetKroku(nove, v.step);
-    return n === pocetKroku(stare, v.step) && (v.nth ?? 0) < n;
+    const pred = mistaKroku(stare, v.step);
+    const po = mistaKroku(nove, v.step);
+    return pred.length === po.length && (v.nth ?? 0) < po.length && (po.length === 1 || pred.join() === po.join());
   }));
 }
 
@@ -215,7 +217,7 @@ export function overVazby(input: unknown, steps: string[], ingredients: Ingredie
   if (!vazby) return null;
   const zname = (odkazy: OdkazSuroviny[]) => odkazy.filter((o) => najdiSurovinu(o, ingredients) >= 0);
   return sestav(vazby.steps.map((v) => {
-    if ((v.nth ?? 0) >= pocetKroku(steps, v.step)) throw new Error("Neplatné přiřazení surovin ke krokům.");
+    if ((v.nth ?? 0) >= mistaKroku(steps, v.step).length) throw new Error("Neplatné přiřazení surovin ke krokům.");
     return { ...v, add: zname(v.add), remove: zname(v.remove) };
   }));
 }

@@ -80,6 +80,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [savedId, setSavedId] = useState<number | null>(initialData?.id ?? null);
   const isEditing = savedId !== null;
   const postupOdeslan = useRef(false);
+  const vazbyOdeslany = useRef(false);
 
   const [title, setTitle] = useState(initialData?.title || "");
   const [description, setDescription] = useState(initialData?.description || "");
@@ -337,7 +338,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         formData.append("instructions", instructions.trim());
         postupOdeslan.current = true;
       }
-      formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
+      // neměněné vazby neposílat, přepsaly by ty, které mezitím uložil někdo jinde
+      if (!isEditing || postup.vazbyZmeneny || (postup.zmeneno && postup.vazby) || vazbyOdeslany.current) {
+        formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
+        vazbyOdeslany.current = true;
+      }
       formData.append("tags", JSON.stringify(tags));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
