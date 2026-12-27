@@ -79,6 +79,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   // nový recept po prvním uložení (když se nenahrála některá fotka) se už jen upravuje, nezakládá znovu
   const [savedId, setSavedId] = useState<number | null>(initialData?.id ?? null);
   const isEditing = savedId !== null;
+  const postupOdeslan = useRef(false);
 
   const [title, setTitle] = useState(initialData?.title || "");
   const [description, setDescription] = useState(initialData?.description || "");
@@ -331,7 +332,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       formData.append("title", trimmedTitle);
       formData.append("description", description.trim());
       formData.append("ingredients", ingredientsText.trim());
-      formData.append("instructions", instructions.trim());
+      // neupravený postup uloženého receptu se neposílá: FormData by mu přepsal konce řádků
+      if (!isEditing || postup.zmeneno || postupOdeslan.current) {
+        formData.append("instructions", instructions.trim());
+        postupOdeslan.current = true;
+      }
       formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
       formData.append("tags", JSON.stringify(tags));
       formData.append("servings", String(servings));

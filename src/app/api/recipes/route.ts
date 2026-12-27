@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prectiVazby } from "@/lib/vazby-kroku";
+import { overVazby } from "@/lib/vazby-kroku";
+import { parseInstructionSteps } from "@/lib/steps";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
@@ -149,12 +150,6 @@ export async function POST(request: Request) {
     const rawTags = formData.get("tags");
     const rawServings = formData.get("servings");
     const rawFavorite = formData.get("is_favorite");
-    let stepIngredients;
-    try {
-      stepIngredients = prectiVazby(formData.get("step_ingredients"));
-    } catch {
-      return NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 });
-    }
     // D2 (PRODUKCE.md kap. 9): 'group' i 'public' (dnešní APK posílá vždy 'public') → skupina autora;
     // autor bez skupiny → soukromý. Chybějící pole → soukromý (jako dřív).
     // D5: s 'group' lze poslat i group_id (výběr ve formuláři, když je autor ve víc skupinách); musí to být autorova skupina.
@@ -257,6 +252,13 @@ export async function POST(request: Request) {
       if (!isNaN(parsedServings) && parsedServings > 0) {
         servings = parsedServings;
       }
+    }
+
+    let stepIngredients;
+    try {
+      stepIngredients = overVazby(formData.get("step_ingredients"), parseInstructionSteps(instructions), ingredients);
+    } catch {
+      return NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 });
     }
 
     const is_favorite = rawFavorite === "true" || rawFavorite === "1";

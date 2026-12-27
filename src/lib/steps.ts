@@ -1,3 +1,8 @@
+const PREFIX = /^(?:krok\s*\d+[:.]?|\d+[\.\)]\s*|-\s*)/i;
+
+/** Text kroku, jak ho vidí čtenář; jediné místo, kde se odřezává číslování (i od odsazeného řádku). */
+export const ocistiKrok = (block: string) => block.trim().replace(PREFIX, "").trim();
+
 /**
  * Rozdělení postupu na kroky (sdílí web, tisk, veřejná stránka i appka; plán 2/10, 7.4).
  * Bloky oddělené prázdným řádkem, jinak řádky; odstraní „Krok 1:“, „1.“, „1)“, „- “.
@@ -10,9 +15,7 @@ export function parseInstructionSteps(instructions: string): string[] {
     : text.split(/\n+/);
 
   const steps = rawBlocks
-    .map((block) => {
-      return block.replace(/^(?:krok\s*\d+[:.]?|\d+[\.\)]\s*|-\s*)/i, "").trim();
-    })
+    .map(ocistiKrok)
     .filter((block) => block.length > 0);
 
   return steps.length > 0 ? steps : [text];
@@ -31,10 +34,14 @@ function krokZBloku(block: string): KrokTextu {
   return { prefix, text: block.trim().slice(prefix.length).trim() };
 }
 
+/** Krok z formuláře tak, jak ho po uložení přečte detail (klíč pro ruční volbu). */
+export const textKrokuEditoru = (k: KrokTextu) => ocistiKrok(k.prefix + k.text);
+
 /** Uložený postup na kroky tak, aby šel po úpravě složit ve stejném tvaru. */
 export function rozdelPostup(instructions: string): { kroky: KrokTextu[]; oddelovac: Oddelovac } {
   const text = (instructions ?? "").replace(/\r\n/g, "\n").trim();
-  const oddelovac: Oddelovac = /\n\s*\n/.test(text) ? "\n\n" : "\n";
+  // stejná hranice jako v parseInstructionSteps, jinak by se klíč kroku lišil
+  const oddelovac: Oddelovac = text.includes("\n\n") ? "\n\n" : "\n";
   const bloky = text.split(oddelovac === "\n\n" ? /\n\s*\n+/ : /\n+/);
   return { kroky: bloky.map(krokZBloku).filter((k) => k.text), oddelovac };
 }

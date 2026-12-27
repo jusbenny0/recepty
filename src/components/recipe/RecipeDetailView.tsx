@@ -378,8 +378,8 @@ export function RecipeDetailView({
   // (přepočet skloňuje názvy), zobrazují se přepočtené displayIngredients[i].
   const stepIngredientIdx = useMemo(
     () => surovinyProKroky(instructionSteps, composedIngredients,
-      vazbyProVariantu(recipe.step_ingredients ?? null, selectedVariation?.changes.ingredients)),
-    [instructionSteps, composedIngredients, recipe.step_ingredients, selectedVariation]
+      vazbyProVariantu(recipe.step_ingredients ?? null, recipe.ingredients, selectedVariation?.changes.ingredients)),
+    [instructionSteps, composedIngredients, recipe.step_ingredients, recipe.ingredients, selectedVariation]
   );
   const stepIngredients = (idx: number): Ingredient[] =>
     (stepIngredientIdx[idx] ?? []).map((i) => displayIngredients[i]).filter(Boolean);

@@ -46,9 +46,15 @@ echo "== Úpravy"
 check "starší appka: jen suroviny (přejmenované máslo)" "$(patch "$R" '{"ingredients":"200 g mouky\n2 vejce\n50 g rozpuštěného másla"}')" 200
 detail "$R"; jqok "volba se přepsala na nový název" "d.step_ingredients.steps[0].add[0].name === 'rozpuštěného másla'"
 check "starší appka: přeskládaný a upravený postup" "$(patch "$R" '{"title":"Placky","instructions":"Peč na pánvi dozlatova.\nSmíchej mouku s vejci."}')" 200
-detail "$R"; jqok "volba zůstala uložená" "d.step_ingredients.steps[0].step === 'Peč na pánvi.'"
+detail "$R"; jqok "API nevrací text změněného kroku" "!JSON.stringify(d.step_ingredients).includes('Peč na pánvi.')"
 check "starší appka: postup zpět" "$(patch "$R" '{"instructions":"Peč na pánvi.\nSmíchej mouku s vejci."}')" 200
+VOLBA='{"version":1,"steps":[{"step":"Peč na pánvi.","add":[{"name":"rozpuštěného másla","amount":"50 g"}]}]}'
+check "volba znovu" "$(patch "$R" "{\"step_ingredients\":$VOLBA}")" 200
 check "neplatná volba → 400" "$(patch "$R" '{"step_ingredients":{"version":2}}')" 400
+for NTH in -1 1.5 '"1"' 1; do
+  check "pořadí kroku $NTH → 400" "$(patch "$R" "{\"step_ingredients\":${VOLBA/\"add\"/\"nth\":$NTH,\"add\"}}")" 400
+done
+check "krok mimo recept → 400" "$(patch "$R" "{\"step_ingredients\":${VOLBA/Peč na pánvi./Neexistuje.}}")" 400
 check "starší APK: multipart bez pole" "$(req -X PATCH "${A[@]}" -F title=Placky "$BASE_URL/api/recipes/$R")" 200
 detail "$R"; jqok "volba po odmítnutí i bez pole nezměněná" "d.step_ingredients.steps[0].add[0].name === 'rozpuštěného másla'"
 
@@ -65,6 +71,17 @@ req "${B[@]}" "$BASE_URL/api/recipes/$K" >/dev/null; jqok "kopie má volbu" "d.s
 check "export" "$(req "${A[@]}" "$BASE_URL/api/ucet/export")" 200
 unzip -p "$TMP/out" data.json >"$TMP/data.json"; cp "$TMP/data.json" "$TMP/out"
 jqok "export obsahuje suroviny u kroků" "d.recepty.find((r) => r.id === $R).suroviny_u_kroku.version === 1"
+
+echo "== Starší appka: dva stejné kroky"
+DVA='{"instructions":"Vmíchej.\nVmíchej.","step_ingredients":{"version":1,"steps":[{"step":"Vmíchej.","add":[{"name":"rozpuštěného másla","amount":"50 g"}]}]}}'
+check "dva stejné kroky s volbou u prvního" "$(patch "$R" "$DVA")" 200
+check "smazání prvního bez pole" "$(patch "$R" '{"instructions":"Vmíchej."}')" 200
+detail "$R"; jqok "volba nepřeskočila na druhý" "d.step_ingredients === null"
+
+echo "== Konce řádků"
+check "postup s LF z formuláře" "$(req -X PATCH "${A[@]}" -F "instructions=$(printf 'Vmíchej.\r\nUpeč.')" "$BASE_URL/api/recipes/$R")" 200
+detail "$R"; jqok "uloží se bez CR, když je recept neměl" "d.instructions === 'Vmíchej.\\nUpeč.'"
+check "volba pro zrušení" "$(patch "$R" '{"step_ingredients":{"version":1,"steps":[{"step":"Upeč.","add":[{"name":"rozpuštěného másla","amount":"50 g"}]}]}}')" 200
 
 echo "== Zrušení volby"
 check "formulář pošle prázdné pole" "$(req -X PATCH "${A[@]}" -F step_ingredients= "$BASE_URL/api/recipes/$R")" 200

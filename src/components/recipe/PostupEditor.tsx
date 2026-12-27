@@ -9,15 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Ingredient } from "@/db/schema";
 import { jeNadpis, nazevNadpisu, parseIngredientsText } from "@/lib/ingredients";
-import { oddelovacVlozeneho, rozdelHodnotu, rozdelPostup, slozPostup, type KrokTextu, type Oddelovac } from "@/lib/steps";
 import {
-  nastavVazbu, nesoulady, premapujVazby, surovinyProKroky, vypisSurovin,
+  oddelovacVlozeneho, rozdelHodnotu, rozdelPostup, slozPostup, textKrokuEditoru, type KrokTextu, type Oddelovac,
+} from "@/lib/steps";
+import {
+  nastavVazbu, nesoulady, premapujVazby, surovinyProKroky, vypisSurovin, ztraceneOdkazy,
   type Nesoulad, type VazbaKroku, type VazbyKroku,
 } from "@/lib/vazby-kroku";
 import { cn } from "@/lib/utils";
 
 type Volba = Pick<VazbaKroku, "add" | "remove">;
-type Krok = KrokTextu & { id: string; volba?: Volba };
+/** `ztraceno` = ručně vybrané suroviny, které po úpravě surovin nejde určit */
+type Krok = KrokTextu & { id: string; volba?: Volba; ztraceno?: string[] };
 
 interface Stav {
   kroky: Krok[];
@@ -27,6 +30,9 @@ interface Stav {
   upraveno: boolean;
 }
 
+/** Text kroku, podle kterého se volba uloží a kterou detail najde. */
+const klic = (k: KrokTextu) => textKrokuEditoru(k).replace(/\s+/g, " ").trim();
+
 let posledniId = 0;
 const novyKrok = (k: Partial<Krok> = {}): Krok => ({ prefix: "", text: "", ...k, id: `krok-${++posledniId}` });
 
@@ -34,7 +40,7 @@ function pocatecniStav(instructions: string, ingredients: Ingredient[], vazby: V
   const { kroky, oddelovac } = rozdelPostup(instructions);
   const videno = new Map<string, number>();
   const sVolbou = kroky.map((k) => {
-    const text = k.text.replace(/\s+/g, " ").trim();
+    const text = klic(k);
     const nth = videno.get(text) ?? 0;
     videno.set(text, nth + 1);
     const v = vazby?.steps.find((s) => s.step.replace(/\s+/g, " ").trim() === text && (s.nth ?? 0) === nth);
@@ -55,8 +61,8 @@ function volbyProSuroviny(stav: Stav, suroviny: Ingredient[]): Map<string, Volba
 /** Vazby ve tvaru pro server: krok se pozná podle textu a kolikátý stejný je. */
 function vazbyKUlozeni(kroky: Krok[], volby: Map<string, Volba>): VazbyKroku | null {
   const videno = new Map<string, number>();
-  const steps = kroky.filter((k) => k.text.trim()).flatMap((k) => {
-    const step = k.text.replace(/\s+/g, " ").trim();
+  const steps = kroky.filter(klic).flatMap((k) => {
+    const step = klic(k);
     const nth = videno.get(step) ?? 0;
     videno.set(step, nth + 1);
     const v = volby.get(k.id);
@@ -74,9 +80,15 @@ export function usePostup(
     pocatecniStav(puvodni.instructions, puvodni.ingredients, puvodni.step_ingredients ?? null));
   const suroviny = useMemo(() => parseIngredientsText(ingredientsText), [ingredientsText]);
   const volby = useMemo(() => volbyProSuroviny(stav, suroviny), [stav, suroviny]);
-  const instructions = stav.upraveno ? slozPostup(stav.kroky, stav.oddelovac) : puvodni.instructions;
+  // „beze změny“ i po úpravě a návratu zpět; jen přeformátovaný text se neukládá
+  const zmeneno = useMemo(() => {
+    if (!stav.upraveno) return false;
+    const pred = rozdelPostup(puvodni.instructions);
+    return slozPostup(stav.kroky, stav.oddelovac) !== slozPostup(pred.kroky, pred.oddelovac);
+  }, [stav, puvodni]);
+  const instructions = zmeneno ? slozPostup(stav.kroky, stav.oddelovac) : puvodni.instructions;
   const vazby = vazbyKUlozeni(stav.kroky, volby);
-  return { stav, setStav, suroviny, volby, instructions, vazby, puvodniSuroviny: puvodni.ingredients };
+  return { stav, setStav, suroviny, volby, instructions, zmeneno, vazby, puvodniSuroviny: puvodni.ingredients };
 }
 
 const ikona = "h-11 min-w-11 px-2.5";
@@ -117,6 +129,8 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
 
   const smaz = (krok: Krok, index: number) => {
     setSmazany(krok.text.trim() ? { krok, index } : null);
+    // fokus nesmí spadnout na začátek stránky: na „Vrátit“, u prázdného kroku na sousední
+    zaostrit.current = krok.text.trim() ? "vrat" : (kroky[index + 1] ?? kroky[index - 1])?.id ?? null;
     uprav((list) => (list.length > 1 ? list.filter((k) => k.id !== krok.id) : [novyKrok({ prefix: krok.prefix })]));
   };
 
@@ -127,6 +141,7 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
       next.splice(smazany.index, 0, smazany.krok);
       return next;
     });
+    zaostrit.current = smazany.krok.id;
     setSmazany(null);
   };
 
@@ -139,8 +154,14 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
 
   const vybraneUKroku = (krok: Krok): number[] => {
     const volba = volby.get(krok.id);
-    return surovinyProKroky([krok.text], suroviny, volba && { version: 1, steps: [{ ...volba, step: krok.text }] })[0];
+    const step = textKrokuEditoru(krok);
+    return surovinyProKroky([step], suroviny, volba && { version: 1, steps: [{ ...volba, step }] })[0];
   };
+
+  const ztracene = (k: Krok, s: Stav) => [...new Set([
+    ...(k.ztraceno ?? []),
+    ...(k.volba ? ztraceneOdkazy([...k.volba.add, ...k.volba.remove], s.kotva, suroviny) : []),
+  ])];
 
   // Ruční volba: nejdřív se všechny odkazy přepíšou na současné suroviny, pak se uloží nový výběr.
   const nastav = (id: string, vybrane: number[] | null) => setStav((s) => {
@@ -149,9 +170,9 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
       ...s,
       kotva: suroviny,
       kroky: s.kroky.map((k) => {
-        if (k.id !== id) return { ...k, volba: prepsane.get(k.id) };
-        const v = vybrane && nastavVazbu(null, [k.text], 0, suroviny, vybrane)?.steps[0];
-        return { ...k, volba: v ? { add: v.add, remove: v.remove } : undefined };
+        if (k.id !== id) return { ...k, volba: prepsane.get(k.id), ztraceno: ztracene(k, s) };
+        const v = vybrane && nastavVazbu(null, [textKrokuEditoru(k)], 0, suroviny, vybrane)?.steps[0];
+        return { ...k, volba: v ? { add: v.add, remove: v.remove } : undefined, ztraceno: undefined };
       }),
     };
   });
@@ -161,11 +182,13 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
     nastav(krok.id, vybrane.includes(i) ? vybrane.filter((x) => x !== i) : [...vybrane, i]);
   };
 
-  const plne = kroky.filter((k) => k.text.trim());
+  const plne = kroky.filter(klic);
   const cislo = (i: number) => kroky.indexOf(plne[i]) + 1;
   const problemy = nesoulady(
-    plne.map((k) => k.text), suroviny, vazbyKUlozeni(kroky, volby), puvodniSuroviny,
+    plne.map(textKrokuEditoru), suroviny, vazbyKUlozeni(kroky, volby), puvodniSuroviny,
   );
+
+  const neurcene = kroky.flatMap((k, i) => ztracene(k, stav).map((nazev) => ({ cisloKroku: i + 1, nazev })));
 
   return (
     <div className="space-y-4">
@@ -268,7 +291,14 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
       {smazany && (
         <div className="flex flex-wrap items-center gap-3" role="status">
           <span className="text-base text-ink-2">Krok smazán.</span>
-          <Button type="button" variant="outline" className="h-11" onClick={vrat}>Vrátit</Button>
+          <Button type="button" variant="outline" className="h-11" onClick={vrat}
+            ref={(el: HTMLButtonElement | null) => {
+              if (!el || zaostrit.current !== "vrat") return;
+              zaostrit.current = null;
+              el.focus();
+            }}>
+            Vrátit
+          </Button>
         </div>
       )}
 
@@ -277,10 +307,16 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
         Přidat krok
       </Button>
 
-      {problemy.length > 0 && (
+      {problemy.length + neurcene.length > 0 && (
         <div className="space-y-3 rounded-sm border-[1.5px] border-line bg-paper p-4" data-testid="nesoulady">
           <h3 className="font-heading text-[17px] font-semibold text-ink">Zkontrolujte prosím</h3>
           <ul className="space-y-3">
+            {neurcene.map((p) => (
+              <li key={`${p.cisloKroku}-${p.nazev}`} className="border-t border-rule pt-3 text-base text-ink break-words [overflow-wrap:anywhere] first:border-0 first:pt-0">
+                U kroku {p.cisloKroku} byla ručně upravená surovina <strong>{p.nazev}</strong>. Po změně surovin ji nejde
+                určit, zkontrolujte prosím suroviny u tohoto kroku.
+              </li>
+            ))}
             {problemy.map((p: Nesoulad, i) => (
               <li key={i} className="space-y-2 border-t border-rule pt-3 text-base text-ink break-words [overflow-wrap:anywhere] first:border-0 first:pt-0">
                 {p.typ === "nepouzita" ? (

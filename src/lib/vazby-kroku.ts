@@ -6,6 +6,7 @@ import type { Ingredient, IngredientChange } from "@/db/schema";
 import { jeNadpis, nazevNadpisu, porovnatelneMnozstvi, UNITS } from "@/lib/ingredients";
 import { stemCs, words } from "@/lib/ingredient-match";
 import { surovinyKroku } from "@/lib/suroviny-kroku";
+import { composeWithOrigin } from "@/lib/variations";
 
 /** Surovina, na kterou ukazuje ruční volba u kroku: podle názvu, ne podle pořadí. */
 export interface OdkazSuroviny {
@@ -13,6 +14,8 @@ export interface OdkazSuroviny {
   group?: string;
   /** "množství jednotka", rozliší dvě suroviny stejného jména */
   amount?: string;
+  /** kolikátý úplně stejný řádek surovin (od 0) */
+  nth?: number;
 }
 
 /** Ruční volby u jednoho kroku; krok se pozná podle svého textu. */
@@ -42,23 +45,24 @@ function skupina(ingredients: Ingredient[], index: number): string {
   return "";
 }
 
+/** Řádky, které se ničím neliší, mají stejný otisk. */
+const otisk = (ingredients: Ingredient[], i: number) =>
+  JSON.stringify([norm(ingredients[i].name), norm(skupina(ingredients, i)), norm(mnozstvi(ingredients[i]))]);
+
+const radky = (ingredients: Ingredient[]) => ingredients.map((_, i) => i).filter((i) => !jeNadpis(ingredients[i]));
+
 export function odkazNaSurovinu(ingredients: Ingredient[], index: number): OdkazSuroviny {
   const ing = ingredients[index];
   const group = skupina(ingredients, index);
   const amount = mnozstvi(ing);
-  return { name: ing.name, ...(group && { group }), ...(amount && { amount }) };
+  const nth = radky(ingredients).filter((i) => i < index && otisk(ingredients, i) === otisk(ingredients, index)).length;
+  return { name: ing.name, ...(group && { group }), ...(amount && { amount }), ...(nth && { nth }) };
 }
 
-/** Index suroviny, na kterou odkaz ukazuje, nebo -1. */
+/** Index suroviny, na kterou odkaz ukazuje, nebo -1. Podobná surovina (jiné množství, skupina) nezaskočí. */
 function najdiSurovinu(odkaz: OdkazSuroviny, ingredients: Ingredient[]): number {
-  let nejlepsi = -1;
-  let body = -1;
-  ingredients.forEach((ing, i) => {
-    if (jeNadpis(ing) || norm(ing.name) !== norm(odkaz.name)) return;
-    const b = (norm(skupina(ingredients, i)) === norm(odkaz.group) ? 2 : 0) + (norm(mnozstvi(ing)) === norm(odkaz.amount) ? 1 : 0);
-    if (b > body) [nejlepsi, body] = [i, b];
-  });
-  return nejlepsi;
+  const hledany = JSON.stringify([norm(odkaz.name), norm(odkaz.group), norm(odkaz.amount)]);
+  return radky(ingredients).filter((i) => otisk(ingredients, i) === hledany)[odkaz.nth ?? 0] ?? -1;
 }
 
 /** Klíč kroku: text a kolikátý stejný text to je. */
@@ -105,58 +109,115 @@ export function nastavVazbu(
   return sestav([...(vazby?.steps ?? []).filter((v) => v !== puvodni), nova]);
 }
 
-const kmeny = (name: string) => new Set(words(name).map(stemCs).filter((k) => k.length >= 3));
-const spolecnyKmen = (a: Ingredient, b: Ingredient) => [...kmeny(a.name)].some((k) => kmeny(b.name).has(k));
-const stejneMnozstvi = (a: Ingredient, b: Ingredient) => !!mnozstvi(a) && norm(mnozstvi(a)) === norm(mnozstvi(b));
+const kmeny = (name: string) => [...new Set(words(name).map(stemCs).filter((k) => k.length >= 3))];
+/** „máslo“ → „rozpuštěné máslo“: jeden název jen zpřesňuje druhý. */
+const zpresneni = (a: Ingredient, b: Ingredient) => {
+  const [x, y] = [kmeny(a.name), kmeny(b.name)].sort((p, q) => p.length - q.length);
+  return x.length > 0 && x.every((k) => y.includes(k));
+};
 
-/** Která nová surovina je která stará (i po přejmenování): index starý → index nový. */
+/**
+ * Která nová surovina je která stará: index starý → index nový. Páruje jen jednoznačné shody,
+ * radši nechá vazbu spadnout, než aby ji přenesl na jinou surovinu.
+ */
 function sparuj(stare: Ingredient[], nove: Ingredient[]): Map<number, number> {
   const pary = new Map<number, number>();
-  const volne = new Set(nove.map((_, i) => i).filter((i) => !jeNadpis(nove[i])));
-  const zbyva = () => stare.map((_, i) => i).filter((i) => !jeNadpis(stare[i]) && !pary.has(i));
+  const volne = new Set(radky(nove));
+  const zbyva = new Set(radky(stare));
   const spoj = (s: number, n: number) => {
     pary.set(s, n);
+    zbyva.delete(s);
     volne.delete(n);
   };
-  for (const s of zbyva()) {
-    const zbytek = nove.map((n, i) => (volne.has(i) ? n : { name: "", amount: "", unit: "" }));
-    const n = najdiSurovinu(odkazNaSurovinu(stare, s), zbytek);
-    if (n >= 0) spoj(s, n);
+  // 1) beze změny; ubyl-li ze stejných řádků jen některý, nedá se poznat který
+  for (const klic of new Set([...zbyva].map((s) => otisk(stare, s)))) {
+    const s = [...zbyva].filter((i) => otisk(stare, i) === klic);
+    const n = [...volne].filter((i) => otisk(nove, i) === klic);
+    if (n.length >= s.length) s.forEach((i, k) => spoj(i, n[k]));
+    else n.forEach((i) => volne.delete(i));
   }
-  for (const s of zbyva()) {
-    if (volne.has(s) && (spolecnyKmen(stare[s], nove[s]) || stejneMnozstvi(stare[s], nove[s]))) spoj(s, s);
-  }
-  for (const shoda of [stejneMnozstvi, spolecnyKmen]) {
-    for (const s of zbyva()) {
-      const kandidati = [...volne].filter((n) => shoda(stare[s], nove[n]));
-      if (kandidati.length === 1) spoj(s, kandidati[0]);
+  // 2) stejný název, změněné množství nebo skupina: jen když jich neubylo a kandidát je jediný
+  const nazev = (ings: Ingredient[], i: number) => norm(ings[i].name);
+  const casti = [
+    (ings: Ingredient[], i: number) => JSON.stringify([nazev(ings, i), norm(skupina(ings, i))]),
+    (ings: Ingredient[], i: number) => JSON.stringify([nazev(ings, i), norm(mnozstvi(ings[i]))]),
+    nazev,
+  ];
+  for (const klic of casti) {
+    for (const s of [...zbyva]) {
+      const k = klic(stare, s);
+      const stejnych = (ings: Ingredient[]) => radky(ings).filter((i) => klic(ings, i) === k).length;
+      const s2 = [...zbyva].filter((i) => klic(stare, i) === k);
+      const n = [...volne].filter((i) => klic(nove, i) === k);
+      if (s2.length === 1 && n.length === 1 && stejnych(stare) === stejnych(nove)) spoj(s, n[0]);
     }
+  }
+  // 3) přejmenování: starý název zmizel, nový přibyl a sedí jen na sebe
+  const je = (ings: Ingredient[], name: string) => radky(ings).some((i) => nazev(ings, i) === name);
+  const stary = [...zbyva].filter((s) => !je(nove, nazev(stare, s)));
+  const novy = [...volne].filter((n) => !je(stare, nazev(nove, n)));
+  for (const s of stary) {
+    const n = novy.filter((i) => zpresneni(stare[s], nove[i]));
+    if (n.length === 1 && stary.filter((i) => zpresneni(stare[i], nove[n[0]])).length === 1) spoj(s, n[0]);
   }
   return pary;
 }
 
-/** Po úpravě surovin přepíše odkazy na nové názvy; odkaz bez protějšku zůstane (nic neudělá). */
+/** Názvy surovin, jejichž odkaz po úpravě surovin nejde jednoznačně určit. */
+export function ztraceneOdkazy(odkazy: OdkazSuroviny[], stare: Ingredient[], nove: Ingredient[]): string[] {
+  const pary = sparuj(stare, nove);
+  return odkazy.filter((o) => !pary.has(najdiSurovinu(o, stare))).map((o) => o.name);
+}
+
+/** Po úpravě surovin přepíše odkazy na nové řádky; odkaz bez jednoznačného protějšku se zruší. */
 export function premapujVazby(vazby: VazbyKroku | null, stare: Ingredient[], nove: Ingredient[]): VazbyKroku | null {
   if (!vazby) return null;
   const pary = sparuj(stare, nove);
-  const prepis = (o: OdkazSuroviny) => {
+  const prepis = (odkazy: OdkazSuroviny[]) => odkazy.flatMap((o) => {
     const n = pary.get(najdiSurovinu(o, stare));
-    return n === undefined ? o : odkazNaSurovinu(nove, n);
-  };
-  return sestav(vazby.steps.map((v) => ({ ...v, add: v.add.map(prepis), remove: v.remove.map(prepis) })));
+    return n === undefined ? [] : [odkazNaSurovinu(nove, n)];
+  });
+  return sestav(vazby.steps.map((v) => ({ ...v, add: prepis(v.add), remove: prepis(v.remove) })));
 }
 
-/** Varianta nahrazující surovinu: volba u kroku platí i pro náhradu. */
-export function vazbyProVariantu(vazby: VazbyKroku | null, changes?: IngredientChange[] | null): VazbyKroku | null {
+/** Varianta nahrazující surovinu: volba u kroku platí pro náhradu právě toho řádku. */
+export function vazbyProVariantu(
+  vazby: VazbyKroku | null, zaklad: Ingredient[], changes?: IngredientChange[] | null,
+): VazbyKroku | null {
   if (!vazby || !changes?.length) return vazby;
-  const prepis = (o: OdkazSuroviny) =>
-    changes.reduce<OdkazSuroviny>(
-      (odkaz, z) => (z.type === "replace" && norm(z.name) === norm(odkaz.name)
-        ? { name: z.ingredient.name, group: odkaz.group, amount: mnozstvi(z.ingredient) }
-        : odkaz),
-      o,
-    );
-  return sestav(vazby.steps.map((v) => ({ ...v, add: v.add.map(prepis), remove: v.remove.map(prepis) })));
+  const radkyVarianty = composeWithOrigin(zaklad, changes);
+  const slozene = radkyVarianty.map((r) => r.item);
+  const prepis = (odkazy: OdkazSuroviny[]) => odkazy.flatMap((o) => {
+    const puvod = najdiSurovinu(o, zaklad);
+    const n = puvod < 0 ? -1 : radkyVarianty.findIndex((r) => r.origin === puvod);
+    return n < 0 ? [] : [odkazNaSurovinu(slozene, n)];
+  });
+  return sestav(vazby.steps.map((v) => ({ ...v, add: prepis(v.add), remove: prepis(v.remove) })));
+}
+
+const pocetKroku = (steps: string[], text: string) => steps.filter((s) => textKroku(s) === textKroku(text)).length;
+
+/**
+ * Postup se změnil a klient volby neposlal (starší appka): zůstanou jen volby u textů, kterých je
+ * pořád stejně. Jinak by šla volba k jinému kroku nebo by v datech zůstal smazaný text.
+ */
+export function srovnejSKroky(vazby: VazbyKroku | null, stare: string[], nove: string[]): VazbyKroku | null {
+  if (!vazby) return null;
+  return sestav(vazby.steps.filter((v) => {
+    const n = pocetKroku(nove, v.step);
+    return n === pocetKroku(stare, v.step) && (v.nth ?? 0) < n;
+  }));
+}
+
+/** Vstup od klienta proti ukládanému receptu: neexistující krok je chyba, neznámá surovina se zahodí. */
+export function overVazby(input: unknown, steps: string[], ingredients: Ingredient[]): VazbyKroku | null {
+  const vazby = prectiVazby(input);
+  if (!vazby) return null;
+  const zname = (odkazy: OdkazSuroviny[]) => odkazy.filter((o) => najdiSurovinu(o, ingredients) >= 0);
+  return sestav(vazby.steps.map((v) => {
+    if ((v.nth ?? 0) >= pocetKroku(steps, v.step)) throw new Error("Neplatné přiřazení surovin ke krokům.");
+    return { ...v, add: zname(v.add), remove: zname(v.remove) };
+  }));
 }
 
 function retezec(value: unknown, max: number): string {
@@ -169,11 +230,17 @@ export function prectiVazby(input: unknown): VazbyKroku | null {
   const spatne = () => new Error("Neplatné přiřazení surovin ke krokům.");
   if (input === null || input === undefined || input === "") return null;
   let value: unknown = input;
+  const moc = (text: string) => text.length > 200_000;
   if (typeof input === "string") {
-    if (input.length > 200_000) throw spatne();
+    if (moc(input)) throw spatne();
     value = JSON.parse(input);
     if (value === null) return null;
-  }
+  } else if (moc(JSON.stringify(input))) throw spatne();
+  const poradi = (n: unknown): { nth?: number } => {
+    if (n === undefined) return {};
+    if (!Number.isInteger(n) || (n as number) < 0) throw spatne();
+    return n ? { nth: n as number } : {};
+  };
   const v = value as { version?: unknown; steps?: unknown };
   if (v.version !== 1 || !Array.isArray(v.steps) || v.steps.length > MAX_KROKU) throw spatne();
   const odkazy = (list: unknown): OdkazSuroviny[] => {
@@ -182,12 +249,12 @@ export function prectiVazby(input: unknown): VazbyKroku | null {
     return list.map((o) => {
       const group = o?.group === undefined ? "" : retezec(o.group, 300);
       const amount = o?.amount === undefined ? "" : retezec(o.amount, 200);
-      return { name: retezec(o?.name, 300), ...(group && { group }), ...(amount && { amount }) };
+      return { name: retezec(o?.name, 300), ...(group && { group }), ...(amount && { amount }), ...poradi(o?.nth) };
     });
   };
   return sestav(v.steps.map((s) => ({
     step: retezec(s?.step, 10_000),
-    ...(Number.isInteger(s?.nth) && s.nth > 0 && { nth: s.nth as number }),
+    ...poradi(s?.nth),
     add: odkazy(s?.add),
     remove: odkazy(s?.remove),
   })));

@@ -2,10 +2,10 @@
 // Spuštění: npx tsx scripts/test-vazby-kroku.ts
 import {
   nastavVazbu, nesoulady, odkazNaSurovinu, prectiVazby, premapujVazby, surovinyProKroky, vazbyProVariantu,
-  vypisSurovin, type VazbyKroku,
+  vypisSurovin, overVazby, srovnejSKroky, ztraceneOdkazy, type VazbyKroku,
 } from '../src/lib/vazby-kroku';
 import { parseIngredientsText } from '../src/lib/ingredients';
-import { parseInstructionSteps, rozdelPostup, rozdelHodnotu, slozPostup, oddelovacVlozeneho } from '../src/lib/steps';
+import { parseInstructionSteps, textKrokuEditoru, rozdelPostup, rozdelHodnotu, slozPostup, oddelovacVlozeneho } from '../src/lib/steps';
 
 let chyby = 0;
 function eq(got: unknown, expected: unknown, msg: string) {
@@ -47,17 +47,57 @@ const skupiny = parseIngredientsText('Těsto:\n200 ml mléka\nKrém:\n500 ml ml�
 eq(surovinyProKroky(['Hotovo.'], skupiny, nastavVazbu(null, ['Hotovo.'], 0, skupiny, [3])), [[3]], 'stejný název: rozhodne skupina');
 
 const prejmenovane = parseIngredientsText('200 g hladké mouky\n2 vejce\n300 ml mléka\n1 špetka soli\n50 g oleje');
-eq(jmena(premapujVazby(rucne(), suroviny, prejmenovane), kroky, prejmenovane)[2], ['oleje'], 'přejmenovaná surovina (stejné místo a množství)');
+eq(jmena(premapujVazby(rucne(), suroviny, prejmenovane), kroky, prejmenovane)[2], [], 'jiná surovina se stejným množstvím volbu nezdědí');
 const upresnene = parseIngredientsText('50 g rozpuštěného másla\n200 g hladké mouky\n2 vejce\n300 ml mléka\n1 špetka soli');
 eq(jmena(premapujVazby(rucne(), suroviny, upresnene), kroky, upresnene)[2], ['rozpuštěného másla'], 'přejmenovaná a přesunutá surovina');
 const bez = suroviny.slice(0, 4);
 eq(jmena(premapujVazby(rucne(), suroviny, bez), kroky, bez)[2], [], 'odebraná surovina z kroku zmizí');
-eq(premapujVazby(rucne(), suroviny, bez)!.steps.length, 2, 'ale volba zůstane uložená pro případ návratu');
+eq(premapujVazby(rucne(), suroviny, bez)!.steps.map((s) => s.step), ['Smíchej mouku s mlékem.'], 'a její volba se neukládá');
 
-eq(
-  jmena(vazbyProVariantu(rucne(), [{ type: 'replace', name: 'másla', ingredient: { name: 'sádla', amount: '40', unit: 'g' } }]), kroky,
-    suroviny.map((s) => (s.name === 'másla' ? { name: 'sádla', amount: '40', unit: 'g' } : s)))[2],
-  ['sádla'], 'varianta s náhradou suroviny volbu převezme');
+// kontrola PR 5, nález 2: podobná surovina nesmí zaskočit za smazanou
+const H = ['Hotovo.'];
+const u = (s: ReturnType<typeof parseIngredientsText>, i: number) => nastavVazbu(null, H, 0, s, [i]);
+const dve = parseIngredientsText('100 ml mléka\n500 ml mléka');
+const jen100 = dve.slice(0, 1);
+eq(surovinyProKroky(H, jen100, u(dve, 1)), [[]], '500 ml smazáno: 100 ml se nerozsvítí');
+eq(premapujVazby(u(dve, 1), dve, jen100), null, 'a vazba se zruší');
+eq(ztraceneOdkazy(u(dve, 1)!.steps[0].add, dve, jen100), ['mléka'], 'zrušená vazba se ohlásí');
+eq(jmena(premapujVazby(u(dve, 1), dve, parseIngredientsText('100 ml mléka\n400 ml mléka')), H, parseIngredientsText('100 ml mléka\n400 ml mléka')), [['mléka']], 'jen změněné množství vazbu drží');
+const stejne = parseIngredientsText('1 lžíce másla\n1 lžíce másla');
+eq(surovinyProKroky(H, stejne, u(stejne, 1)), [[1]], 'dva stejné řádky: vybraný druhý svítí druhý');
+eq(premapujVazby(u(stejne, 1), stejne, stejne.slice(0, 1)), null, 'po smazání jednoho ze stejných řádků se vazba zruší');
+const pazitka = parseIngredientsText('pažitka');
+eq(premapujVazby(u(pazitka, 0), pazitka, parseIngredientsText('petržel')), null, 'jiný název bez množství: vazba se zruší');
+
+// nález 5: varianta nahrazuje první řádek, volba druhého zůstává
+const smetana = [{ type: 'replace' as const, name: 'mléka', ingredient: { name: 'smetany', amount: '100', unit: 'ml' } }];
+const poVariante = [{ name: 'smetany', amount: '100', unit: 'ml' }, dve[1]];
+eq(surovinyProKroky(H, poVariante, vazbyProVariantu(u(dve, 1), dve, smetana)), [[1]], 'varianta nepřepíše volbu druhého mléka');
+eq(surovinyProKroky(H, poVariante, vazbyProVariantu(u(dve, 0), dve, smetana)), [[0]], 'volbu nahrazeného mléka převezme náhrada');
+
+// nález 1: starší appka mění postup bez pole
+const vmichej = ['Vmíchej.', 'Vmíchej.'];
+eq(srovnejSKroky(nastavVazbu(null, vmichej, 0, suroviny, [4]), vmichej, ['Vmíchej.']), null, 'smazaný stejný krok: volba nepřeskočí na druhý');
+eq(srovnejSKroky(nastavVazbu(null, vmichej, 1, suroviny, [4]), vmichej, ['Vmíchej.']), null, 'ani volba druhého z dvojice');
+eq(srovnejSKroky(rucne(), kroky, ['Peč na pánvi dozlatova.', kroky[0]])!.steps.map((s) => s.step), [kroky[0]], 'po změně textu nic nezbyde');
+eq(srovnejSKroky(rucne(), kroky, prehazene), rucne(), 'přeskládání volby drží');
+
+// nález 5 a 6: neplatný vstup
+const jedna = (step: string, extra: object = {}) => ({ version: 1 as const, steps: [{ step, add: [{ name: 'másla', amount: '50 g' }], remove: [], ...extra }] });
+const hazi = (fn: () => unknown) => { try { fn(); return false; } catch { return true; } };
+for (const nth of [-1, 1.5, '1', null]) eq(hazi(() => prectiVazby(jedna('A', { nth }))), true, `odmítne pořadí kroku ${JSON.stringify(nth)}`);
+eq(hazi(() => overVazby(jedna('Není.'), kroky, suroviny)), true, 'odmítne krok, který v receptu není');
+eq(hazi(() => overVazby(jedna(kroky[2], { nth: 1 }), kroky, suroviny)), true, 'odmítne pořadí mimo rozsah');
+eq(overVazby(jedna(kroky[2]), kroky, suroviny)!.steps.length, 1, 'platná volba projde');
+eq(overVazby(jedna(kroky[2], { add: [{ name: 'kaviáru' }] }), kroky, suroviny), null, 'neznámá surovina se neuloží');
+const obri = { version: 1, steps: Array(30).fill({ step: 'x'.repeat(9000), add: [{ name: 'a' }] }) };
+eq(hazi(() => prectiVazby(obri)), true, 'limit 200 000 znaků platí i pro objekt');
+
+// nález 3: odsazený starý krok a řádek jen z mezer
+for (const text of ['1. Připrav.\n  2. Promíchej.', 'Uvař.\n   \nZalij.']) {
+  eq(rozdelPostup(text).kroky.map(textKrokuEditoru), parseInstructionSteps(text), `stejný klíč v editoru i detailu: ${JSON.stringify(text)}`);
+}
+eq(parseInstructionSteps('1. Připrav.\n  2. Promíchej.'), ['Připrav.', 'Promíchej.'], 'odsazené číslování se odřízne');
 
 eq(prectiVazby(null), null, 'prázdný vstup');
 eq(prectiVazby(JSON.stringify(rucne())), rucne(), 'vstup jako JSON text');

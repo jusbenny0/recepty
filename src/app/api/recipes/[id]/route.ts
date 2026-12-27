@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prectiVazby, premapujVazby } from "@/lib/vazby-kroku";
+import { overVazby, prectiVazby, premapujVazby, srovnejSKroky } from "@/lib/vazby-kroku";
+import { parseInstructionSteps } from "@/lib/steps";
 import { db } from "@/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { recipes, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
@@ -439,7 +440,7 @@ export async function PATCH(
     // Ruční suroviny u kroků: kdo pole nepošle (starší appka), o volby nepřijde.
     if (rawVazby !== undefined) {
       try {
-        updateData.step_ingredients = prectiVazby(rawVazby);
+        prectiVazby(rawVazby);
       } catch {
         if (newPhotoKey) await deletePhotoFile(newPhotoKey);
         return NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 });
@@ -468,9 +469,23 @@ export async function PATCH(
           if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));
           uklidit.push(recept.photo_key);
         }
-        // přejmenovaná surovina: uložené volby se přepíšou na nový název (pod zámkem, ze stavu v DB)
-        if (rawVazby === undefined && updateData.ingredients && recept.step_ingredients) {
-          updateData.step_ingredients = premapujVazby(recept.step_ingredients, recept.ingredients, updateData.ingredients);
+        // konce řádků z formuláře (CRLF) nesmí přepsat postup, který je neměl
+        if (updateData.instructions !== undefined && !recept.instructions.includes("\r\n")) {
+          updateData.instructions = updateData.instructions.replace(/\r\n/g, "\n");
+        }
+        const kroky = parseInstructionSteps(updateData.instructions ?? recept.instructions);
+        if (rawVazby !== undefined) {
+          try {
+            updateData.step_ingredients = overVazby(rawVazby, kroky, updateData.ingredients ?? recept.ingredients);
+          } catch {
+            throw new Odmitnuto(NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 }));
+          }
+        } else if (recept.step_ingredients && (updateData.ingredients || updateData.instructions !== undefined)) {
+          // starší appka: volby se pod zámkem srovnají s novými surovinami a kroky
+          const prepsane = updateData.ingredients
+            ? premapujVazby(recept.step_ingredients, recept.ingredients, updateData.ingredients)
+            : recept.step_ingredients;
+          updateData.step_ingredients = srovnejSKroky(prepsane, parseInstructionSteps(recept.instructions), kroky);
         }
         await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
         if (upravaFotek) {
