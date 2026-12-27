@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { overVazby } from "@/lib/vazby-kroku";
+import { parseInstructionSteps } from "@/lib/steps";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable, Ingredient } from "@/db/schema";
 import { eq, sql, desc, and, or, ilike } from "drizzle-orm";
@@ -252,6 +254,13 @@ export async function POST(request: Request) {
       }
     }
 
+    let stepIngredients;
+    try {
+      stepIngredients = overVazby(formData.get("step_ingredients"), parseInstructionSteps(instructions), ingredients);
+    } catch {
+      return NextResponse.json({ error: "Neplatné přiřazení surovin ke krokům" }, { status: 400 });
+    }
+
     const is_favorite = rawFavorite === "true" || rawFavorite === "1";
 
     if (hasPhoto) {
@@ -292,6 +301,7 @@ export async function POST(request: Request) {
         description,
         ingredients,
         instructions,
+        step_ingredients: stepIngredients,
         photo_key: photoKey,
         tags,
         servings,

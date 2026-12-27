@@ -42,21 +42,25 @@ export function parseVariationChanges(value: unknown): VariationChanges | null {
   return { version: 1, ingredients };
 }
 
-export function composeIngredients(base: Ingredient[], changes?: VariationChanges | null): Ingredient[] {
-  if (!changes) return base.map((item) => ({ ...item }));
-  const result = base.map((item) => ({ ...item }));
+/** Složené suroviny a u každé, ze kterého řádku základu vznikla (náhrada si ho drží, přidaná nemá). */
+export function composeWithOrigin(base: Ingredient[], changes?: VariationChanges["ingredients"] | null) {
+  const result: { item: Ingredient; origin?: number }[] = base.map((item, origin) => ({ item: { ...item }, origin }));
   const normalized = (name: string) => name.trim().toLocaleLowerCase("cs");
-  for (const change of changes.ingredients) {
+  for (const change of changes ?? []) {
     if (change.type === "add") {
-      result.push({ ...change.ingredient });
+      result.push({ item: { ...change.ingredient } });
       continue;
     }
-    const index = result.findIndex((item) => normalized(item.name) === normalized(change.name));
+    const index = result.findIndex(({ item }) => normalized(item.name) === normalized(change.name));
     if (index < 0) continue;
     if (change.type === "remove") result.splice(index, 1);
-    else result.splice(index, 1, { ...change.ingredient });
+    else result[index] = { item: { ...change.ingredient }, origin: result[index].origin };
   }
   return result;
+}
+
+export function composeIngredients(base: Ingredient[], changes?: VariationChanges | null): Ingredient[] {
+  return composeWithOrigin(base, changes?.ingredients).map((r) => r.item);
 }
 
 export const EMPTY_VARIATION_CHANGES: VariationChanges = { version: 1, ingredients: [] };

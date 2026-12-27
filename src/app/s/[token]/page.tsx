@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import type { Ingredient } from "@/db/schema";
 import { getSharedRecipe, shareUrl } from "@/lib/shares";
 import { parseInstructionSteps } from "@/lib/steps";
+import { surovinyProKroky, vypisSurovin } from "@/lib/vazby-kroku";
+import { Pridame } from "@/components/recipe/Pridame";
 import { formatPrepMinutes, servingsText } from "@/lib/cooking-text";
 import { qrSvg } from "@/lib/qr";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
@@ -50,6 +52,7 @@ export default async function SharedRecipePage({ params }: Params) {
 
   const steps = parseInstructionSteps(recipe.instructions);
   const ingredients: Ingredient[] = recipe.ingredients ?? [];
+  const stepIdx = surovinyProKroky(steps, ingredients, recipe.step_ingredients);
   const showPhoto = recipe.visibility !== "private" && !recipe.photo_placeholder;
   const photoSrc = showPhoto ? `/s/${token}/foto` : null;
   const photos = showPhoto ? await listPhotos(recipe.id) : [];
@@ -123,7 +126,10 @@ export default async function SharedRecipePage({ params }: Params) {
                   <span className="nums flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green text-[15px] font-semibold text-white">
                     {idx + 1}
                   </span>
-                  <span className="pt-1">{s}</span>
+                  <div className="min-w-0 flex-1 space-y-2 pt-1">
+                    <p>{s}</p>
+                    <Pridame items={stepIdx[idx].map((i) => ingredients[i])} />
+                  </div>
                 </li>
               ))}
             </ol>
@@ -138,6 +144,7 @@ export default async function SharedRecipePage({ params }: Params) {
         prepMinutes={recipe.prep_minutes}
         ingredients={ingredients}
         steps={steps}
+        stepNotes={stepIdx.map((idx) => vypisSurovin(ingredients, idx))}
         photoUrl={photoSrc}
         shareUrl={url}
         qrSvg={qr}

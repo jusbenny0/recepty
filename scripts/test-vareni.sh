@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # „Začít vařit“ na webu: zápis vaření přes cookie (jako klepnutí v prohlížeči), žádný dvojitý zápis
-# za den ani při souběžném klepnutí, detail pak ukáže „Otevřít postup“, „Dnes vaříte · vrátit“ a datum
-# ve faktu „Vařeno“; po vrácení zase „Začít vařit“ a „ještě ne“. Malé „Dnes vařím“ už v detailu není.
+# za den ani při souběžném klepnutí, detail pak ukáže „Otevřít postup“, „Dnes vaříte · vrátit“ a
+# „ano“ ve faktu „Vařeno“; po vrácení zase „Začít vařit“ a „ne“. Malé „Dnes vařím“ už v detailu není.
 #   scripts/test-server.sh start && scripts/test-vareni.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +21,7 @@ bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 check() { if [[ "$2" == "$3" ]]; then ok "$1 ($2)"; else bad "$1: čekáno $3, je $2 · $(head -c 300 "$TMP/out" 2>/dev/null)"; fi; }
 has()   { if grep -qF -- "$2" "$TMP/page"; then ok "$1"; else bad "$1: v HTML chybí „$2“"; fi; }
 hasnt() { if grep -qF -- "$2" "$TMP/page"; then bad "$1: v HTML je „$2“"; else ok "$1"; fi; }
+fakt()  { if grep -qE -- ">Vařeno</dt><dd[^>]*>$2</dd>" "$TMP/page"; then ok "$1"; else bad "$1: fakt „Vařeno“ není „$2“"; fi; }
 
 FIXJSON="$(FIX setup "$SET")" || { echo "Fixture selhala"; exit 1; }
 U() { jq -r ".users.$1.$2" <<<"$FIXJSON"; }
@@ -41,7 +42,8 @@ check "GET detail" "$(page)" 200
 has   "tlačítko „Začít vařit“" ">Začít vařit<"
 hasnt "bez malého „Dnes vařím“" "Dnes vařím"
 hasnt "bez „Dnes vaříte · vrátit“" "Dnes vaříte · vrátit"
-has   "fakt Vařeno: ještě ne" "ještě ne"
+fakt  "fakt Vařeno: ne" "ne"
+has   "u postupu vlastního receptu cesta k úpravě" "/recepty/$RID/upravit#postup"
 check "v DB žádné vaření" "$(count)" 0
 
 echo "== Začít vařit: dvě souběžná klepnutí (cookie)"
@@ -65,15 +67,15 @@ check "GET detail" "$(page)" 200
 has   "tlačítko „Otevřít postup“" ">Otevřít postup<"
 hasnt "už ne „Začít vařit“" ">Začít vařit<"
 has   "zůstává „Dnes vaříte · vrátit“" "Dnes vaříte · vrátit"
-hasnt "fakt Vařeno už není „ještě ne“" "ještě ne"
-has   "fakt Vařeno: (vy)" "(vy)"
+fakt  "fakt Vařeno: ano (bez data a jména)" "ano"
+hasnt "bez „V losování znovu od“" "V losování znovu"
 
 echo "== Vrátit"
 check "DELETE /api/decisions/$ID1" "$(curl -s -o "$TMP/out" -w '%{http_code}' -X DELETE "${C[@]}" "$BASE_URL/api/decisions/$ID1")" 200
 check "v DB žádné vaření" "$(count)" 0
 check "GET detail" "$(page)" 200
 has   "zase „Začít vařit“" ">Začít vařit<"
-has   "zase „ještě ne“" "ještě ne"
+fakt  "zase „ne“" "ne"
 
 echo
 echo "Výsledek: $PASS ok, $FAIL chyb"

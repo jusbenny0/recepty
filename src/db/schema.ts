@@ -1,5 +1,6 @@
 import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { VazbyKroku } from '../lib/vazby-kroku';
 
 export interface Ingredient {
   name: string;
@@ -126,6 +127,8 @@ export const recipes = pgTable('recipes', {
   group_id: integer('group_id').references((): AnyPgColumn => groups.id, { onDelete: 'set null' }),
   // D6 (O2): jméno autora v okamžiku smazání jeho účtu; skupinový recept pak má user_id NULL a ukazuje tohle jméno.
   author_name: text('author_name'),
+  // Ruční přiřazení surovin ke krokům postupu (lib/vazby-kroku.ts); NULL = všude platí automatický odhad.
+  step_ingredients: jsonb('step_ingredients').$type<VazbyKroku>(),
 }, (table) => [
   // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
   // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).

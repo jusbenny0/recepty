@@ -76,7 +76,7 @@ export async function revokeShare(recipeId: number): Promise<boolean> {
 export async function getSharedRecipe(token: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const res = await pool.query(
-    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.servings, r.prep_minutes,
+    `SELECT r.id, r.title, r.description, r.ingredients, r.instructions, r.step_ingredients, r.servings, r.prep_minutes,
             r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit, r.visibility, r.tags
      FROM recipe_shares s
      JOIN recipes r ON r.id = s.recipe_id

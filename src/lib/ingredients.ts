@@ -369,6 +369,15 @@ function declineUnit(unit: string, lemma: string, v: number): string {
   return forms[formIndex(v)];
 }
 
+/** Množství převedené na porovnatelné číslo („0,5 kg“ a „500 g“ totéž); rozsah nebo slova → null. */
+export function porovnatelneMnozstvi(amount: string, unit: string): { hodnota: number; druh: string } | null {
+  const v = parseSingleNumber(amount);
+  if (v === null) return null;
+  const { kind, lemma } = unitKind(unit.trim());
+  if (kind === "metric") return { hodnota: clean(v * METRIC[lemma][1]), druh: METRIC[lemma][0] };
+  return { hodnota: v, druh: lemma === "kus" ? "" : lemma };
+}
+
 function parseRange(raw: string): [number, number] | null {
   const t = raw.trim();
   if (t.includes("-") || t.includes("–")) {
