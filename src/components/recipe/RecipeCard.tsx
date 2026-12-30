@@ -85,6 +85,7 @@ export function RecipeCard({
       </Link>
     );
   if (cookedRecently) metaItems.push(<span>vařeno nedávno</span>);
+  const shownOnPhone = metaItems.length; // štítky na telefonu kartu jen zahlcují, jsou v listu „Štítky“
   for (const tag of tags)
     metaItems.push(
       <button type="button" onClick={() => onTagClick?.(tag)} className={linkClass}>
@@ -122,13 +123,13 @@ export function RecipeCard({
   };
 
   return (
-    <div className="group relative flex h-full flex-col overflow-hidden rounded-sm border border-rule bg-wash">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-sm sm:border sm:border-rule sm:bg-wash">
       <Link
         href={`/recepty/${recipe.id}`}
         className="absolute inset-0 z-10 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
         aria-label={`Otevřít recept ${recipe.title}`}
       />
-      <div className="relative aspect-4/3 w-full overflow-hidden bg-rule-strong">
+      <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong sm:rounded-none">
         {recipe.photo_placeholder ? (
           <PhotoPlaceholder className="absolute inset-0" />
         ) : (
@@ -146,7 +147,7 @@ export function RecipeCard({
           type="button"
           onClick={handleFavoriteClick}
           aria-label={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-          className="absolute right-1.5 top-1.5 z-20 flex h-11 w-11 items-center justify-center rounded-sm border-[1.5px] border-line bg-paper text-ink-2 hover:text-heart cursor-pointer"
+          className="absolute right-1.5 top-1.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-paper/90 text-ink-2 hover:text-heart cursor-pointer sm:rounded-sm sm:border-[1.5px] sm:border-line sm:bg-paper"
         >
           <Heart
             className={cn(
@@ -157,21 +158,21 @@ export function RecipeCard({
           />
         </button>
       </div>
-      <div className="flex flex-1 flex-col px-3 pb-4 pt-3 sm:px-4">
+      <div className="flex flex-1 flex-col px-1 pt-2 sm:px-4 sm:pb-4 sm:pt-3">
         <h2
           className={cn(
             "font-heading font-semibold leading-snug text-ink line-clamp-2 break-words hyphens-auto group-hover:underline underline-offset-2",
-            size === "large" ? "text-lg" : "text-base sm:text-[17px] lg:text-[18px]"
+            size === "large" ? "text-lg" : "text-[1.0625rem] lg:text-[18px]"
           )}
         >
           {recipe.title}
         </h2>
         {hasMeta && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[15px] text-ink-3">
+          <div className={cn("mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[15px] text-ink-3", shownOnPhone === 0 && "max-sm:hidden")}>
             {metaItems.map((item, i) => (
               <React.Fragment key={i}>
-                {i > 0 && <span aria-hidden>·</span>}
-                {item}
+                {i > 0 && <span aria-hidden className={cn(i >= shownOnPhone && "max-sm:hidden")}>·</span>}
+                <span className={cn("contents", i >= shownOnPhone && "max-sm:hidden")}>{item}</span>
               </React.Fragment>
             ))}
           </div>

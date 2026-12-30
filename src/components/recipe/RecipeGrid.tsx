@@ -2,13 +2,16 @@
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Search, X, Heart, Dices } from "lucide-react";
+import { Search, X, Heart, Dices, CookingPot, Check, ChevronDown } from "lucide-react";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn, compareRecipeTitles, normalizeText } from "@/lib/utils";
 import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
+import { TopBar, topBarButtonClassName } from "@/components/ios/TopBar";
+import { Segmented } from "@/components/ios/Segmented";
+import { Sheet } from "@/components/ios/Sheet";
 
 interface RecipeGridProps {
   initialRecipes: RecipeCardItem[];
@@ -32,6 +35,9 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+
+  const [tagSheetOpen, setTagSheetOpen] = useState(false);
+  const closeTagSheet = React.useCallback(() => setTagSheetOpen(false), []);
 
   // Obnovit filtry ze sessionStorage po mountu. Toto je legitimní synchronizace
   // s externím úložištěm (ne odvozený stav z props) — proto setState v efektu;
@@ -166,8 +172,30 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
   // Náhodný recept: přesměrování na serveru (/recepty/nahodny), se zvoleným štítkem jen z něj.
   // Obyčejný odkaz, ne <Link>: prefetch by los provedl dopředu a pokaždé vracel stejný recept.
   const randomHref = selectedTag ? `/recepty/nahodny?stitek=${encodeURIComponent(selectedTag)}` : "/recepty/nahodny";
+  const phoneHeading = heading ? (
+    <>
+      <TopBar
+        title="Naše recepty"
+        left={
+          <span className="ml-2 flex h-9 w-9 items-center justify-center rounded-sm bg-green" role="img" aria-label="Receptář">
+            <CookingPot className="h-5 w-5 text-white" strokeWidth={1.75} />
+          </span>
+        }
+        right={
+          recipes.length > 0 && (
+            // obyčejný odkaz: los dělá server přesměrováním, prefetch by ho provedl dopředu
+            <a href={randomHref} className={topBarButtonClassName}>
+              <Dices className="h-5 w-5" aria-hidden="true" />
+              Náhodný
+            </a>
+          )
+        }
+      />
+      <h1 className="!mt-1 font-heading text-[2.125rem] font-semibold leading-tight text-ink sm:hidden">Naše recepty</h1>
+    </>
+  ) : null;
   const headingRow = heading ? (
-    <div className="flex items-start justify-between gap-3">
+    <div className="flex items-start justify-between gap-3 max-sm:hidden">
       <div className="min-w-0">{heading}</div>
       {recipes.length > 0 && (
         <a
@@ -186,6 +214,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
   if (recipes.length === 0) {
     return (
       <div className="space-y-6">
+      {phoneHeading}
       {headingRow}
       <div className="flex flex-col items-center gap-4 py-16 text-center">
         <p className="font-heading text-xl font-semibold text-ink">
@@ -202,10 +231,11 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
+      {phoneHeading}
       {headingRow}
       {/* Běžící minutka z detailu: plovoucí pilulka zpět na recept */}
-      <div className="fixed bottom-4 right-[max(1rem,var(--safe-right))] z-30 pb-safe">
+      <div className="fixed bottom-4 right-[max(1rem,var(--safe-right))] z-30 pb-safe max-sm:bottom-[calc(3.75rem+var(--safe-bottom))]">
         <TimerBar compact />
       </div>
       {/* Hledání a ovládání */}
@@ -219,7 +249,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
               aria-label="Hledat recept, surovinu nebo štítek"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn("h-12 bg-wash pl-11", searchQuery ? "pr-12" : "pr-4")}
+              className={cn("h-12 bg-wash pl-11 max-sm:border-transparent", searchQuery ? "pr-12" : "pr-4")}
             />
             {searchQuery && (
               <button
@@ -238,7 +268,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
             onClick={() => setOnlyFavorites((prev) => !prev)}
             aria-pressed={onlyFavorites}
             className={cn(
-              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] px-3.5 sm:px-5 text-base font-semibold transition-colors cursor-pointer",
+              "inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] px-3.5 sm:px-5 text-base font-semibold transition-colors cursor-pointer max-sm:hidden",
               onlyFavorites ? "border-green bg-green text-white" : "border-line bg-wash text-ink hover:bg-rule-strong"
             )}
           >
@@ -248,6 +278,56 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
           </button>
         </div>
 
+        {/* Telefon: Všechny | Oblíbené a štítky v listu zdola */}
+        <div className="flex flex-wrap gap-2 sm:hidden">
+          <Segmented
+            label="Které recepty"
+            className="min-w-[12rem] flex-1"
+            value={onlyFavorites ? "fav" : "all"}
+            onChange={(v) => setOnlyFavorites(v === "fav")}
+            options={[
+              { value: "all", label: "Všechny" },
+              { value: "fav", label: "Oblíbené" },
+            ]}
+          />
+          {allTags.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setTagSheetOpen(true)}
+              aria-haspopup="dialog"
+              className={cn(
+                "inline-flex min-h-12 flex-auto cursor-pointer items-center justify-center gap-1 rounded-sm px-3 text-base font-semibold sm:flex-none",
+                selectedTag ? "bg-green text-white" : "bg-rule-strong text-ink"
+              )}
+            >
+              {selectedTag ? tagLabel(selectedTag) : "Štítky"}
+              <ChevronDown className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {tagSheetOpen && (
+          <Sheet title="Štítky" onClose={closeTagSheet}>
+            <ul className="ios-list overflow-hidden rounded-sm bg-wash">
+              {[null, ...allTags].map((tag) => (
+                <li key={tag ?? "vse"}>
+                  <button
+                    type="button"
+                    aria-pressed={selectedTag === tag}
+                    onClick={() => {
+                      setSelectedTag(tag);
+                      setTagSheetOpen(false);
+                    }}
+                    className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-[1.0625rem] text-ink active:bg-rule"
+                  >
+                    <span>{tag ? tagLabel(tag) : "Všechny"}</span>
+                    {selectedTag === tag && <Check className="h-5 w-5 text-green" aria-hidden="true" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Sheet>
+        )}
+
         {/* Filtr štítků — pilulky */}
         {allTags.length > 0 && (
           // Mobil a tablet: jedna posuvná řada až ke krajům obrazovky (-mx = odsazení <main>), useknutá
@@ -255,7 +335,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
           // Desktop (lg): štítky se zalomí do více řádků, nic se neusekává.
           <div
             ref={tagRowRef}
-            className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-1 scrollbar-none lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+            className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 pb-1 scrollbar-none max-sm:hidden lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
           >
             <button
               type="button"
@@ -291,7 +371,8 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
 
       {/* Oblíbené — horizontální řada, jen pokud uživatel nějaké oblíbené má */}
       {showFavoriteShelf && (
-        <div className="space-y-3">
+        // Na telefonu řada není: oblíbené jsou v seznamu první a mají vlastní přepínač.
+        <div className="space-y-3 max-sm:hidden">
           <h2 className="font-heading text-xl font-semibold text-ink">Oblíbené</h2>
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
             {favoriteRecipes.map((recipe) => (
@@ -311,7 +392,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
 
       {/* Mřížka nebo prázdný výsledek */}
       <div className="space-y-3">
-        {showFavoriteShelf && <h2 className="font-heading text-xl font-semibold text-ink">Všechny recepty</h2>}
+        {showFavoriteShelf && <h2 className="font-heading text-xl font-semibold text-ink max-sm:hidden">Všechny recepty</h2>}
         {filteredRecipes.length === 0 ? (
           <div className="flex flex-col items-center gap-4 py-16 text-center">
             <p className="font-heading text-xl font-semibold text-ink">
@@ -332,7 +413,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.5rem),1fr))] gap-x-3 gap-y-4 sm:grid-cols-2 sm:gap-y-3 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4">
             {filteredRecipes.map((recipe, index) => (
               <RecipeCard
                 key={recipe.id}

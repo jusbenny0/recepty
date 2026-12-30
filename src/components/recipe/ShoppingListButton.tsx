@@ -124,7 +124,7 @@ export function ShoppingListButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 px-inset-safe pt-safe sm:items-center sm:p-safe-4"
+          className="sheet-scrim fixed inset-0 z-50 flex items-end justify-center bg-ink/40 px-inset-safe pt-safe sm:items-center sm:p-safe-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -134,7 +134,7 @@ export function ShoppingListButton({
             aria-modal="true"
             aria-labelledby="nakup-title"
             aria-describedby="nakup-popis"
-            className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-sm bg-paper sm:max-h-[min(760px,calc(100dvh-2rem))] sm:rounded-sm"
+            className="sheet flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-sm bg-paper sm:max-h-[min(760px,calc(100dvh-2rem))] sm:rounded-sm"
           >
             <div className="flex items-start justify-between gap-4 border-b border-rule px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
               <div className="min-w-0">
