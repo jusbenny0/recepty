@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { db } from "@/db";
-import { recipes, user as userTable } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { recipes, userFavorites, user as userTable } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
 import { groupChoicesFor, groupIdForRecipe } from "@/lib/skupiny";
@@ -70,6 +70,14 @@ export default async function EditRecipePage({
     redirect(`/recepty/${id}`);
   }
 
+  // Oblíbené je u každého účtu zvlášť (user_favorites); sloupec recipes.is_favorite se nepoužívá a je vždy false.
+  // Formulář tuhle hodnotu při uložení posílá zpět, takže se sloupcem by úprava oblíbené smazala.
+  const [favorite] = await db
+    .select({ id: userFavorites.id })
+    .from(userFavorites)
+    .where(and(eq(userFavorites.userId, session.user.id), eq(userFavorites.recipeId, id)))
+    .limit(1);
+
   const visibilityCondition = visibleRecipeCondition(session.user.id);
 
   const tagRows = await db
@@ -94,7 +102,7 @@ export default async function EditRecipePage({
       <Navbar showAddButton={false} user={session.user} showRandom={false} />
       <main className="flex-1 w-full px-5 py-8 sm:px-10 md:py-12">
         <RecipeForm
-          initialData={{ ...recipe, photos: await listPhotos(id) }}
+          initialData={{ ...recipe, is_favorite: Boolean(favorite), photos: await listPhotos(id) }}
           existingTags={existingTags}
           canChangeVisibility={access.canChangeVisibility}
           groups={ownerGroups}
