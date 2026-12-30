@@ -37,6 +37,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
   const [onlyFavorites, setOnlyFavorites] = useState(false);
 
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
+  const tagButtonRef = useRef<HTMLButtonElement>(null);
   const closeTagSheet = React.useCallback(() => setTagSheetOpen(false), []);
 
   // Obnovit filtry ze sessionStorage po mountu. Toto je legitimní synchronizace
@@ -292,6 +293,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
           />
           {allTags.length > 0 && (
             <button
+              ref={tagButtonRef}
               type="button"
               onClick={() => setTagSheetOpen(true)}
               aria-haspopup="dialog"
@@ -306,25 +308,27 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading }: RecipeGri
           )}
         </div>
         {tagSheetOpen && (
-          <Sheet title="Štítky" onClose={closeTagSheet}>
-            <ul className="ios-list overflow-hidden rounded-sm bg-wash">
-              {[null, ...allTags].map((tag) => (
-                <li key={tag ?? "vse"}>
-                  <button
-                    type="button"
-                    aria-pressed={selectedTag === tag}
-                    onClick={() => {
-                      setSelectedTag(tag);
-                      setTagSheetOpen(false);
-                    }}
-                    className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-[1.0625rem] text-ink active:bg-rule"
-                  >
-                    <span>{tag ? tagLabel(tag) : "Všechny"}</span>
-                    {selectedTag === tag && <Check className="h-5 w-5 text-green" aria-hidden="true" />}
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <Sheet title="Štítky" onClose={closeTagSheet} returnFocus={tagButtonRef}>
+            {(close) => (
+              <ul className="ios-list overflow-hidden rounded-sm bg-wash">
+                {[null, ...allTags].map((tag) => (
+                  <li key={tag ?? "vse"}>
+                    <button
+                      type="button"
+                      aria-pressed={selectedTag === tag}
+                      onClick={() => {
+                        setSelectedTag(tag);
+                        close();
+                      }}
+                      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-[1.0625rem] text-ink active:bg-rule"
+                    >
+                      <span>{tag ? tagLabel(tag) : "Všechny"}</span>
+                      {selectedTag === tag && <Check className="h-5 w-5 text-green" aria-hidden="true" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Sheet>
         )}
 

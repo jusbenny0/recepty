@@ -23,7 +23,7 @@ export function TopBar({ title, left, right }: { title: string; left?: React.Rea
         scrolled ? "border-rule-strong" : "border-transparent"
       )}
     >
-      <div className="grid min-h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-1 px-2">
+      <div className="grid min-h-14 grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] items-center px-1">
         <div className="justify-self-start">{left}</div>
         <p
           aria-hidden="true"
@@ -41,4 +41,4 @@ export function TopBar({ title, left, right }: { title: string; left?: React.Rea
 }
 
 export const topBarButtonClassName =
-  "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 text-base font-semibold text-green active:opacity-60";
+  "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-sm px-[min(0.5rem,8px)] text-[min(1rem,6vw)] font-semibold text-green active:opacity-60";

@@ -1102,7 +1102,7 @@ export function RecipeDetailView({
 
         {/* Suroviny (s porcemi) a postup + akce + lístečky */}
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12 max-sm:!mt-0 max-sm:gap-5">
-          <div className={cn("rounded-sm border border-rule bg-wash p-5 lg:sticky lg:top-24 lg:col-span-5 lg:p-7 xl:col-span-4", cast !== "suroviny" && "max-sm:hidden")}>
+          <div className={cn("rounded-sm border border-rule bg-wash p-5 max-sm:px-3 lg:sticky lg:top-24 lg:col-span-5 lg:p-7 xl:col-span-4", cast !== "suroviny" && "max-sm:hidden")}>
             <IngredientsList
               key={`detail-${variationKey}-${ingredientsResetSignal}`}
               recipeId={recipe.id}

@@ -174,7 +174,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
       </header>
 
       {phone !== "none" && (user || authPending) && (
-        <TabBar isAdmin={isAdmin} badge={resetRequests} onContents={hasContents ? () => setSidebarOpen(true) : undefined} />
+        <TabBar isAdmin={isAdmin} badge={resetRequests} empty={sidebarRecipes?.length === 0} onContents={hasContents ? () => setSidebarOpen(true) : undefined} />
       )}
 
       {/* Vysouvací Obsah — MIMO header (backdrop-blur na headeru vytváří containing block

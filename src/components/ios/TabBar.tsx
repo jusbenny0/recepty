@@ -9,7 +9,18 @@ import { cn } from "@/lib/utils";
  * Spodní lišta na telefonu: nejvýš pět položek (Správa jen správci). „Obsah“ otevře rejstřík
  * na místě; mimo seznam receptů vede na seznam, který ho otevře (/recepty?obsah).
  */
-export function TabBar({ isAdmin, badge, onContents }: { isAdmin: boolean; badge: number; onContents?: () => void }) {
+export function TabBar({
+  isAdmin,
+  badge,
+  onContents,
+  empty = false,
+}: {
+  isAdmin: boolean;
+  badge: number;
+  onContents?: () => void;
+  /** Žádný recept: „Obsah“ by nic neukázal, tak v liště není. */
+  empty?: boolean;
+}) {
   const path = usePathname();
   const item = (active: boolean) =>
     cn(
@@ -31,7 +42,7 @@ export function TabBar({ isAdmin, badge, onContents }: { isAdmin: boolean; badge
       className="fixed inset-x-0 bottom-0 z-40 flex border-t border-rule-strong bg-wash px-safe-1 pb-[var(--safe-bottom)] print:hidden sm:hidden"
     >
       {tab("/recepty", "Recepty", CookingPot)}
-      {onContents ? (
+      {empty ? null : onContents ? (
         <button type="button" onClick={onContents} className={item(false)}>
           <BookOpen className="h-6 w-6 shrink-0" aria-hidden="true" />
           <span>Obsah</span>

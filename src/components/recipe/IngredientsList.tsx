@@ -168,7 +168,7 @@ export function IngredientsList({
               </span>
               <span
                 className={cn(
-                  "nums w-[5.5rem] shrink-0 font-semibold",
+                  "nums w-[5.5rem] shrink-0 font-semibold max-sm:w-[min(5.5rem,30%)] max-sm:[overflow-wrap:anywhere]",
                   large ? "text-lg" : "text-base",
                   isChecked ? "text-ink-3" : "text-ink"
                 )}
@@ -177,7 +177,7 @@ export function IngredientsList({
               </span>
               <span
                 className={cn(
-                  "flex-1",
+                  "min-w-0 flex-1 break-words",
                   large ? "text-lg sm:text-xl" : "text-base sm:text-[17px]",
                   isChecked ? "text-ink-3 line-through" : "text-ink"
                 )}

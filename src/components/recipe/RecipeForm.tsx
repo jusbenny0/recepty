@@ -388,6 +388,37 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
   };
 
+  const favoriteButton = (place: string) => (
+    <button
+      type="button"
+      onClick={() => {
+        const next = !isFavorite;
+        setIsFavorite(next);
+        if (next) {
+          setIsPopping(true);
+          setTimeout(() => setIsPopping(false), 240);
+        }
+      }}
+      className={cn(
+        place,
+        "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3.5 text-base font-semibold transition-colors",
+        isFavorite
+          ? "border-heart text-heart"
+          : "border-line text-ink-2 hover:bg-rule-strong/40"
+      )}
+      title={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
+    >
+      <Heart
+        className={cn(
+          "h-3.5 w-3.5 transition-colors",
+          isFavorite ? "fill-heart text-heart" : "text-ink-3",
+          isPopping && "animate-heart-pop"
+        )}
+      />
+      <span>{isFavorite ? "Oblíbené" : "Do oblíbených"}</span>
+    </button>
+  );
+
   const backUrl = isEditing ? `/recepty/${savedId}` : "/recepty";
 
   return (
@@ -431,33 +462,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                 <Label htmlFor="title">
                   Název receptu <span className="text-danger">*</span>
                 </Label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !isFavorite;
-                    setIsFavorite(next);
-                    if (next) {
-                      setIsPopping(true);
-                      setTimeout(() => setIsPopping(false), 240);
-                    }
-                  }}
-                  className={cn(
-                    "inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border-[1.5px] px-3.5 text-base font-semibold transition-colors",
-                    isFavorite
-                      ? "border-heart text-heart"
-                      : "border-line text-ink-2 hover:bg-rule-strong/40"
-                  )}
-                  title={isFavorite ? "Odebrat z oblíbených" : "Přidat do oblíbených"}
-                >
-                  <Heart
-                    className={cn(
-                      "h-3.5 w-3.5 transition-colors",
-                      isFavorite ? "fill-heart text-heart" : "text-ink-3",
-                      isPopping && "animate-heart-pop"
-                    )}
-                  />
-                  <span>{isFavorite ? "Oblíbené" : "Do oblíbených"}</span>
-                </button>
+                {favoriteButton("max-sm:hidden")}
               </div>
               <Input
                 id="title"
@@ -482,9 +487,10 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                 autoGrow
               />
             </div>
+            {favoriteButton("sm:hidden")}
           </div>
 
-          <div className="space-y-2 max-sm:order-first">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="photo-input">
                 Fotky (nepovinné)
@@ -513,7 +519,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
 
         <div className="space-y-2">
           <Label htmlFor="servings-input">Výchozí počet porcí</Label>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => setServings((prev) => Math.max(1, prev - 1))}
