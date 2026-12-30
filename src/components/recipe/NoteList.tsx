@@ -115,7 +115,7 @@ export function NoteList({ recipeId, initialNotes, canManage = true }: NoteListP
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <h2 className="font-heading text-[20px] font-semibold text-ink">Poznámky a tipy</h2>
           {notes.length > 0 && (

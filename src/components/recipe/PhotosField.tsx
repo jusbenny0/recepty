@@ -43,7 +43,7 @@ export function PhotosField({ items, selectedId, placeholderUrl, preparing, disa
   return (
     <div className="flex flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-wash p-3">
       {previewUrl ? (
-        <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong">
+        <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong max-sm:max-w-52">
           <Image src={previewUrl} alt="Náhled fotografie" fill className="object-cover" unoptimized />
           {several && (
             <span className="nums absolute bottom-2 left-2 rounded-sm bg-black/65 px-2 py-0.5 text-base font-semibold text-white">

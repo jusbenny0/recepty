@@ -150,6 +150,65 @@ body {
 }
 
 /* ==========================================
+   Telefon (jako aplikace na iPhonu): systémové písmo, kulaté rohy, spodní lišta, listy zdola.
+   Počítač a tablet zůstávají beze změny.
+   ========================================== */
+.ios-list > * + * {
+  border-top: 1px solid var(--color-rule);
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@media screen and (max-width: 639px) {
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", Roboto, Arial, sans-serif;
+    --font-heading: var(--font-sans);
+    --radius-xs: 6px;
+    --radius-sm: 12px;
+    --radius-lg: 14px;
+  }
+  body {
+    font-family: var(--font-sans);
+  }
+  body:has([data-tabbar]) {
+    padding-bottom: calc(3.5rem + var(--safe-bottom));
+  }
+  main {
+    animation: fade-in 200ms var(--ease-out-soft);
+  }
+  .action-list {
+    border-color: transparent;
+  }
+  .sheet-scrim {
+    align-items: flex-end;
+    padding: var(--safe-top) 0 0;
+    animation: fade-in 200ms ease-out;
+  }
+  .sheet-scrim > .sheet {
+    max-width: none;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: max(1rem, var(--safe-bottom));
+    animation: sheet-up 280ms var(--ease-out-soft);
+  }
+  /* Obsah kuchařky: ze šuplíku zleva list zdola */
+  .sidebar-sheet {
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - var(--safe-top) - 0.75rem);
+    padding-top: 0;
+    border-radius: 16px 16px 0 0;
+    animation: sheet-up 280ms var(--ease-out-soft) !important;
+  }
+}
+
+/* ==========================================
    Tisk receptu (plán 3.8): na obrazovce skrytý tiskový list, při tisku jen on.
    Černá na bílé, A4, okraje 15 mm, systémové bezpatkové písmo.
    ========================================== */

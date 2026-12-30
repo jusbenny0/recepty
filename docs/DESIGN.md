@@ -39,6 +39,15 @@ Rádiusy 2–4 px (`rounded-sm`). Ovládací prvky min. 44 px na webu, 48 dp v a
 - **Štítky slovy:** „Oběd · Klasika“, nikdy „#obed“.
 - **Ikony:** Lucide, vždy s textem; spodní lišta appky: ikona nad popiskem, aktivní cihlová s linkou nahoře.
 
+## Telefon (pod 640 px)
+Chová se jako aplikace na iPhonu; počítač a tablet zůstávají podle zbytku tohoto dokumentu.
+- Systémové písmo, rohy 12 px, seskupené seznamy bez rámečků.
+- Spodní lišta: Recepty · Obsah · Přidat · Účet (správce navíc Správa). Detail a formulář ji nemají, nahoře je zpět / Zrušit.
+- Velký nadpis, po odrolování malý v horní liště (`components/ios/TopBar.tsx`).
+- Místo oken uprostřed listy zdola (`.sheet-scrim` + `.sheet`, `components/ios/Sheet.tsx`), vždy se zavíracím tlačítkem.
+- Přepínač segmentů: Všechny | Oblíbené, Suroviny | Postup. Ve vaření je vidět jeden krok.
+- Krátké přechody, při omezeném pohybu vypnuté.
+
 ## Texty
 Vykání, ženský rod tam, kde se mluví k mámě („Vařila jste“). Bez teček za popisky tlačítek. Chyby česky a s tím, co dělat dál.
 

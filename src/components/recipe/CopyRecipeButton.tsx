@@ -71,7 +71,7 @@ export function CopyRecipeButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4"
+          className="sheet-scrim fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !busy) setOpen(false);
           }}
@@ -80,7 +80,7 @@ export function CopyRecipeButton({
             role="dialog"
             aria-modal="true"
             aria-labelledby="copy-title"
-            className="w-full max-w-md space-y-4 rounded-sm bg-paper p-6 sm:p-8"
+            className="sheet w-full max-w-md space-y-4 rounded-sm bg-paper p-6 sm:p-8"
           >
             <h3 id="copy-title" className="font-heading text-lg font-semibold text-ink">
               Uložit kopii receptu?

@@ -55,7 +55,9 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
   // Fokus do hledání při otevření (a11y: fokus do draweru)
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => inputRef.current?.focus(), 150);
+    // na telefonu by klávesnice hned zakryla seznam: fokus na „Zavřít“
+    const phone = window.matchMedia("(max-width: 639px)").matches;
+    const t = setTimeout(() => (phone ? closeBtnRef : inputRef).current?.focus(), 150);
     return () => clearTimeout(t);
   }, [open]);
 
@@ -153,7 +155,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       />
       {/* Drawer: jediný tichý stín tónovaný do zelené */}
       <aside
-        className="fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper pt-safe pb-[var(--safe-bottom)] pl-[var(--safe-left)] shadow-[8px_0_24px_rgba(42,26,18,0.12)]"
+        className="sidebar-sheet fixed left-0 top-0 z-50 flex h-full w-[340px] max-w-[90vw] flex-col bg-paper pt-safe pb-[var(--safe-bottom)] pl-[var(--safe-left)] shadow-[8px_0_24px_rgba(42,26,18,0.12)]"
         style={{ animation: "sidebar-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
         role="dialog"
         aria-modal="true"

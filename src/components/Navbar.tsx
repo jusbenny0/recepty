@@ -6,7 +6,9 @@ import { CookingPot, Plus, LogOut, Shield, Dices, UserRound } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
+import { TabBar } from "@/components/ios/TabBar";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
+import { hasVisibleRecipes } from "@/app/actions/recipes";
 import { odhlasit } from "@/lib/odhlaseni";
 
 export interface NavbarUser {
@@ -27,9 +29,12 @@ interface NavbarProps {
   showRandom?: boolean;
   /** Kostra při načítání (loading.tsx): přihlášení ještě neznáme, vpravo nic, ať přihlášený nevidí „Přihlásit“. */
   authPending?: boolean;
+  /** Telefon: "tabs" = hlavička se značkou a spodní lišta, "bar" = jen spodní lišta (stránka má vlastní horní lištu),
+   *  "none" = nic (detail a formulář jsou otevřené „nad“ seznamem). Počítač beze změny. */
+  phone?: "tabs" | "bar" | "none";
 }
 
-export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilterLabel, showRandom = true, authPending = false }: NavbarProps) {
+export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilterLabel, showRandom = true, authPending = false, phone = "tabs" }: NavbarProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Správce: počet žádostí „Zapomněla jste heslo?“ jako značka u odkazu Správa.
   const [resetRequests, setResetRequests] = useState(0);
@@ -47,6 +52,32 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
       cancelled = true;
     };
   }, [isAdmin]);
+
+  const hasContents = Boolean(sidebarRecipes?.length);
+
+  // Stránky bez seznamu receptů se zeptají serveru, ať „Obsah“ bez receptů neukazují.
+  const [noRecipes, setNoRecipes] = useState(false);
+  const askForRecipes = Boolean(user) && sidebarRecipes === undefined && phone !== "none";
+  useEffect(() => {
+    if (!askForRecipes) return;
+    let cancelled = false;
+    hasVisibleRecipes()
+      .then((has) => {
+        if (!cancelled) setNoRecipes(!has);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [askForRecipes]);
+
+  // „Obsah“ ze spodní lišty na jiné stránce: /recepty?obsah ho po načtení otevře.
+  useEffect(() => {
+    if (!hasContents || !new URLSearchParams(window.location.search).has("obsah")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- jednorázové otevření podle adresy
+    setSidebarOpen(true);
+  }, [hasContents]);
 
   const handleSignOut = async () => {
     try {
@@ -71,7 +102,9 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-rule bg-wash pt-safe bleed-x-safe">
+      <header
+        className={cn("sticky top-0 z-40 border-b border-rule bg-wash pt-safe bleed-x-safe", phone !== "tabs" && "max-sm:hidden")}
+      >
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-5 lg:px-10">
           {sidebarRecipes && sidebarRecipes.length > 0 ? (
             <button
@@ -91,7 +124,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
             </Link>
           )}
 
-          <div className="flex items-center gap-1 md:gap-2">
+          <div className={cn("flex items-center gap-1 md:gap-2", user && "max-sm:hidden")}>
             {authPending ? null : user ? (
               <>
                 {showRandom && (
@@ -156,6 +189,10 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
           </div>
         </div>
       </header>
+
+      {phone !== "none" && (user || authPending) && (
+        <TabBar isAdmin={isAdmin} badge={resetRequests} empty={sidebarRecipes ? sidebarRecipes.length === 0 : noRecipes} onContents={hasContents ? () => setSidebarOpen(true) : undefined} />
+      )}
 
       {/* Vysouvací Obsah — MIMO header (backdrop-blur na headeru vytváří containing block
           pro position:fixed, což rozbilo layout draweru) */}

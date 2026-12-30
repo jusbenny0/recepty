@@ -200,9 +200,9 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
           const otevreno = vybirany === krok.id;
           return (
             <li key={krok.id} className="space-y-3 rounded-sm border-[1.5px] border-line bg-paper p-3 sm:p-4" data-testid="krok">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-heading text-[17px] font-semibold text-ink">Krok {index + 1}</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   <Button type="button" variant="outline" className={ikona} disabled={index === 0}
                     onClick={() => posun(index, -1)} aria-label={`Posunout krok ${index + 1} nahoru`}>
                     <ArrowUp className="h-5 w-5" />

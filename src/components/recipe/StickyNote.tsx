@@ -162,7 +162,7 @@ export function StickyNote({
 
           {/* Bottom Bar: Action Buttons (skryté v režimu jen pro čtení) */}
           {!readOnly && (
-            <div className="mt-1 flex items-center justify-between border-t border-ink/10 pt-3">
+            <div className="mt-1 flex flex-wrap items-center justify-between border-t border-ink/10 pt-3">
               {/* Reorder Buttons (Arrows) */}
               <div className="flex items-center gap-1">
                 <button

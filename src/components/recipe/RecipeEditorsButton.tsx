@@ -99,7 +99,7 @@ export function RecipeEditorsButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4"
+          className="sheet-scrim fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-safe-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -108,7 +108,7 @@ export function RecipeEditorsButton({
             role="dialog"
             aria-modal="true"
             aria-labelledby="editors-title"
-            className="w-full max-w-md space-y-5 rounded-sm bg-paper p-6 sm:p-8"
+            className="sheet w-full max-w-md space-y-5 rounded-sm bg-paper p-6 sm:p-8"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
