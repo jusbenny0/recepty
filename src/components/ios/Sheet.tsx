@@ -2,6 +2,15 @@
 
 import { useEffect, useRef } from "react";
 
+// Zavírá se jen jednou: druhé klepnutí (dvojklik) by udělalo další krok zpět a odešlo ze stránky.
+// Otevřený je vždy nejvýš jeden list, proto stačí jedna proměnná; nový list ji vynuluje.
+let closing = false;
+function close() {
+  if (closing) return;
+  closing = true;
+  window.history.back();
+}
+
 /**
  * List vyjíždějící zdola. Zavírá se tlačítkem „Hotovo“, klepnutím mimo, klávesou Esc i tlačítkem zpět:
  * otevření přidá záznam do historie, zavření je krok zpět. Tab zůstává uvnitř a fokus se potom vrátí
@@ -19,7 +28,10 @@ export function Sheet({
   children: (close: () => void) => React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const close = () => window.history.back();
+
+  useEffect(() => {
+    closing = false;
+  }, []);
 
   useEffect(() => {
     if (!window.history.state?.sheet) window.history.pushState({ ...window.history.state, sheet: true }, "");
@@ -29,7 +41,7 @@ export function Sheet({
       back?.focus();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return window.history.back();
+      if (e.key === "Escape") return close();
       if (e.key !== "Tab" || !panel.current) return;
       const items = panel.current.querySelectorAll<HTMLElement>("button, a[href], input");
       const first = items[0];

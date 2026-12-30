@@ -485,9 +485,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
                 autoGrow
+                // od 640 px je tlačítko pod popisem skryté, ať za ním nezůstane mezera
+                className="sm:mb-0"
               />
+              {favoriteButton("sm:hidden")}
             </div>
-            {favoriteButton("sm:hidden")}
           </div>
 
           <div className="space-y-2">

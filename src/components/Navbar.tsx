@@ -8,6 +8,7 @@ import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer"
 import { cn } from "@/lib/utils";
 import { TabBar } from "@/components/ios/TabBar";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
+import { hasVisibleRecipes } from "@/app/actions/recipes";
 import { odhlasit } from "@/lib/odhlaseni";
 
 export interface NavbarUser {
@@ -53,6 +54,22 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
   }, [isAdmin]);
 
   const hasContents = Boolean(sidebarRecipes?.length);
+
+  // Stránky bez seznamu receptů se zeptají serveru, ať „Obsah“ bez receptů neukazují.
+  const [noRecipes, setNoRecipes] = useState(false);
+  const askForRecipes = Boolean(user) && sidebarRecipes === undefined && phone !== "none";
+  useEffect(() => {
+    if (!askForRecipes) return;
+    let cancelled = false;
+    hasVisibleRecipes()
+      .then((has) => {
+        if (!cancelled) setNoRecipes(!has);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [askForRecipes]);
 
   // „Obsah“ ze spodní lišty na jiné stránce: /recepty?obsah ho po načtení otevře.
   useEffect(() => {
@@ -174,7 +191,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
       </header>
 
       {phone !== "none" && (user || authPending) && (
-        <TabBar isAdmin={isAdmin} badge={resetRequests} empty={sidebarRecipes?.length === 0} onContents={hasContents ? () => setSidebarOpen(true) : undefined} />
+        <TabBar isAdmin={isAdmin} badge={resetRequests} empty={sidebarRecipes ? sidebarRecipes.length === 0 : noRecipes} onContents={hasContents ? () => setSidebarOpen(true) : undefined} />
       )}
 
       {/* Vysouvací Obsah — MIMO header (backdrop-blur na headeru vytváří containing block
