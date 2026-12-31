@@ -124,8 +124,10 @@ async function integration() {
       return {id:(await section.json()).id as number, tag};
     }
     const {id,tag} = await create(owner);
-    const assign = (id:number,add:number[],remove:number[]=[],call=owner) =>
-      change({action:"assign",id,add,remove,confirm:true},call);
+    const assign = async (id:number,add:number[],remove:number[]=[],call=owner) => {
+      const current = (await list()).find(t => t.id===id)!;
+      return change({action:"assign",id,add,remove,confirm:true,confirmedGuests:{[current.key]:current.guests}},call);
+    };
     check("vstup do správy", (await (await owner("/stitky")).text()).includes("Přidat recepty"));
     check("nový recept nabízí štítky", (await (await owner("/recepty/novy")).text()).includes("Nový štítek"));
     check("cizí účet nemůže spravovat", (await change({action:"delete",id:tag,owner:a.id,confirm:true},other)).status===404);
@@ -162,6 +164,7 @@ async function integration() {
     check("počet hostů", (await list()).find(t=>t.id===tag)?.guests===1);
     check("host vidí sekci, cizí ne", (await visibleSections(guest.id)).some(t=>t.id===tag) && !(await visibleSections(c.id)).some(t=>t.id===tag));
     check("odebrání hned skryje recept", (await assign(tag,[],[r.id])).ok && (await host(recipe)).status===404);
+    check("hromadné přidání s neaktuálním počtem", (await change({action:"assign",id:tag,add:[r.id],remove:[],confirm:true,confirmedGuests:{"sekce 1":0}})).status===409);
     const oldSave = { visibility:"public", tags:["obed","sekce 1"] };
     check("starší klient potřebuje potvrzení nového sdílení", (await owner(recipe,"PATCH",oldSave)).status===409);
     check("neaktuální počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":2}})).status===409);
@@ -190,7 +193,8 @@ async function integration() {
     const merge = {action:"merge",id:sourceTag.tag,target:tag};
     const gula = "/api/recipes/"+gulas.id;
     check("sloučení bez potvrzení nic neodhalí", (await change(merge)).status===409 && (await host(gula)).status===404);
-    check("potvrzené sloučení", (await change({...merge,confirm:true})).ok && (await host(gula)).ok);
+    check("sloučení bez počtu", (await change({...merge,confirm:true})).status===409);
+    check("potvrzené sloučení", (await change({...merge,confirm:true,confirmedGuests:{"svátky":1}})).ok && (await host(gula)).ok);
     check("hosté zdroje nezískají přístup k cíli", (await other(recipe)).status===404 && (await other(gula)).status===404);
     check("zdroj zanikl", (await owner("/api/sekce/"+sourceTag.id)).status===404);
     check("vrácení výběru", (await assign(tag,[],[gulas.id])).ok && (await host(gula)).status===404);

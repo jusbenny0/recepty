@@ -100,6 +100,8 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
          WHERE r.id=ANY($1::int[]) AND r.user_id=$2 AND r.deleted_at IS NULL ORDER BY r.id FOR UPDATE`, [ids,owner]);
       if (recipes.rowCount !== ids.length) throw missing();
       const shared = await c.query("SELECT id FROM collections WHERE tag_id=$1", [tag.id]);
+      if (recipes.rows.some(r => r.eligible && add.includes(r.id) && !r.tags.includes(tag.key))
+          && !await confirmedAudience(c, owner, [tag.key], body.confirmedGuests)) throw conflict(sharingConflict);
       for (const r of recipes.rows) {
         const adding = add.includes(r.id);
         if (adding && r.eligible && shared.rowCount && body.confirm !== true) throw conflict("Potvrďte sdílení se sekcí.");
@@ -115,6 +117,11 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
         [[tag.id, ...(action === "merge" && target ? [target.id] : [])]]);
       if ((action !== "rename" || shared.rowCount) && body.confirm !== true) throw conflict("Potvrďte změnu štítku a sdílení.");
       const next = action === "rename" ? readName(body.name) : action === "merge" ? target : null;
+      if (action === "merge" && target) {
+        const added = await c.query(`SELECT 1 FROM recipes r WHERE r.user_id=$1 AND $2=ANY(r.tags)
+          AND NOT ($3=ANY(r.tags)) AND ${sectionEligibleSql("r")} LIMIT 1`, [owner,tag.key,target.key]);
+        if (added.rowCount && !await confirmedAudience(c, owner, [target.key], body.confirmedGuests)) throw conflict(sharingConflict);
+      }
       if (action === "rename" && next) {
         await c.query("UPDATE tags SET name=$2,key=$3 WHERE id=$1", [tag.id,next.name,next.key]);
         await c.query("UPDATE collections SET name=$2 WHERE tag_id=$1", [tag.id,next.name]);
@@ -139,7 +146,10 @@ function sectionKeys(row?: Membership) {
 export async function confirmedSharing(db: Pick<typeof pool, "query">, owner: string | null,
   after: Membership, raw: unknown, before?: Membership) {
   const added = sectionKeys(after).filter(k => !sectionKeys(before).includes(k));
-  if (!owner || !added.length) return true;
+  return !owner || !added.length || confirmedAudience(db, owner, added, raw);
+}
+
+async function confirmedAudience(db: Pick<typeof pool, "query">, owner: string, added: string[], raw: unknown) {
   await db.query(`SELECT c.id FROM collections c JOIN tags t ON t.id=c.tag_id
     WHERE c.owner_id=$1 AND t.owner_id=$1 AND t.key=ANY($2::text[]) ORDER BY c.id FOR UPDATE OF c`, [owner, added]);
   const { rows } = await db.query(`SELECT t.key,count(*)::int AS guests FROM tags t

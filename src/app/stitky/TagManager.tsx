@@ -81,8 +81,8 @@ export function TagManager({ owner,tags,recipes,bulk=false }: Props & {bulk?:boo
           <input type="checkbox" checked={tag.je_sekce} onChange={e => send("section",{id,enabled:e.target.checked})}/>
           Zobrazit jako sekci
         </label></>}
-        <Assign key={version} tag={tag} recipes={recipes} save={(add,remove) => send("assign",{id,add,remove},
-          tag.collection && add.length ? `Přidat vybrané recepty do sdílené sekce „${name}“? Recepty „Jen já“ se nesdílejí.` : undefined)}/>
+        <Assign key={version} tag={tag} recipes={recipes} save={(add,remove) => send("assign",{id,add,remove,confirmedGuests:{[tag.key]:tag.guests}},
+          tag.collection && add.length ? `Přidat vybrané recepty do sdílené sekce „${name}“? Počet hostů sekce je ${tag.guests}. Recepty „Jen já“ se nesdílejí.` : undefined)}/>
         {!bulk && <><button className={link} onClick={() => send("share",{id})}>Sdílet sekci</button>
         <details>
           <summary className={summary}>Upravit štítek</summary>
@@ -96,7 +96,7 @@ export function TagManager({ owner,tags,recipes,bulk=false }: Props & {bulk?:boo
           {tags.length>1 && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {
             e.preventDefault();
             const target = tags.find(t => t.id === Number(new FormData(e.currentTarget).get("target")))!;
-            send("merge",{id,target:target.id},`Sloučit „${name}“ do „${target.name}“? Sdílení původní sekce zanikne. Hosté cílové sekce uvidí i přidané skupinové recepty.`);
+            send("merge",{id,target:target.id,confirmedGuests:{[target.key]:target.guests}},`Sloučit „${name}“ do „${target.name}“? Sdílení původní sekce zanikne. Počet hostů cílové sekce je ${target.guests}. Uvidí i přidané skupinové recepty.`);
           }}>
             <select className="min-h-12 max-w-full rounded-sm border border-line bg-paper px-3" name="target" aria-label="Sloučit do štítku">
               {tags.filter(t => t.id!==id).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
