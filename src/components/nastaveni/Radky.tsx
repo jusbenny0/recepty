@@ -6,7 +6,7 @@ export function Blok({ nadpis, children, id }: { nadpis?: string; children: Reac
   return (
     <section id={id} className="scroll-mt-24">
       {nadpis && <h2 className="mb-3 text-xl font-semibold">{nadpis}</h2>}
-      <div className="divide-y divide-rule rounded-sm bg-wash px-4 max-sm:rounded-xl sm:border sm:border-rule lg:px-6">
+      <div className="divide-y divide-rule rounded-sm border border-rule bg-wash px-4 lg:px-6">
         {children}
       </div>
     </section>

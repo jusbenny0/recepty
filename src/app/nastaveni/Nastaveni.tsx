@@ -56,7 +56,7 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
         <div className="grid items-start gap-6 sm:grid-cols-[minmax(13rem,30%)_minmax(0,1fr)] lg:gap-14">
           <aside className={cn("min-w-0 sm:sticky sm:top-24 sm:max-h-[calc(100dvh-7rem)] sm:overflow-y-auto", cesta && "max-sm:hidden")}>
             <h1 className="mb-5 text-[32px] leading-tight sm:hidden">Nastavení</h1>
-            <div className="rounded-sm bg-wash max-sm:rounded-xl sm:border sm:border-rule">
+            <div className="rounded-sm border border-rule bg-wash">
               <div className="flex items-center gap-3 border-b border-rule p-4 lg:p-5">
                 <Avatar jmeno={jmeno} verze={volby.photo_version} />
                 <div className="min-w-0 break-words">

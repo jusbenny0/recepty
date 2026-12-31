@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { TopBar } from "@/components/ios/TopBar";
 import { NovaSkupina } from "@/components/skupiny/NovaSkupina";
 import { getSessionAccess } from "@/lib/auth-access";
 import { listMyGroups, MAX_VLASTNENYCH_SKUPIN, ROLE_POPISEK } from "@/lib/skupiny";
@@ -19,9 +20,13 @@ export default async function SkupinyPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <Navbar showAddButton={false} user={session.user} />
+      <Navbar showAddButton={false} user={session.user} phone="none" />
+      <TopBar title="Skupiny" left={
+        <Link href="/nastaveni" className="inline-flex min-h-11 items-center font-semibold text-green">
+          <ChevronLeft className="size-5" />Nastavení
+        </Link>} />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
-        <Link href="/nastaveni/sdileni" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline">
+        <Link href="/nastaveni/sdileni" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline max-sm:hidden">
           Zpět do nastavení
         </Link>
         <h1 className="mt-2 font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink lg:text-[40px]">

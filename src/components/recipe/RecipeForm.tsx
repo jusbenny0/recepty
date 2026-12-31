@@ -453,7 +453,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const backUrl = isEditing ? `/recepty/${savedId}` : "/recepty";
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl xl:max-w-[1160px] space-y-8 pb-28 sm:pb-16 max-sm:space-y-4">
+    <form onSubmit={handleSubmit} className="w-full max-w-3xl xl:max-w-none space-y-8 pb-28 sm:pb-16 max-sm:space-y-4">
       <TopBar
         title={isEditing ? "Upravit recept" : "Nový recept"}
         left={
