@@ -201,6 +201,14 @@ async function testVypnuto(fix: Fix) {
   sFotkou.append("photo", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "f.jpg");
   const fotka = await req("POST", "/api/recipes", { body: sFotkou, headers: B });
   eq("fotka při plném místě → 413", [fotka.status, fotka.json?.code], [413, "quota"]);
+  const varianta = await req("POST", `/api/recipes/${sOrigin.json?.id}/variations`, {
+    body: form({ name: "Test", description: "Bez fotky" }), headers: B,
+  });
+  eq("variace bez fotky", varianta.status, 201);
+  const cesta = `/api/recipes/${sOrigin.json?.id}/variations/${varianta.json?.id}`;
+  eq("úprava fotky při plné kvótě", (await req("PATCH", cesta, { body: sFotkou, headers: B })).status, 413);
+  eq("dlouhý popis variace", (await req("PATCH", cesta, { body: form({ description: "x".repeat(2001) }), headers: B })).status, 400);
+  await req("DELETE", cesta, { headers: B });
   const bezFotky = await req("POST", "/api/recipes", { body: recept(), headers: B });
   eq("recept bez fotky dál projde", bezFotky.status, 201);
   await pool.query(`DELETE FROM uploads WHERE key = $1`, [`d7-${RUN}.webp`]);
@@ -217,6 +225,10 @@ async function testVypnuto(fix: Fix) {
     `INSERT INTO sticky_notes (recipe_id, text, color, sort_order) SELECT $1, 'L' || g, 'yellow', g FROM generate_series(1, 20) g`,
     [rid]
   );
+  const note = await one<{ id: number }>("SELECT id FROM sticky_notes WHERE recipe_id = $1 LIMIT 1", [rid]);
+  eq("dlouhý lísteček", (await req("PATCH", `/api/recipes/${rid}/notes/${note.id}`, {
+    body: { text: "x".repeat(2001) }, headers: B,
+  })).status, 400);
   const l21 = await req("POST", `/api/recipes/${rid}/notes`, { body: { text: "21.", color: "yellow" }, headers: B });
   eq("21. lísteček → 413", l21.status, 413);
 }

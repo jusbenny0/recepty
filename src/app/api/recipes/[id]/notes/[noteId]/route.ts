@@ -142,6 +142,7 @@ export async function PATCH(
             { status: 400 }
           );
         }
+        if (text.length > 2000) return NextResponse.json({ error: "Lísteček může mít nejvýš 2000 znaků" }, { status: 400 });
         updateData.text = text;
       }
 

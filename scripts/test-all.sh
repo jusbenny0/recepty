@@ -15,6 +15,7 @@ run "seed: kontrola bez DB" npx tsx scripts/seed-obedy.ts
 run "seed: zápis" "${NODE[@]}" scripts/seed-obedy.ts --zapsat --vlastnik "${ADMIN_USERNAME:-admin}"
 run "test-decisions" "${NODE[@]}" scripts/test-decisions.ts
 run "test-decisions (TZ=UTC)" env TZ=UTC "${NODE[@]}" scripts/test-decisions.ts
+run "test-pred-spustenim" npx tsx scripts/test-pred-spustenim.ts
 run "test-ingredients" npx tsx scripts/test-ingredients.ts
 run "test-suroviny-kroku" npx tsx scripts/test-suroviny-kroku.ts
 run "test-vazby-kroku" npx tsx scripts/test-vazby-kroku.ts

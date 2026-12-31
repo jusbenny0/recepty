@@ -11,10 +11,7 @@ export interface UploadOwner {
   placeholder?: boolean;
 }
 
-/**
- * Zapíše fotku do tabulky uploads (vlastník, velikost plné fotky + náhledu). D1 tabulku jen plní,
- * nic ji nečte; proto se chyba jen zaloguje a nahrávání fotky nikdy neshodí (chování beze změny).
- */
+/** Bez záznamu o velikosti nelze soubor započítat do kvóty. */
 async function recordUpload(key: string, bytes: number, owner: UploadOwner | undefined): Promise<void> {
   try {
     await pool.query(
@@ -22,7 +19,8 @@ async function recordUpload(key: string, bytes: number, owner: UploadOwner | und
       [key, owner?.userId ?? null, bytes, Boolean(owner?.placeholder)]
     );
   } catch (err) {
-    console.error(`[uploads] záznam fotky ${key} se nepodařilo uložit:`, err);
+    await deletePhotoFile(key);
+    throw err;
   }
 }
 

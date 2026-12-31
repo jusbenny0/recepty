@@ -1,3 +1,6 @@
+import { db as database } from "@/db";
+import { chybaPostupu } from "@/lib/meze";
+import { CHYBA_MISTO, vejdeSeDoKvoty, KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
 import { writeRecipePart } from "@/lib/recipe-photos";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
@@ -26,7 +29,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění upravit variaci" }, { status: 403 });
     const form = await request.formData();
     const photo = form.get("photo");
-    if (photo instanceof File && photo.size > 0) newPhotoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
+    if (photo instanceof File && photo.size > 0) {
+      const [old] = await database.select({ key: recipeVariations.photo_key }).from(recipeVariations)
+        .where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId)));
+      const chyba = await kontrolaFotky(user.id, old?.key ? [old.key] : []);
+      if (chyba) return chyba;
+      newPhotoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
+    }
     let oldPhoto: string | null = null;
     const response = await writeRecipePart(ids.recipeId, user, async db => {
       const [existing] = await db.select().from(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).limit(1);
@@ -36,6 +45,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const description = String(form.get("description") ?? existing.description).trim();
       const instructions = form.has("instructions_override") ? String(form.get("instructions_override") ?? "").trim() || null : existing.instructions_override;
       if (!name || !description) return NextResponse.json({ error: "Název a popis změn jsou povinné" }, { status: 400 });
+      const chybaTextu = description.length > KVOTY.popis ? "Popis může mít nejvýš 2000 znaků" : chybaPostupu(instructions);
+      if (chybaTextu) return NextResponse.json({ error: chybaTextu }, { status: 400 });
       if (name.length > 200) return NextResponse.json({ error: "Název může mít nejvýše 200 znaků" }, { status: 400 });
       let changes = existing.changes;
       const rawChanges = form.get("changes");
@@ -46,6 +57,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           changes = parsed;
         } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
       }
+      if (newPhotoKey && !(await vejdeSeDoKvoty(db, user.id, existing.photo_key ? [existing.photo_key] : []))) return odpovedKvota(CHYBA_MISTO);
       const removePhoto = form.get("remove_photo") === "true";
       const photoKey = newPhotoKey ?? (removePhoto ? null : existing.photo_key);
       const [updated] = await db.update(recipeVariations).set({
