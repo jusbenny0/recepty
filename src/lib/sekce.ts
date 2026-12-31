@@ -151,19 +151,26 @@ export async function acceptCollectionInvite(token: string, userId: string) {
   const unavailable = () => new SkupinaChyba(404, "invalid", "Pozvánka neplatí. Požádejte o novou.");
   if (!isTokenShape(token)) throw unavailable();
   return inTx(async c => {
-    const inv = (await c.query(`${inviteQuery} FOR UPDATE OF i`, [hashToken(token)])).rows[0];
+    const hash = hashToken(token);
+    const section = (await c.query(`SELECT c.id FROM collections c JOIN collection_invites i
+      ON i.collection_id=c.id WHERE i.token_hash=$1 FOR UPDATE OF c`, [hash])).rows[0];
+    if (!section) throw unavailable();
+    await c.query("SELECT id FROM collection_invites WHERE token_hash=$1 AND collection_id=$2 FOR UPDATE", [hash, section.id]);
+    const inv = (await c.query(`SELECT valid.*, statement_timestamp()::text AS accepted
+      FROM (${inviteQuery.replaceAll("now()", "statement_timestamp()")}) valid WHERE collection_id=$2`,
+      [hash, section.id])).rows[0];
     if (!inv) throw unavailable();
     const u = await c.query('SELECT email_verified FROM "user" WHERE id = $1', [userId]);
     if (!u.rows[0]?.email_verified) throw new SkupinaChyba(403, "email", "Nejdřív potvrďte e-mail v Mém účtu.");
     // NULL je bez konce. I souběžné přijetí různých pozvánek smí přístup jen prodloužit.
     const grant = await c.query(
       `INSERT INTO collection_access (collection_id, user_id, added_by, expires_at)
-       VALUES ($1, $2, $3, CASE WHEN $4::int IS NULL THEN NULL ELSE now() + make_interval(days => $4) END)
+       VALUES ($1, $2, $3, CASE WHEN $4::int IS NULL THEN NULL ELSE $5::timestamptz + make_interval(days => $4) END)
        ON CONFLICT (collection_id, user_id) DO UPDATE
          SET expires_at = excluded.expires_at, added_by = excluded.added_by
          WHERE collection_access.expires_at IS NOT NULL
            AND (excluded.expires_at IS NULL OR excluded.expires_at > collection_access.expires_at)`,
-      [inv.collection_id, userId, inv.created_by, inv.access_days]);
+      [inv.collection_id, userId, inv.created_by, inv.access_days, inv.accepted]);
     if (grant.rowCount) await c.query("UPDATE collection_invites SET uses = uses + 1 WHERE id = $1", [inv.id]);
     return { id: inv.collection_id };
   });

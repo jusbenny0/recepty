@@ -7,6 +7,7 @@ import { deleteAccountWithRecipes } from "../src/lib/ucet-smazani";
 import { exportZip, sestavitExport } from "../src/lib/ucet-export";
 import { deletePhotoFile, getPhotoBuffer, processAndSavePhoto } from "../src/lib/photos";
 import { visibleSections, type Tag } from "../src/lib/stitky";
+import { acceptCollectionInvite } from "../src/lib/sekce";
 import { hashToken } from "../src/lib/skupiny";
 import { migrateCollections } from "../src/scripts/migrate-appka";
 import { bezpecnyNavrat } from "../src/lib/navrat";
@@ -187,6 +188,16 @@ async function integration() {
     check("bez konce vítězí", (await (await link(null)).accept(host)).ok && (await (await link(1)).accept(host)).ok && (await access()).expires_at === null);
     const revoked = await link(2);
     check("zrušení", (await owner(folder + "/pozvanky?id=" + revoked.id, "DELETE")).ok && (await revoked.accept(other)).status === 404);
+    const waiting = await link(2);
+    const lock = await pool.connect();
+    try {
+      await lock.query("BEGIN");
+      await lock.query("UPDATE collection_invites SET expires_at=clock_timestamp()+interval '1 second' WHERE id=$1",[waiting.id]);
+      const pending = acceptCollectionInvite(waiting.token,c.id).then(() => false, err => err.code==="invalid");
+      await lock.query("SELECT pg_sleep(1.1)");
+      await lock.query("COMMIT");
+      check("platnost po čekání na zámek", await pending);
+    } finally { await lock.query("ROLLBACK"); lock.release(); }
     const old = await link(2);
     await pool.query("UPDATE collection_invites SET expires_at = now() WHERE id = $1", [old.id]);
     check("prošlý odkaz", (await old.accept(other)).status === 404);
