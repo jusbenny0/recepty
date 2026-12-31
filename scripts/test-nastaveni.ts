@@ -75,6 +75,13 @@ async function test() {
   try {
     await migrateSettings(client);
     await migrateSettings(client);
+    // První založení tabulky: člen skupiny si nechá dosavadní výchozí skupinu.
+    await client.query("BEGIN");
+    try {
+      await client.query("DROP TABLE user_settings");
+      await migrateSettings(client);
+      over((await nastaveniUctu(a.id, client)).group_id === group_id, "stávající člen má po migraci svou skupinu");
+    } finally { await client.query("ROLLBACK"); }
   } finally { client.release(); }
   const prefs = await nastaveniUctu(a.id), jine = await nastaveniUctu(b.id);
   over(prefs.servings === 7 && !prefs.invite_emails && !prefs.keep_awake && !prefs.timer_sound && prefs.group_id === group_id, "volby po dvojí migraci");
