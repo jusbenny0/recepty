@@ -23,3 +23,17 @@ export function clientIpFromHeaders(headers: Headers): string | null {
   }
   return null;
 }
+
+/** Klíč pro limity: IPv4 celá, IPv6 jen síť /64, protože jedno připojení má celý její rozsah. */
+export function sitKlienta(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  const zkracena = new URL(`http://[${ip.split("%")[0]}]`).hostname.slice(1, -1);
+  if (zkracena.startsWith("::ffff:")) return zkracena; // IPv4 zapsaná jako IPv6
+  const [zacatek, konec] = zkracena.split("::");
+  const casti = zacatek ? zacatek.split(":") : [];
+  if (konec !== undefined) {
+    const zbytek = konec ? konec.split(":") : [];
+    casti.push(...Array(8 - casti.length - zbytek.length).fill("0"), ...zbytek);
+  }
+  return casti.slice(0, 4).join(":") + "::/64";
+}

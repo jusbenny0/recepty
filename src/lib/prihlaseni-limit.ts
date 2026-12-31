@@ -8,6 +8,7 @@
  * Paměť procesu (jedna instance, po restartu se nuluje), stejně jako src/lib/limit.ts.
  */
 import { createHash } from "node:crypto";
+import { sitKlienta } from "@/lib/client-ip";
 import { povolit, vynuluj, zbyva, type Limit } from "@/lib/limit";
 
 export const CHYB_DO_CAPTCHY: Limit = { max: 5, oknoMs: 15 * 60 * 1000 };
@@ -17,8 +18,8 @@ const ucet = { max: 30, oknoMs: 15 * 60_000 };
 // Otisk drží klíče stejně dlouhé, ať je vstup jakkoli dlouhý.
 const otisk = (v: string) => createHash("sha256").update(v).digest("base64url");
 const klicId = (identifikator: string) => `prihlaseni-chyba:id:${otisk(identifikator.trim().toLowerCase())}`;
-const klicIp = (ip: string) => `prihlaseni-chyba:ip:${otisk(ip)}`;
-const klicDvojice = (id: string, ip: string | null) => JSON.stringify([klicId(id), ip && otisk(ip)]);
+const klicIp = (ip: string) => `prihlaseni-chyba:ip:${otisk(sitKlienta(ip))}`;
+const klicDvojice = (id: string, ip: string | null) => JSON.stringify([klicId(id), ip && otisk(sitKlienta(ip))]);
 
 /** Z téhle IP na tenhle účet zatím žádná chyba: cizí pokusy odjinud ji nesmí zastavit. */
 const bezChyby = (id: string, ip: string | null, now: number) => zbyva(klicDvojice(id, ip), { ...dvojice, max: 1 }, now);

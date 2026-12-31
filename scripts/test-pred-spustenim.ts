@@ -59,3 +59,9 @@ for (const origin of ["http://localhost:3000", "http://example.test", "https://e
   assert.deepEqual(checkTrustedOrigin({ origin, baseURL }), []);
 }
 assert.deepEqual(checkTrustedOrigin({ origin: baseURL, baseURL }), [baseURL]);
+import { sitKlienta } from "../src/lib/client-ip";
+for (const [ip, sit] of [["10.0.0.1", "10.0.0.1"], ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"], ["2001:db8::1", "2001:db8:0:0::/64"],
+  ["2001:0DB8:0:0:ffff::9", "2001:db8:0:0::/64"], ["::1", "0:0:0:0::/64"], ["::ffff:10.0.0.1", "::ffff:a00:1"]]) assert.equal(sitKlienta(ip), sit);
+for (let i = 0; i < 30; i++) zaznamenejChybu("ivana", `2001:db8:0:1::${i}`, 0);
+assert.ok(!smiPrihlaseni("ivana", "2001:db8:0:1::ffff", 1), "další adresa ze stejné sítě nemá nový pokus");
+assert.ok(smiPrihlaseni("ivana", "2001:db8:0:2::1", 1), "jiná síť majitele nezastaví");
