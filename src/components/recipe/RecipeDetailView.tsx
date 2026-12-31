@@ -135,6 +135,12 @@ function pluralizeSteps(n: number): string {
   return "kroků";
 }
 
+function subscribeDesktop(notify: () => void) {
+  const media = window.matchMedia("(min-width: 64rem)");
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+
 export function RecipeDetailView({
   recipe,
   photos = [],
@@ -163,6 +169,11 @@ export function RecipeDetailView({
   siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
+  const desktopActions = React.useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia("(min-width: 64rem)").matches,
+    () => false
+  );
   const [printReady, setPrintReady] = useState(false);
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
   const [isUpdatingFav, setIsUpdatingFav] = useState(false);
@@ -930,6 +941,29 @@ export function RecipeDetailView({
   const showCopy = isLoggedIn && !isOwner && (canCopy || Boolean(myCopyId));
   const showShare = Boolean(share) || canShare;
 
+  const editAction = canEdit && (
+    <ActionRowLink href={`/recepty/${recipe.id}/upravit`}>
+      <Pencil />
+      <span>Upravit recept</span>
+    </ActionRowLink>
+  );
+  const recipeActions = (
+    <>
+      <ShoppingListButton
+        recipeId={recipe.id}
+        title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
+        ingredients={composedIngredients}
+        baseServings={baseServings}
+        servings={servings}
+      />
+      {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
+      <ActionRow onClick={printRecipe}>
+        <Printer />
+        <span>Vytisknout</span>
+      </ActionRow>
+    </>
+  );
+
   // Otevřený detail mohl mezitím ztratit přístup. Tiskový list hosta vznikne až po nové kontrole.
   async function printRecipe() {
     if (viaCollectionOnly) {
@@ -1063,6 +1097,16 @@ export function RecipeDetailView({
               </Button>
               <CookTodayButton todayDecisionId={todayDecisionId} />
             </div>
+            {desktopActions && (
+              <div
+                role="group"
+                aria-label="Akce s receptem"
+                className="flex flex-wrap gap-x-3 [&>a]:w-auto [&>button]:w-auto [&>:is(a,button)]:min-h-11 [&>:is(a,button)]:gap-1.5 [&>:is(a,button)]:px-1 [&>:is(a,button)]:py-1 [&>:is(a,button)]:text-ink-2 [&>:is(a,button)]:hover:underline"
+              >
+                {editAction}
+                {recipeActions}
+              </div>
+            )}
           </div>
 
           <div className="order-1 lg:order-2 max-sm:-mx-4 max-sm:[&_.rounded-sm]:rounded-none max-sm:[&_.aspect-4\/3]:aspect-[3/2]">
@@ -1166,7 +1210,7 @@ export function RecipeDetailView({
               {canEdit && !selectedVariation?.instructions_override && (
                 <Link
                   href={`/recepty/${recipe.id}/upravit#postup`}
-                  className={`${buttonVariants({ variant: "outline" })} min-h-[48px] w-full whitespace-normal py-2 sm:w-auto`}
+                  className={`${buttonVariants({ variant: "outline" })} min-h-[48px] w-full whitespace-normal py-2 sm:w-auto lg:hidden`}
                 >
                   <Pencil className="h-5 w-5" aria-hidden />
                   Upravit kroky a jejich suroviny
@@ -1252,28 +1296,16 @@ export function RecipeDetailView({
             {/* Vedlejší akce jako seznam řádků ve skupinách (vzorek appky; vzor Starling). Smazat zvlášť. */}
             <section className="max-w-[560px] space-y-3" aria-label="Další akce s receptem">
               {/* Oblíbené jen jako srdce ve spodní liště (mobil) a nahoře (desktop), Adam 19. 12. */}
-              <ActionList label="Recept">
-                <ShoppingListButton
-                  recipeId={recipe.id}
-                  title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
-                  ingredients={composedIngredients}
-                  baseServings={baseServings}
-                  servings={servings}
-                />
-                {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
-                <ActionRow onClick={printRecipe}>
-                  <Printer />
-                  <span>Vytisknout</span>
-                </ActionRow>
-                {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
-              </ActionList>
+              {(!desktopActions || showCopy) && (
+                <ActionList label="Recept">
+                  {!desktopActions && recipeActions}
+                  {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
+                </ActionList>
+              )}
 
-              {canEdit && (
+              {canEdit && (!desktopActions || canManageEditors) && (
                 <ActionList label="Úpravy">
-                  <ActionRowLink href={`/recepty/${recipe.id}/upravit`}>
-                    <Pencil />
-                    <span>Upravit recept</span>
-                  </ActionRowLink>
+                  {!desktopActions && editAction}
                   {canManageEditors && (
                     <RecipeEditorsButton recipeId={recipe.id} ownerId={recipe.user_id ?? null} initialEditors={editors} />
                   )}
