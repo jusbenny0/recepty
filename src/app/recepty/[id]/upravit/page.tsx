@@ -6,10 +6,9 @@ import { db } from "@/db";
 import { recipes, userFavorites, user as userTable } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
-import { getRecipeAccess, visibleRecipeCondition } from "@/lib/recipe-access";
+import { getRecipeAccess } from "@/lib/recipe-access";
 import { groupChoicesFor, groupIdForRecipe } from "@/lib/skupiny";
-import { compareRecipeTitles } from "@/lib/utils";
-import { tagKey } from "@/lib/tag-labels";
+import { listTags } from "@/lib/stitky";
 import { listPhotos } from "@/lib/recipe-photos";
 
 export const dynamic = "force-dynamic";
@@ -78,21 +77,8 @@ export default async function EditRecipePage({
     .where(and(eq(userFavorites.userId, session.user.id), eq(userFavorites.recipeId, id)))
     .limit(1);
 
-  const visibilityCondition = visibleRecipeCondition(session.user.id);
-
-  const tagRows = await db
-    .select({ tags: recipes.tags })
-    .from(recipes)
-    .where(visibilityCondition);
-
-  const tagSet = new Set<string>();
-  for (const row of tagRows) {
-    for (const tag of row.tags ?? []) {
-      const key = tagKey(tag);
-      if (key) tagSet.add(key);
-    }
-  }
-  const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
+  const existingTags = access.canChangeVisibility && recipe.user_id
+    ? await listTags({ id: session.user.id, isAdmin: access.isAdmin }, recipe.user_id) : [];
   // D2/D5: skupiny autora receptu (ne toho, kdo upravuje: admin může upravovat cizí recept); vybraná = skupina receptu
   const ownerGroups = access.canChangeVisibility ? await groupChoicesFor(recipe.user_id) : [];
   const recipeGroupId = ownerGroups.length > 0 ? await groupIdForRecipe(recipe.user_id, recipe.group_id) : null;

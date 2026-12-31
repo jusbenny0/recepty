@@ -3,13 +3,11 @@ import { redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
 import { getSessionAccess } from "@/lib/auth-access";
-import { visibleRecipeCondition } from "@/lib/recipe-access";
 import { groupChoicesFor } from "@/lib/skupiny";
 import { db } from "@/db";
-import { recipes, user as userTable } from "@/db/schema";
+import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { compareRecipeTitles } from "@/lib/utils";
-import { tagKey } from "@/lib/tag-labels";
+import { listTags } from "@/lib/stitky";
 
 export const dynamic = "force-dynamic";
 
@@ -34,21 +32,7 @@ export default async function NewRecipePage() {
     redirect("/set-password");
   }
 
-  const visibilityCondition = visibleRecipeCondition(session.user.id);
-
-  const tagRows = await db
-    .select({ tags: recipes.tags })
-    .from(recipes)
-    .where(visibilityCondition);
-
-  const tagSet = new Set<string>();
-  for (const row of tagRows) {
-    for (const tag of row.tags ?? []) {
-      const key = tagKey(tag);
-      if (key) tagSet.add(key);
-    }
-  }
-  const existingTags = Array.from(tagSet).sort(compareRecipeTitles);
+  const existingTags = await listTags(session.user);
   // D2/D5: „Jen já / <skupina>“ podle skupin autora (bez skupiny jen soukromý); výchozí skupina = poslední použitá, jinak Rodina
   const myGroups = await groupChoicesFor(session.user.id);
 

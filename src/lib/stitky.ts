@@ -39,7 +39,7 @@ export async function tagChoices(viewer: AccessViewer, requested?: string) {
 
 // Na klienta se nedostanou ani názvy a počty prázdných či nepřístupných sekcí.
 export async function visibleSections(userId: string) {
-  return (await pool.query<{ id:number; name:string; ids:number[] }>(
+  return (await pool.query<{ id:number; name:string; key:string; ids:number[] }>(
     `SELECT t.id,t.name,t.key,array_agg(r.id) AS ids FROM tags t
       JOIN recipes r ON r.user_id=t.owner_id AND t.key=ANY(r.tags)
       WHERE t.je_sekce AND ${sectionEligibleSql("r")} AND ${visibleRecipeSql("r","$1")}

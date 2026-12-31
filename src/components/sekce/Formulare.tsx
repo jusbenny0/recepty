@@ -157,6 +157,7 @@ export function Sprava({ folder, management, days }: Pick<Detail, "folder"> & { 
       <Button className="mt-6" variant="destructiveOutline" disabled={pending} onClick={() => {
         if (window.confirm("Zrušit sdílení? Recepty zůstanou uložené.")) send("DELETE", url, undefined, () => router.replace("/stitky"));
       }}>Zrušit sdílení</Button>
+      {alert}
     </div>
   );
 }

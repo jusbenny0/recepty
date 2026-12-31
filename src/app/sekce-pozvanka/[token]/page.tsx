@@ -14,7 +14,7 @@ export default async function PozvankaPage({ params }: { params: Promise<{ token
   if (!session?.user) redirect("/login");
   const { token } = await params;
   const inv = await previewCollectionInvite(token);
-  const back = <Link className="inline-flex min-h-11 items-center font-semibold text-green hover:underline" href="/sekce">Zpět na Sekce</Link>;
+  const back = <Link className="inline-flex min-h-11 items-center font-semibold text-green hover:underline" href="/stitky">Zpět na Štítky</Link>;
   if (!inv) return <AuthKarta nadpis="Pozvánka neplatí" popis="Požádejte o novou pozvánku.">{back}</AuthKarta>;
   return (
     <AuthKarta nadpis={`Sekce ${inv.name}`} popis="Recepty v sekci si můžete prohlížet a vařit podle nich.">

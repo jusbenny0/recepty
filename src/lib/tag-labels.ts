@@ -69,3 +69,8 @@ export function tagLabel(tag: string): string {
   if (known) return known;
   return k ? k.charAt(0).toLocaleUpperCase("cs") + k.slice(1) : k;
 }
+
+export function sharingNotice({ guests, name }: { guests: number; name: string }) {
+  const people = guests === 1 ? "1 člověk" : guests < 5 ? `${guests} lidé` : `${guests} lidí`;
+  return guests ? `Uvidí ho i ${people} se sekcí ${name}.` : "";
+}
