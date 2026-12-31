@@ -9,6 +9,8 @@ import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { listTags } from "@/lib/stitky";
+import { smiPsat } from "@/lib/recipe-access";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,19 @@ export default async function NewRecipePage() {
 
   if (currentUser?.mustChangePassword) {
     redirect("/set-password");
+  }
+
+  if (!(await smiPsat(session.user.id))) {
+    return (
+      <div className="min-h-screen flex flex-col bg-paper">
+        <Navbar showAddButton={false} user={session.user} />
+        <main className="mx-auto w-full max-w-3xl space-y-4 px-5 py-10">
+          <h1 className="text-[26px] leading-tight">Nový recept</h1>
+          <p>Nové recepty jdou psát jen s předplatným. Vlastní recepty vám zůstávají ke čtení i ke stažení.</p>
+          <Link href="/nabidka" className="inline-flex min-h-11 items-center font-semibold text-green underline">Zobrazit nabídku</Link>
+        </main>
+      </div>
+    );
   }
 
   const [existingTags, prefs] = await Promise.all([listTags(session.user), nastaveniUctu(session.user.id)]);

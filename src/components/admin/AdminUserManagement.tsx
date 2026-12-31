@@ -3,7 +3,7 @@
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createUser, resetUserPassword, deleteUser } from "@/app/actions/users";
+import { createUser, resetUserPassword, deleteUser, setPredplatneZdarma } from "@/app/actions/users";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -101,6 +101,7 @@ export interface AdminUserItem {
   displayUsername: string | null;
   isAdmin: boolean;
   twoFactorEnabled: boolean;
+  predplatneZdarma: boolean;
   mustChangePassword: boolean;
   passwordResetRequestedAt?: Date | string | null;
   createdAt: Date | string;
@@ -154,6 +155,22 @@ export function AdminUserManagement({
       setZprava("Dvoufázové přihlášení se nepodařilo vypnout. Obnovte seznam a zkuste to znovu.");
     } finally {
       setVypinam(null);
+    }
+  }
+
+  const [meniPredplatne, setMeniPredplatne] = useState<string | null>(null);
+  async function zmenitPredplatne(userId: string, jmeno: string, zapnuto: boolean) {
+    if (!zapnuto && !confirm(`Odebrat účtu „${jmeno}“ předplatné zdarma?`)) return;
+    setMeniPredplatne(userId);
+    setZprava("");
+    try {
+      await setPredplatneZdarma(userId, zapnuto);
+      setZprava(`Účet „${jmeno}“ ${zapnuto ? "má předplatné zdarma" : "už předplatné zdarma nemá"}.`);
+      router.refresh();
+    } catch {
+      setZprava("Předplatné se nepodařilo změnit. Obnovte seznam a zkuste to znovu.");
+    } finally {
+      setMeniPredplatne(null);
     }
   }
 
@@ -509,6 +526,7 @@ export function AdminUserManagement({
                     ) : (
                       <span className="text-base text-ink-3">Uživatel</span>
                     )}
+                    {u.predplatneZdarma && <span className="text-base text-green">Předplatné zdarma</span>}
                     {u.mustChangePassword && (
                       <span className="text-base text-ink-3">Čeká na změnu hesla</span>
                     )}
@@ -530,6 +548,10 @@ export function AdminUserManagement({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-center sm:justify-end">
+                  <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-2"
+                    disabled={meniPredplatne !== null} onClick={() => zmenitPredplatne(u.id, displayTitle, !u.predplatneZdarma)}>
+                    {u.predplatneZdarma ? "Odebrat předplatné" : "Dát předplatné zdarma"}
+                  </Button>
                   {u.twoFactorEnabled && !isSelf && (
                     <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-2"
                       disabled={vypinam !== null} onClick={() => vypnoutDvoufazove(u.id, displayTitle)}>

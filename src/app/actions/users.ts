@@ -60,6 +60,7 @@ export async function getUsers() {
       displayUsername: userTable.displayUsername,
       isAdmin: userTable.isAdmin,
       twoFactorEnabled: userTable.twoFactorEnabled,
+      predplatneZdarma: userTable.predplatneZdarma,
       mustChangePassword: userTable.mustChangePassword,
       passwordResetRequestedAt: userTable.passwordResetRequestedAt,
       createdAt: userTable.createdAt,
@@ -186,6 +187,16 @@ export async function resetUserPassword(userId: string, tempPassword: string) {
   // heslo + mustChangePassword + smazání relací + vynulování žádosti o nové heslo
   await applyTemporaryPassword(userId, hash);
 
+  return { success: true };
+}
+
+/** Předplatné zdarma: dá ho nebo odebere správce, i sám sobě. */
+export async function setPredplatneZdarma(userId: string, zapnuto: boolean) {
+  await requireAdmin();
+  if (typeof userId !== "string" || typeof zapnuto !== "boolean") throw new Error("Neplatný požadavek.");
+  const zmeneno = await db.update(userTable).set({ predplatneZdarma: zapnuto })
+    .where(eq(userTable.id, userId)).returning({ id: userTable.id });
+  if (!zmeneno.length) throw new Error("Uživatel nenalezen.");
   return { success: true };
 }
 

@@ -68,6 +68,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Webhook platební brány: bez přihlášení a bez Origin, ověřuje se podpisem (přesná shoda cesty).
+  if (pathname === "/api/platby/webhook") {
+    return NextResponse.next();
+  }
+
   // 1d. Kontrola dostupnosti (D3): /api/health bez přihlášení, přesná shoda cesty. Vrací jen ok/db/verze.
   if (pathname === "/api/health") {
     return NextResponse.next();

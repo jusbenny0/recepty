@@ -61,7 +61,11 @@ const nextConfig: NextConfig = {
   env: { RECEPTY_VERZE: verzeBuildu() },
   // Proxy ve výchozím stavu usekne tělo nad 10 MB, takže fotka těsně nad limitem
   // by skončila jako nečitelný obrázek místo 413. 12 MB nechá routě prostor odpovědět.
-  experimental: { proxyClientMaxBodySize: "12mb" },
+  experimental: {
+    proxyClientMaxBodySize: "12mb",
+    // Zkušební server (TEST_PORT) mezipaměť na disk neukládá: zapisoval by přes 1 GB a zahltil disk.
+    turbopackFileSystemCacheForDev: !process.env.TEST_PORT,
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

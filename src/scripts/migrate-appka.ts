@@ -186,6 +186,7 @@ export async function migrateAppka(
 
   await migrateD1Schema(client);
   await migrateCollections(client);
+  await migratePlatby(client);
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
@@ -311,6 +312,61 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
     END $$;
     CREATE OR REPLACE TRIGGER register_recipe_tags AFTER INSERT OR UPDATE OF tags,user_id ON recipes
       FOR EACH ROW EXECUTE FUNCTION register_recipe_tags();
+  `);
+}
+
+/** Placené přístupy: jen nové tabulky a jeden sloupec, opakovatelně; stávající data se nemění. */
+export async function migratePlatby(client: PoolClient): Promise<void> {
+  await client.query(`
+    ALTER TABLE "user" ADD COLUMN IF NOT EXISTS predplatne_zdarma boolean NOT NULL DEFAULT false;
+    CREATE TABLE IF NOT EXISTS nabidky (
+      id serial PRIMARY KEY,
+      nazev text NOT NULL,
+      popis text NOT NULL DEFAULT '',
+      cena_kc integer NOT NULL DEFAULT 0,
+      obdobi text NOT NULL CONSTRAINT nabidky_obdobi_check CHECK (obdobi IN ('zdarma','mesic','rok','jednorazove')),
+      zkusebni_dny integer NOT NULL DEFAULT 0,
+      psani boolean NOT NULL DEFAULT false,
+      prodej_od date,
+      prodej_do date,
+      zapnuto boolean NOT NULL DEFAULT false
+    );
+    CREATE TABLE IF NOT EXISTS nabidka_sekce (
+      nabidka_id integer NOT NULL REFERENCES nabidky(id) ON DELETE CASCADE,
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      PRIMARY KEY (nabidka_id, collection_id)
+    );
+    CREATE TABLE IF NOT EXISTS naroky (
+      id serial PRIMARY KEY,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      nabidka_id integer NOT NULL REFERENCES nabidky(id),
+      collection_id integer REFERENCES collections(id) ON DELETE CASCADE,
+      zkusebni boolean NOT NULL,
+      zdroj text NOT NULL,
+      stripe_id text NOT NULL,
+      stripe_platba text,
+      plati_do timestamptz,
+      dalsi_platba timestamptz,
+      stav text NOT NULL DEFAULT '',
+      konci boolean NOT NULL DEFAULT false,
+      zruseno_at timestamptz,
+      upozorneno text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_naroky_user ON naroky (user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS naroky_predplatne_key ON naroky (stripe_id) WHERE collection_id IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS naroky_sekce_key ON naroky (stripe_id, collection_id) WHERE collection_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS platby_zakaznici (
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      zkusebni boolean NOT NULL,
+      stripe_customer text NOT NULL UNIQUE,
+      souhlas_at timestamptz,
+      PRIMARY KEY (user_id, zkusebni)
+    );
+    CREATE TABLE IF NOT EXISTS platby_start (
+      zkusebni boolean PRIMARY KEY,
+      plati_od timestamptz NOT NULL DEFAULT now()
+    );
   `);
 }
 

@@ -1,6 +1,6 @@
 import { ulozeneSuroviny } from '../lib/suroviny-vstup';
 import { ulozeneVazby } from '../lib/vazby-kroku';
-import { customType, pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { customType, pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, date, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { VazbyKroku } from '../lib/vazby-kroku';
 
@@ -45,6 +45,8 @@ export const user = pgTable('user', {
   lastGroupId: integer('last_group_id'),
   // D6: kdy účet přijal podmínky a vzal na vědomí zásady (zaškrtávátko u registrace v D7). NULL = účet z doby před registrací.
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  // Předplatné zdarma od správce: bez platby a bez konce. Zapisuje jen Správa, Better Auth ho nezná.
+  predplatneZdarma: boolean('predplatne_zdarma').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -443,3 +445,58 @@ export const userSettings = pgTable('user_settings', {
 }, (table) => [
   check('user_settings_servings_check', sql`${table.servings} BETWEEN 1 AND 99`),
 ]);
+
+/** Placené přístupy: nabídky (data ze Správy), nároky a zákazníci u platební brány. Rozhoduje recipe-access.ts. */
+export const nabidky = pgTable('nabidky', {
+  id: serial('id').primaryKey(),
+  nazev: text('nazev').notNull(),
+  popis: text('popis').notNull().default(''),
+  cena_kc: integer('cena_kc').notNull().default(0),
+  obdobi: text('obdobi').notNull(),
+  zkusebni_dny: integer('zkusebni_dny').notNull().default(0),
+  psani: boolean('psani').notNull().default(false),
+  prodej_od: date('prodej_od'),
+  prodej_do: date('prodej_do'),
+  zapnuto: boolean('zapnuto').notNull().default(false),
+}, (t) => [check('nabidky_obdobi_check', sql`${t.obdobi} IN ('zdarma','mesic','rok','jednorazove')`)]);
+
+export const nabidkaSekce = pgTable('nabidka_sekce', {
+  nabidka_id: integer('nabidka_id').notNull().references(() => nabidky.id, { onDelete: 'cascade' }),
+  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.nabidka_id, t.collection_id] })]);
+
+export const naroky = pgTable('naroky', {
+  id: serial('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  nabidka_id: integer('nabidka_id').notNull().references(() => nabidky.id),
+  /** jen u jednorázové koupě; předplatné má sekce podle nabídky */
+  collection_id: integer('collection_id').references(() => collections.id, { onDelete: 'cascade' }),
+  zkusebni: boolean('zkusebni').notNull(),
+  zdroj: text('zdroj').notNull(),
+  stripe_id: text('stripe_id').notNull(),
+  stripe_platba: text('stripe_platba'),
+  plati_do: timestamp('plati_do', { withTimezone: true }),
+  dalsi_platba: timestamp('dalsi_platba', { withTimezone: true }),
+  stav: text('stav').notNull().default(''),
+  konci: boolean('konci').notNull().default(false),
+  zruseno_at: timestamp('zruseno_at', { withTimezone: true }),
+  upozorneno: text('upozorneno'),
+  created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('idx_naroky_user').on(t.user_id),
+  uniqueIndex('naroky_predplatne_key').on(t.stripe_id).where(sql`collection_id IS NULL`),
+  uniqueIndex('naroky_sekce_key').on(t.stripe_id, t.collection_id).where(sql`collection_id IS NOT NULL`),
+]);
+
+export const platbyZakaznici = pgTable('platby_zakaznici', {
+  user_id: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  zkusebni: boolean('zkusebni').notNull(),
+  stripe_customer: text('stripe_customer').notNull().unique(),
+  souhlas_at: timestamp('souhlas_at', { withTimezone: true }),
+}, (t) => [primaryKey({ columns: [t.user_id, t.zkusebni] })]);
+
+/** Od kdy je nabídka s psaním vidět (zvlášť pro zkušební a ostrý režim). */
+export const platbyStart = pgTable('platby_start', {
+  zkusebni: boolean('zkusebni').primaryKey(),
+  plati_od: timestamp('plati_od', { withTimezone: true }).notNull().defaultNow(),
+});

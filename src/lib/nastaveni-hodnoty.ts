@@ -1,4 +1,5 @@
 import { platneJmeno } from "./jmeno";
+import { platbyRezim } from "./platby-config";
 
 export function zobrazovaneJmeno(raw: unknown) {
   if (!platneJmeno(raw) || !/^[\p{L}\p{M}\p{N} .'’\-]+$/u.test(raw)) return null;
@@ -19,5 +20,5 @@ export function zarizeni(agent: string | null) {
 }
 
 export function predplatneDostupne() {
-  return false;
+  return platbyRezim() !== null;
 }
