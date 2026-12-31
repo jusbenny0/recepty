@@ -76,7 +76,7 @@ export function SmazatUcet() {
   };
 
   return (
-    <section className="scroll-mt-24 rounded-sm border border-danger bg-wash p-4 max-sm:rounded-xl lg:p-6" aria-labelledby="ucet-smazat">
+    <section className="scroll-mt-24 rounded-sm border border-danger bg-wash p-4 lg:p-6" aria-labelledby="ucet-smazat">
       <h2 id="ucet-smazat" className="text-xl font-semibold text-danger">
         Smazat účet
       </h2>
