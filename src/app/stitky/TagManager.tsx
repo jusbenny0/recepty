@@ -14,13 +14,14 @@ const link = "min-h-11 font-semibold text-green";
 const summary = "cursor-pointer py-3 font-semibold text-green";
 
 function Assign({ tag, recipes, save }: Pick<Props,"recipes"> & { tag: Tag; save: (add:number[],remove:number[]) => void }) {
+  const [open,setOpen] = useState(false);
   const [query,setQuery] = useState("");
   const [changed,setChanged] = useState<number[]>([]);
   const add = recipes.filter(r => changed.includes(r.id) && !r.tags.includes(tag.key));
   const remove = changed.filter(id => !add.some(r => r.id === id));
-  return <details>
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className={summary}>Přidat recepty</summary>
-    <Input aria-label="Hledat recept" placeholder="Hledat recept" value={query} onChange={e => setQuery(e.target.value)}/>
+    {open && <><Input aria-label="Hledat recept" placeholder="Hledat recept" value={query} onChange={e => setQuery(e.target.value)}/>
     <div className="my-3 max-h-80 overflow-y-auto">
       {recipes.filter(r => normalizeText(r.title).includes(normalizeText(query))).map(r =>
         <label key={r.id} className="flex min-h-11 items-center gap-3">
@@ -32,7 +33,7 @@ function Assign({ tag, recipes, save }: Pick<Props,"recipes"> & { tag: Tag; save
     {tag.collection && add.some(r => r.eligible) && <p role="status" className="mb-3 text-ink-2">
       {sharingNotice(tag) || "Skupinové recepty budou dostupné hostům sekce."}
     </p>}
-    <Button disabled={!changed.length} onClick={() => save(add.map(r => r.id),remove)}>Uložit výběr ({changed.length})</Button>
+    <Button disabled={!changed.length} onClick={() => save(add.map(r => r.id),remove)}>Uložit výběr ({changed.length})</Button></>}
   </details>;
 }
 

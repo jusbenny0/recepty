@@ -11,6 +11,7 @@ const invalid = (msg: string) => new SkupinaChyba(400, "bad_request", msg);
 
 export interface Sekce {
   id: number;
+  managed_owner: string | null;
   name: string;
   description: string;
   available_from: Date | null;
@@ -24,7 +25,7 @@ export interface Sekce {
 const managerSql = "(c.owner_id = $1 OR $2::boolean)";
 export async function listCollections(viewer: AccessViewer, id?: number) {
   const res = await pool.query<Sekce>(
-    `SELECT c.id, c.name, c.description, c.available_from, c.available_until,
+    `SELECT c.id, CASE WHEN ${managerSql} THEN c.owner_id END AS managed_owner, c.name, c.description, c.available_from, c.available_until,
             least(c.available_until, ca.expires_at) AS until,
             ${managerSql} AS manager, (${activeCollectionSql}) AS active,
             coalesce(least(c.available_until, ca.expires_at) <= now(), false) AS ended

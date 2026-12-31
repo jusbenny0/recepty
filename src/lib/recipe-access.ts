@@ -226,6 +226,19 @@ export function visibleRecipeSql(alias: string, userParam: string): string {
     + ` OR (${alias}.visibility IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${alias}.group_id AND gm_vis.user_id = ${userParam}))))`;
 }
 
+/** Editor může dál upravit obyčejné štítky přes starší API, nesmí měnit členství v sekci.
+ * Volá se pod zámkem receptu i účtu autora, ve stejné transakci jako zápis. */
+export async function canEditRecipeTags(db: Pick<typeof pool, "query">, owner: string | null, before: string[], after: string[]) {
+  const changed = [...before.filter(k => !after.includes(k)), ...after.filter(k => !before.includes(k))];
+  if (!changed.length) return true;
+  if (!owner) return false;
+  const protectedTags = await db.query(
+    `SELECT 1 FROM tags t WHERE t.owner_id=$1 AND t.key=ANY($2::text[])
+      AND (t.je_sekce OR EXISTS (SELECT 1 FROM collections c WHERE c.tag_id=t.id)) LIMIT 1`,
+    [owner, changed]);
+  return !protectedTags.rowCount;
+}
+
 /** Nabídka a vložení do sekce mají přísnější podmínku než běžné čtení. */
 export function canCollectRecipeSql(alias: string, userParam: string, adminParam: string): string {
   return `(${alias}.deleted_at IS NULL AND (${alias}.user_id = ${userParam} OR ${adminParam}::boolean))`;

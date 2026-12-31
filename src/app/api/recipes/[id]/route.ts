@@ -14,7 +14,7 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
 import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { canEditRecipeTags, getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 
@@ -463,10 +463,9 @@ export async function PATCH(
       }
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
-        // Editor nesmí zveřejnit recept hostům přes štítek. Starší klient posílá i nezměněné pole.
-        if (!ted.canChangeVisibility && updateData.tags !== undefined) {
-          if (JSON.stringify(updateData.tags) !== JSON.stringify(normalizeTags(recept.tags ?? []))) return "zakazano" as const;
-          delete updateData.tags;
+        if (!ted.canChangeVisibility && updateData.tags !== undefined &&
+            !await canEditRecipeTags(c, recept.user_id, normalizeTags(recept.tags ?? []), updateData.tags)) {
+          return "zakazano" as const;
         }
         const tx = drizzle(c);
         if (newPhotoKey) {

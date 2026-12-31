@@ -36,7 +36,7 @@ export default async function SekcePage({ params }: { params: Promise<{ id: stri
             <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.5rem),1fr))] gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4">
               {detail.recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} currentUserId={viewer.id} />)}
             </div>
-            {detail.management && <Link className="inline-block py-4 text-green" href={`/stitky?sekce=${detail.folder.id}`}>Sdílet sekci</Link>}
+            {detail.management && <Link className="inline-block py-4 text-green" href={`/stitky?owner=${encodeURIComponent(detail.folder.managed_owner ?? viewer.id)}&sekce=${detail.folder.id}`}>Sdílet sekci</Link>}
           </>
         )}
       </main>
