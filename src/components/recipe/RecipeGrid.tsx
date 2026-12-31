@@ -37,7 +37,48 @@ interface StoredFilters {
   onlyFavorites: boolean;
 }
 
+function RecipeShelf({ title, items, open, onToggle, renderCard, favorites = false }: {
+  title: string;
+  items: RecipeCardItem[];
+  open: boolean;
+  onToggle: () => void;
+  renderCard: (recipe: RecipeCardItem) => React.ReactNode;
+  favorites?: boolean;
+}) {
+  if (!items.length) return null;
+  return (
+    <section className={cn("space-y-3", favorites && "max-sm:hidden")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-xl font-semibold">{title}</h2>
+        {(items.length > 4 || !favorites) && (
+          <button
+            className={cn("min-h-11 font-semibold text-green", favorites && "max-lg:hidden", items.length <= 4 && "lg:hidden")}
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {open ? "Sbalit" : `Zobrazit všechny (${items.length})`}
+          </button>
+        )}
+      </div>
+      <div className={favorites
+        ? "flex gap-4 overflow-x-auto pb-2 scrollbar-none lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:pb-0"
+        : "grid grid-cols-2 gap-3 lg:grid-cols-4"
+      }>
+        {(favorites || open ? items : items.slice(0, 4)).map((recipe, index) => (
+          <div key={recipe.id} className={cn(
+            favorites && "sm:max-lg:w-[260px] sm:max-lg:shrink-0",
+            !open && index >= 4 && "lg:hidden"
+          )}>
+            {renderCard(recipe)}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[], tags=[], choices=[] }: RecipeGridProps) {
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [expanded,setExpanded] = useState<number[]>([]);
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
@@ -391,42 +432,38 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
       {!searchQuery && !onlyFavorites && !selectedTag && sections.map(section => {
         const ids = new Set(section.ids);
         const items = recipes.filter(r => ids.has(r.id));
-        if (!items.length) return null;
         const open = expanded.includes(section.id);
-        return <section key={section.id} className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-xl font-semibold">{section.name}</h2>
-            <button className="min-h-11 font-semibold text-green" aria-expanded={open}
-              onClick={() => setExpanded(open ? expanded.filter(id => id !== section.id) : [...expanded,section.id])}>
-              {open ? "Sbalit" : `Zobrazit všechny (${items.length})`}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {(open ? items : items.slice(0,4)).map(recipe => <RecipeCard key={recipe.id} recipe={recipe}
-              currentUserId={currentUserId} onTagClick={setSelectedTag} onFavoriteToggle={handleFavoriteToggle}/>)}
-          </div>
-        </section>;
+        return (
+          <RecipeShelf
+            key={section.id}
+            title={section.name}
+            items={items}
+            open={open}
+            onToggle={() => setExpanded(open ? expanded.filter(id => id !== section.id) : [...expanded, section.id])}
+            renderCard={(recipe) => (
+              <RecipeCard recipe={recipe} currentUserId={currentUserId} onTagClick={setSelectedTag} onFavoriteToggle={handleFavoriteToggle} />
+            )}
+          />
+        );
       })}
 
-      {/* Oblíbené — horizontální řada, jen pokud uživatel nějaké oblíbené má */}
       {showFavoriteShelf && (
-        // Na telefonu řada není: oblíbené jsou v seznamu první a mají vlastní přepínač.
-        <div className="space-y-3 max-sm:hidden">
-          <h2 className="font-heading text-xl font-semibold text-ink">Oblíbené</h2>
-          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
-            {favoriteRecipes.map((recipe) => (
-              <div key={recipe.id} className="w-[220px] shrink-0 sm:w-[260px]">
-                <RecipeCard
-                  recipe={recipe}
-                  currentUserId={currentUserId}
-                  onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
-                  onFavoriteToggle={handleFavoriteToggle}
-                  size="large"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <RecipeShelf
+          favorites
+          title="Oblíbené"
+          items={favoriteRecipes}
+          open={favoritesOpen}
+          onToggle={() => setFavoritesOpen(!favoritesOpen)}
+          renderCard={(recipe) => (
+            <RecipeCard
+              recipe={recipe}
+              currentUserId={currentUserId}
+              onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
+              onFavoriteToggle={handleFavoriteToggle}
+              size="large"
+            />
+          )}
+        />
       )}
 
       {/* Mřížka nebo prázdný výsledek */}
