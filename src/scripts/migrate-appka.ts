@@ -16,12 +16,13 @@
  * - D6 (docs/PRODUKCE.md kap. 6): sloupce recipes.author_name (snímek autora po smazání účtu, O2) a "user".terms_accepted_at.
  * - sloupec recipes.step_ingredients (ruční přiřazení surovin ke krokům postupu).
  *
- * Idempotentní, nic nemaže, stávající řádky nemění. Na produkci se spouští
+ * Idempotentní, sjednocuje zápis štítků stejně jako API. Na produkci se spouští
  * jen tenhle skript (`npm run db:migrate:appka`), ne celý migrate.ts.
  *
  * `migrateAppka(client)` transakci neotevírá: volá ji migrate.ts uvnitř své
  * transakce (krok 9); samostatné spuštění si transakci otevře samo.
  */
+import { tagKeys, tagLabel } from "../lib/tag-labels";
 import fs from "fs/promises";
 import path from "path";
 import type { PoolClient } from "pg";
@@ -184,11 +185,92 @@ export async function migrateAppka(
   `);
 
   await migrateD1Schema(client);
+  await migrateCollections(client);
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
   stats.d6 = await migrateD6(client, opts);
   return stats;
+}
+
+export async function migrateCollections(client: PoolClient): Promise<void> {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS tags (
+      id serial PRIMARY KEY,
+      owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      key text NOT NULL,
+      sort_order integer NOT NULL DEFAULT 0,
+      je_sekce boolean NOT NULL DEFAULT false
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS tags_owner_key ON tags(owner_id, key);
+    CREATE TABLE IF NOT EXISTS collections (
+      tag_id integer NOT NULL UNIQUE REFERENCES tags(id) ON DELETE CASCADE,
+      id serial PRIMARY KEY,
+      owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+      description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 500),
+      available_from timestamptz,
+      available_until timestamptz,
+      CONSTRAINT collections_range_check CHECK (available_from < available_until)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collections_owner ON collections (owner_id);
+
+    CREATE TABLE IF NOT EXISTS collection_access (
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      expires_at timestamptz,
+      added_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      PRIMARY KEY (collection_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collection_access_user ON collection_access (user_id);
+
+    CREATE TABLE IF NOT EXISTS collection_invites (
+      id serial PRIMARY KEY,
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      created_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      expires_at timestamptz NOT NULL,
+      max_uses integer NOT NULL DEFAULT 1 CHECK (max_uses BETWEEN 1 AND 20),
+      uses integer NOT NULL DEFAULT 0,
+      revoked_at timestamptz,
+      access_days integer CONSTRAINT collection_invites_days_check CHECK (access_days BETWEEN 1 AND 36500)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collection_invites_collection ON collection_invites (collection_id);
+  `);
+  // API i kopie ukládají tagKeys. Sjednotíme i staré varianty před porovnáváním v SQL.
+  const rows = await client.query<{id: number; user_id: string; tags: string[]}>(
+    "SELECT id, user_id, tags FROM recipes WHERE user_id IS NOT NULL AND cardinality(tags)>0 ORDER BY id FOR UPDATE");
+  const seen = new Set<string>();
+  for (const row of rows.rows) {
+    const keys = tagKeys(row.tags);
+    for (const key of keys) {
+      const pair = JSON.stringify([row.user_id, key]);
+      if (seen.has(pair)) continue;
+      seen.add(pair);
+      await client.query(`INSERT INTO tags(owner_id, key, name) VALUES ($1,$2,$3)
+        ON CONFLICT (owner_id,key) DO NOTHING`, [row.user_id, key, tagLabel(key)]);
+    }
+    if (JSON.stringify(keys) !== JSON.stringify(row.tags)) {
+      await client.query("UPDATE recipes SET tags=$2 WHERE id=$1", [row.id, keys]);
+    }
+  }
+  // Zachytí i starší mobilní klienty a kopie. Prázdné štítky po odebrání zůstávají.
+  await client.query(`
+    CREATE OR REPLACE FUNCTION register_recipe_tags() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.user_id IS NOT NULL THEN
+        INSERT INTO tags(owner_id, key, name, sort_order)
+        SELECT NEW.user_id, k, k, (SELECT coalesce(max(sort_order),0)+1 FROM tags WHERE owner_id=NEW.user_id)
+        FROM unnest(NEW.tags) k WHERE k <> '' AND NOT EXISTS
+          (SELECT 1 FROM tags t WHERE t.owner_id=NEW.user_id AND t.key=k)
+        ON CONFLICT (owner_id,key) DO NOTHING;
+      END IF;
+      RETURN NEW;
+    END $$;
+    CREATE OR REPLACE TRIGGER register_recipe_tags AFTER INSERT OR UPDATE OF tags,user_id ON recipes
+      FOR EACH ROW EXECUTE FUNCTION register_recipe_tags();
+  `);
 }
 
 export interface D6Stats {

@@ -47,8 +47,8 @@ export function tagKey(tag: string): string {
   const t = tag.trim().replace(/^#+/, "").trim();
   if (!t) return "";
   const s = squash(t);
-  if (s in STITKY) return s;
-  if (s in ALIASY) return ALIASY[s];
+  if (Object.hasOwn(STITKY, s)) return s;
+  if (Object.hasOwn(ALIASY, s)) return ALIASY[s];
   return t.toLocaleLowerCase("cs");
 }
 
@@ -65,7 +65,12 @@ export function tagKeys(tags: readonly string[] | null | undefined): string[] {
 /** „obed“ → „Oběd“, „bez-masa“ → „Bez masa“; vlastní štítek („grilování“) jen s velkým písmenem na začátku, bez mřížky. */
 export function tagLabel(tag: string): string {
   const k = tagKey(tag);
-  const known = STITKY[k];
+  const known = Object.hasOwn(STITKY, k) ? STITKY[k] : undefined;
   if (known) return known;
   return k ? k.charAt(0).toLocaleUpperCase("cs") + k.slice(1) : k;
+}
+
+export function sharingNotice({ guests, name }: { guests: number; name: string }) {
+  const people = guests === 1 ? "1 člověk" : guests < 5 ? `${guests} lidé` : `${guests} lidí`;
+  return guests ? `Uvidí ho i ${people} se sekcí ${name}.` : "";
 }

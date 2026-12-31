@@ -99,7 +99,7 @@ export async function GET(request: Request) {
     }
 
     const recipe = await loadApiRecipe(pick.candidate.id, user.id, now);
-    if (!recipe) return serverError();
+    if (!recipe) return apiError(404, "not_found", "Recept nebyl nalezen.");
 
     return NextResponse.json(
       { state: "suggestion", decision_id: null, fallback: pick.fallback, pool: pick.pool, have, recipe },

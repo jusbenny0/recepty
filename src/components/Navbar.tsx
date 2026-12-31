@@ -168,6 +168,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                   </Link>
                 )}
 
+                <Link href="/stitky" className={navActionClassName}>Štítky</Link>
                 <Link href="/ucet" className={navActionClassName} title="Můj účet">
                   <UserRound className="h-5 w-5 shrink-0" />
                   <span>Účet</span>

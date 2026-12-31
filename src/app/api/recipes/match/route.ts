@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { visibleRecipeSql } from "@/lib/recipe-access";
 import { pool } from "@/db";
 import { NO_STORE, badRequest, parseHaveParam, parseTag, requireApiUser, serverError } from "@/lib/appka-api";
 import { COOKING, EMPTY_COOKING, getCookingInfo, getLunchCandidates, inCooldown, type LunchCandidate } from "@/lib/cooking";
@@ -47,8 +48,8 @@ export async function GET(request: Request) {
     const meta = new Map<number, { title: string; photo_key: string; photo_placeholder: boolean }>();
     if (ids.length > 0) {
       const res = await pool.query(
-        `SELECT id, title, photo_key, photo_placeholder FROM recipes WHERE id = ANY($1::int[])`,
-        [ids]
+        `SELECT id, title, photo_key, photo_placeholder FROM recipes r WHERE r.id = ANY($1::int[]) AND ${visibleRecipeSql("r", "$2")}`,
+        [ids, user.id]
       );
       for (const r of res.rows) meta.set(r.id, { title: r.title, photo_key: r.photo_key, photo_placeholder: Boolean(r.photo_placeholder) });
     }
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
 
     const shape = (list: RecipeMatch<LunchCandidate>[]) =>
       list
+        .filter((m) => meta.has(m.recipe.id))
         .map((m) => ({
           id: m.recipe.id,
           title: meta.get(m.recipe.id)?.title ?? "",

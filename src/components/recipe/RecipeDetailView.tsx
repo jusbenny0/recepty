@@ -4,6 +4,7 @@ import { TopBar, topBarButtonClassName } from "@/components/ios/TopBar";
 import { Segmented } from "@/components/ios/Segmented";
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import { flushSync } from "react-dom";
 import { PhotoCredit } from "./PhotoCredit";
 import { PhotoGallery } from "./PhotoGallery";
 import Link from "next/link";
@@ -111,6 +112,8 @@ interface RecipeDetailViewProps {
   todayDecisionId?: number | null;
   /** Sdílecí odkaz (plán 5.8): null = žádný; canShare = smí vytvořit */
   share?: ShareState | null;
+  viaCollectionOnly?: boolean;
+  canCopy?: boolean;
   canShare?: boolean;
   /** D2: název skupiny receptu (u skupinového receptu), např. „Rodina“ */
   groupName?: string | null;
@@ -152,12 +155,15 @@ export function RecipeDetailView({
   cooking = null,
   todayDecisionId = null,
   share = null,
+  viaCollectionOnly = false,
+  canCopy = false,
   canShare = false,
   groupName = null,
   adminPrivateLabel = false,
   siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
+  const [printReady, setPrintReady] = useState(false);
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
   const [isUpdatingFav, setIsUpdatingFav] = useState(false);
   const [isPopping, setIsPopping] = useState(false);
@@ -901,14 +907,29 @@ export function RecipeDetailView({
   const metaParts: string[] = [];
   if (ownerName && !canDelete) metaParts.push(`Autorka: ${ownerName}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
-  metaParts.push(recipe.visibility === "private" ? "Soukromý" : groupName ?? "Skupina");
+  metaParts.push(groupName ?? (recipe.visibility === "private" ? "Soukromý" : "Skupina"));
   const note = cookingNote(cooking);
   if (note) metaParts.push(note);
   const tagText = tagKeys(recipe.tags).map(tagLabel).join(" · ");
   const showPhotoPlaceholder = Boolean(recipe.photo_placeholder) && !selectedVariation?.photo_key;
   const extraPhotos = photos.slice(1);
-  const canCopy = isLoggedIn && !isOwner && Boolean(myCopyId || recipe.visibility !== "private" || canDelete);
+  const showCopy = isLoggedIn && !isOwner && (canCopy || Boolean(myCopyId));
   const showShare = Boolean(share) || canShare;
+
+  // Otevřený detail mohl mezitím ztratit přístup. Tiskový list hosta vznikne až po nové kontrole.
+  async function printRecipe() {
+    if (viaCollectionOnly) {
+      const res = await fetch(`/api/recipes/${recipe.id}`, { cache: "no-store" }).catch(() => null);
+      if (!res?.ok) {
+        if (res?.status === 404) router.refresh();
+        else showToast("Přístup se nepodařilo ověřit. Zkuste to znovu.");
+        return;
+      }
+      flushSync(() => setPrintReady(true));
+      window.addEventListener("afterprint", () => setPrintReady(false), { once: true });
+    }
+    window.print();
+  }
 
   return (
     <>
@@ -1226,11 +1247,11 @@ export function RecipeDetailView({
                   servings={servings}
                 />
                 {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
-                <ActionRow onClick={() => window.print()}>
+                <ActionRow onClick={printRecipe}>
                   <Printer />
                   <span>Vytisknout</span>
                 </ActionRow>
-                {canCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
+                {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
               </ActionList>
 
               {canEdit && (
@@ -1292,7 +1313,7 @@ export function RecipeDetailView({
       </div>
       {toastView}
     </div>
-    <RecipePrintSheet
+    {(!viaCollectionOnly || printReady) && <RecipePrintSheet
       title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
       servings={servings}
       prepMinutes={recipe.prep_minutes ?? null}
@@ -1303,7 +1324,7 @@ export function RecipeDetailView({
       shareUrl={share?.url ?? null}
       qrSvg={share?.qr_svg ?? null}
       siteHost={siteHost}
-    />
+    />}
     </>
   );
 }

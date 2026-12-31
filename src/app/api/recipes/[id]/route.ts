@@ -14,7 +14,7 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
 import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { canEditRecipeTags, getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 
@@ -105,7 +105,6 @@ export async function GET(
     const access = await getRecipeAccess(recipe, viewer);
     const { isOwner, isAdmin } = access;
 
-    // Private recipe: only author, editor or admin can view; everyone else gets 404.
     // Recept v Koši: 404 pro všechny (appka Koš nemá; vlastník a admin ho najdou na /kos).
     if (!access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
@@ -136,7 +135,7 @@ export async function GET(
     const [cooking, prefs, share, editors, copiedFrom, myCopyId] = await Promise.all([
       getCookingInfo([id], session.user.id, now),
       getPreferences([id], session.user.id),
-      getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+      access.viaCollectionOnly ? null : getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
       access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
       getCopiedFrom(recipe, viewer),
       getMyCopyId(id, session.user.id),
@@ -464,6 +463,10 @@ export async function PATCH(
       }
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
+        if (!ted.canChangeVisibility && updateData.tags !== undefined &&
+            !await canEditRecipeTags(c, recept.user_id, normalizeTags(recept.tags ?? []), updateData.tags)) {
+          return "zakazano" as const;
+        }
         const tx = drizzle(c);
         if (newPhotoKey) {
           if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));
