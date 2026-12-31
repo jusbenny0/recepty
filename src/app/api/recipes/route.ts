@@ -16,7 +16,7 @@ import { cleanIngredient, ulozeneSuroviny } from "@/lib/suroviny-vstup";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
-import { notesCondition, visibleRecipeCondition } from "@/lib/recipe-access";
+import { notesCondition, smiPsat, visibleRecipeCondition } from "@/lib/recipe-access";
 import { placeholderPhoto, placeholderLabel, placeholderIndex } from "@/lib/placeholder-photo";
 import { normalizeTags, parsePrepMinutes, PHOTO_ERRORS } from "@/lib/recipe-input";
 import { CHYBA_CIZI_FOTKA } from "@/lib/recipe-photos";
@@ -175,6 +175,10 @@ export async function POST(request: Request) {
     const pokus = parsePokus(formData.get("pokus"));
     const uz = pokus ? await receptZPokusu(pool, user.id, pokus) : null;
     if (uz) return odpovedUzMam(uz);
+
+    if (!(await smiPsat(user.id))) {
+      return NextResponse.json({ error: "Nové recepty jdou psát jen s předplatným." }, { status: 403 });
+    }
 
     // Nový recept má nejvýš jednu fotku (`photo`); další přibývají přes /api/recipes/[id]/photos.
     if (formData.get("photos") !== null) {

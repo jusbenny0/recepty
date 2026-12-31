@@ -18,6 +18,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@/db";
 import { uklidFotky } from "@/lib/trash";
 import { handOverGroupsBeforeDelete, SkupinaChyba } from "@/lib/skupiny";
+import { zrusitPredplatnaUctu } from "@/lib/platby";
 
 export interface DeleteAccountStats {
   /** recepty smazané natrvalo (soukromé, v Koši, ze skupin, kde byl účet sám) */
@@ -155,7 +156,10 @@ export async function deleteAccountWithRecipes(
   let result: { stats: DeleteAccountStats; photoKeys: string[] };
   try {
     await client.query("BEGIN");
+    // Údaje o platbách přečíst před smazáním, brána se volá až po všech kontrolách.
+    const zrusitPredplatna = await zrusitPredplatnaUctu(client, userId);
     result = await smazatVTransakci(client, userId, { vlastni: Boolean(opts.vlastni) });
+    await zrusitPredplatna();
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

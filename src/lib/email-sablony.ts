@@ -5,7 +5,7 @@ import { bezAdres, platneJmeno } from "./jmeno";
  * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
  */
 
-export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet" | "dvoufazove" | "zadostOZmenuEmailu";
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet" | "dvoufazove" | "zadostOZmenuEmailu" | "neuspesnaPlatba";
 
 export interface EmailZprava {
   sablona: NazevSablony;
@@ -181,6 +181,22 @@ export function uzMateUcet(to: string, odkaz: string): EmailZprava {
       "Přihlaste se svým účtem. Pokud si heslo nepamatujete, nastavíte si nové přes odkaz níže.",
     ],
     tlacitko: "Zapomenuté heslo",
+    odkaz,
+  });
+}
+
+export function emailNeuspesnaPlatba(to: string, nabidka: string, platiDo: Date, odkaz: string): EmailZprava {
+  const den = platiDo.toLocaleDateString("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "long", year: "numeric" });
+  return sestav({
+    sablona: "neuspesnaPlatba",
+    to,
+    subject: "Platba předplatného neprošla",
+    nadpis: "Platba neprošla",
+    uvod: [
+      `Platbu za ${nabidka} v Receptáři se nepodařilo strhnout. Zkusíme to znovu.`,
+      `Přístup zatím trvá do ${den}. Platební kartu změníte v Nastavení v části Předplatné.`,
+    ],
+    tlacitko: "Otevřít Předplatné",
     odkaz,
   });
 }
