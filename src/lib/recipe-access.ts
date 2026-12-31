@@ -30,6 +30,7 @@ export interface RecipeAccess {
   groupRole: GroupRole | null;
   /** O3: divák recept vidí jen proto, že je admin aplikace (UI ukáže štítek „Soukromé“ u soukromého) */
   viaAdminOnly: boolean;
+  viaCollectionOnly: boolean;
   canView: boolean;
   canEdit: boolean;
   canDelete: boolean;
@@ -69,6 +70,7 @@ export const NO_ACCESS: RecipeAccess = {
   isGroupMember: false,
   groupRole: null,
   viaAdminOnly: false,
+  viaCollectionOnly: false,
   canView: false,
   canEdit: false,
   canDelete: false,
@@ -94,7 +96,8 @@ export function computeRecipeAccess(
   recipe: Pick<AccessRecipe, "user_id" | "visibility" | "group_id" | "deleted_at">,
   viewer: AccessViewer | null,
   isEditor: boolean,
-  memberRole: GroupRole | null = null
+  memberRole: GroupRole | null = null,
+  inCollection = false
 ): RecipeAccess {
   const isOwner = Boolean(viewer) && recipe.user_id !== null && recipe.user_id === viewer?.id;
   const isAdmin = Boolean(viewer?.isAdmin);
@@ -107,14 +110,15 @@ export function computeRecipeAccess(
   const groupRole = isGroupMember ? memberRole : null;
   const groupManager = groupRole === "owner" || groupRole === "admin";
   const canEdit = manage || isEditor || groupManager;
-  const canView = canEdit || isGroupMember;
+  const canView = canEdit || isGroupMember || inCollection;
   return {
     isOwner,
     isEditor,
     isAdmin,
     isGroupMember,
     groupRole,
-    viaAdminOnly: isAdmin && !isOwner && !isEditor && !isGroupMember,
+    viaAdminOnly: isAdmin && !isOwner && !isEditor && !isGroupMember && !inCollection,
+    viaCollectionOnly: inCollection && !canEdit && !isGroupMember,
     canView,
     canEdit,
     canDelete: manage,
@@ -136,7 +140,23 @@ export async function isRecipeEditor(recipeId: number, userId: string): Promise<
   return (res.rowCount ?? 0) > 0;
 }
 
-/** Oprávnění diváka k receptu (jeden dotaz na editora a členství ve skupině receptu). */
+/** Společné pro detail složky i všechny dotazy na recepty. Konec je výlučný. */
+export const activeCollectionSql = `ca.user_id IS NOT NULL
+  AND (ca.expires_at IS NULL OR ca.expires_at > now())
+  AND (c.available_from IS NULL OR c.available_from <= now())
+  AND (c.available_until IS NULL OR c.available_until > now())`;
+
+const collectionSource = `collection_recipes cr
+  JOIN collections c ON c.id = cr.collection_id
+  JOIN collection_access ca ON ca.collection_id = c.id`;
+
+// Jen interní aliasy a zástupné parametry, nikdy hodnoty z požadavku.
+function collectionSql(recipeId: string, userParam: string) {
+  return `EXISTS (SELECT 1 FROM ${collectionSource}
+    WHERE cr.recipe_id = ${recipeId} AND ca.user_id = ${userParam} AND ${activeCollectionSql})`;
+}
+
+/** Oprávnění diváka k receptu včetně skupiny a složek. */
 export async function getRecipeAccess(
   recipe: AccessRecipe,
   viewer: AccessViewer | null,
@@ -145,12 +165,13 @@ export async function getRecipeAccess(
   if (!viewer) return computeRecipeAccess(recipe, null, false, null);
   const res = await db.query(
     `SELECT EXISTS (SELECT 1 FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2) AS is_editor,
-            (SELECT role FROM group_members WHERE group_id = $3 AND user_id = $2) AS group_role`,
+            (SELECT role FROM group_members WHERE group_id = $3 AND user_id = $2) AS group_role,
+            ${collectionSql("$1", "$2")} AS in_collection`,
     [recipe.id, viewer.id, recipe.group_id]
   );
   const row = res.rows[0] ?? {};
   const isEditor = recipe.user_id !== viewer.id && Boolean(row.is_editor);
-  return computeRecipeAccess(recipe, viewer, isEditor, (row.group_role as GroupRole | null) ?? null);
+  return computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection);
 }
 
 /** Je divák admin? (session nese jen id; příznak je v DB) */
@@ -167,7 +188,8 @@ export async function loadRecipeAccess(
   const res = await pool.query(
     `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at,
             EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor,
-            (SELECT m.role FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = $2) AS group_role
+            (SELECT m.role FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = $2) AS group_role,
+            ${collectionSql("r.id", "$2")} AS in_collection
      FROM recipes r WHERE r.id = $1`,
     [recipeId, viewer.id]
   );
@@ -181,18 +203,19 @@ export async function loadRecipeAccess(
     deleted_at: row.deleted_at,
   };
   const isEditor = row.user_id !== viewer.id && Boolean(row.is_editor);
-  return { recipe, access: computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null) };
+  return { recipe, access: computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection) };
 }
 
 /**
  * SQL podmínka „recept vidí účet“ pro syrové dotazy (pool.query).
  * `alias` je alias tabulky recipes, `userParam` zástupný parametr s id účtu, např. "$1".
- * Vidí: vlastník, editor, člen skupiny skupinového receptu ('group', staré 'public' se čte stejně).
+ * Vidí: host platné složky, vlastník, editor, člen skupiny skupinového receptu ('group', staré 'public' se čte stejně).
  * Admin tu záměrně není: seznamy a losování mu cizí soukromé ani cizí skupinové recepty nenabízejí (O3: jen detail).
  * Recepty v Koši (deleted_at) nevidí nikdo.
  */
 export function visibleRecipeSql(alias: string, userParam: string): string {
   return `(${alias}.deleted_at IS NULL AND (${alias}.user_id = ${userParam}`
+    + ` OR ${collectionSql(`${alias}.id`, userParam)}`
     + ` OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${alias}.id AND re_vis.user_id = ${userParam})`
     + ` OR (${alias}.visibility IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${alias}.group_id AND gm_vis.user_id = ${userParam}))))`;
 }
@@ -200,6 +223,8 @@ export function visibleRecipeSql(alias: string, userParam: string): string {
 /** Totéž pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
 export function visibleRecipeCondition(userId: string): SQL {
   return sql`(${recipes.deleted_at} IS NULL AND (${recipes.user_id} = ${userId}
+    OR EXISTS (SELECT 1 FROM ${sql.raw(collectionSource)}
+      WHERE cr.recipe_id = ${recipes.id} AND ca.user_id = ${userId} AND ${sql.raw(activeCollectionSql)})
     OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId})
     OR (${recipes.visibility} IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${recipes.group_id} AND gm_vis.user_id = ${userId}))))`;
 }

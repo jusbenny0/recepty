@@ -142,7 +142,7 @@ export default async function RecipeDetailPage({
   const canManageNotes = access.canEdit;
 
   // Variace (sticky notes): vidí je každý, kdo vidí recept; upravovat je smí jen autor nebo admin
-  const notes = await db
+  const notes = access.viaCollectionOnly ? [] : await db
     .select()
     .from(stickyNotes)
     .where(eq(stickyNotes.recipe_id, id))
@@ -185,7 +185,7 @@ export default async function RecipeDetailPage({
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [session.user.id, id, pragueDate(now)]
     ),
-    getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+    access.viaCollectionOnly ? null : getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
     access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
     getCopiedFrom(recipe, viewer),
     getMyCopyId(id, session.user.id),
@@ -217,8 +217,9 @@ export default async function RecipeDetailPage({
       cooking={cookingMap.get(id) ?? null}
       todayDecisionId={todayRes.rows[0]?.id ?? null}
       share={share}
+      canCopy={access.canCopy}
       canShare={access.canShare}
-      groupName={recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
+      groupName={access.viaCollectionOnly ? "Ze složky" : recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
       adminPrivateLabel={access.viaAdminOnly && recipe.visibility === "private"}
       siteHost={siteHost}
     />

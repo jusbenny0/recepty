@@ -111,6 +111,7 @@ interface RecipeDetailViewProps {
   todayDecisionId?: number | null;
   /** Sdílecí odkaz (plán 5.8): null = žádný; canShare = smí vytvořit */
   share?: ShareState | null;
+  canCopy?: boolean;
   canShare?: boolean;
   /** D2: název skupiny receptu (u skupinového receptu), např. „Rodina“ */
   groupName?: string | null;
@@ -152,6 +153,7 @@ export function RecipeDetailView({
   cooking = null,
   todayDecisionId = null,
   share = null,
+  canCopy = false,
   canShare = false,
   groupName = null,
   adminPrivateLabel = false,
@@ -901,13 +903,13 @@ export function RecipeDetailView({
   const metaParts: string[] = [];
   if (ownerName && !canDelete) metaParts.push(`Autorka: ${ownerName}`);
   metaParts.push(`${instructionSteps.length} ${pluralizeSteps(instructionSteps.length)}`);
-  metaParts.push(recipe.visibility === "private" ? "Soukromý" : groupName ?? "Skupina");
+  metaParts.push(groupName ?? (recipe.visibility === "private" ? "Soukromý" : "Skupina"));
   const note = cookingNote(cooking);
   if (note) metaParts.push(note);
   const tagText = tagKeys(recipe.tags).map(tagLabel).join(" · ");
   const showPhotoPlaceholder = Boolean(recipe.photo_placeholder) && !selectedVariation?.photo_key;
   const extraPhotos = photos.slice(1);
-  const canCopy = isLoggedIn && !isOwner && Boolean(myCopyId || recipe.visibility !== "private" || canDelete);
+  const showCopy = isLoggedIn && !isOwner && (canCopy || Boolean(myCopyId));
   const showShare = Boolean(share) || canShare;
 
   return (
@@ -1230,7 +1232,7 @@ export function RecipeDetailView({
                   <Printer />
                   <span>Vytisknout</span>
                 </ActionRow>
-                {canCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
+                {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
               </ActionList>
 
               {canEdit && (

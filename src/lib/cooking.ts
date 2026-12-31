@@ -505,7 +505,9 @@ export async function deleteDecision(
   try {
     await client.query("BEGIN");
     const del = await client.query(
-      `DELETE FROM recipe_decisions WHERE id = $1 AND user_id = $2 RETURNING recipe_id, decision`,
+      `DELETE FROM recipe_decisions d USING recipes r
+       WHERE d.id = $1 AND d.user_id = $2 AND r.id = d.recipe_id AND ${visibleRecipeSql("r", "$2")}
+       RETURNING d.recipe_id, d.decision`,
       [decisionId, userId]
     );
     const row = del.rows[0];

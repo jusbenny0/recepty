@@ -170,11 +170,57 @@ export async function migrateAppka(
   `);
 
   await migrateD1Schema(client);
+  await migrateCollections(client);
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
   stats.d6 = await migrateD6(client, opts);
   return stats;
+}
+
+export async function migrateCollections(client: PoolClient): Promise<void> {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS collections (
+      id serial PRIMARY KEY,
+      owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+      description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 500),
+      available_from timestamptz,
+      available_until timestamptz,
+      CONSTRAINT collections_range_check CHECK (available_from < available_until)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collections_owner ON collections (owner_id);
+
+    CREATE TABLE IF NOT EXISTS collection_recipes (
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      recipe_id integer NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+      sort_order integer NOT NULL DEFAULT 0,
+      PRIMARY KEY (collection_id, recipe_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collection_recipes_recipe ON collection_recipes (recipe_id);
+
+    CREATE TABLE IF NOT EXISTS collection_access (
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      expires_at timestamptz,
+      added_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      PRIMARY KEY (collection_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collection_access_user ON collection_access (user_id);
+
+    CREATE TABLE IF NOT EXISTS collection_invites (
+      id serial PRIMARY KEY,
+      collection_id integer NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      created_by text REFERENCES "user"(id) ON DELETE SET NULL,
+      expires_at timestamptz NOT NULL,
+      max_uses integer NOT NULL DEFAULT 1 CHECK (max_uses BETWEEN 1 AND 20),
+      uses integer NOT NULL DEFAULT 0,
+      revoked_at timestamptz,
+      access_days integer CONSTRAINT collection_invites_days_check CHECK (access_days BETWEEN 1 AND 36500)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collection_invites_collection ON collection_invites (collection_id);
+  `);
 }
 
 export interface D6Stats {

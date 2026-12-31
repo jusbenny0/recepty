@@ -61,7 +61,7 @@ export async function GET(
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "image/webp",
-        "Cache-Control": isPrivate
+        "Cache-Control": access.viaCollectionOnly ? "private, no-store" : isPrivate
           ? "private, no-cache"
           : "private, max-age=604800, immutable",
       },

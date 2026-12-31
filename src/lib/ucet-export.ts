@@ -72,12 +72,12 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
      WHERE v.created_by = $1 AND (r.user_id IS DISTINCT FROM $1) ORDER BY v.created_at, v.id`
   );
   const oblibene = await q(
-    `SELECT f.recipe_id, CASE WHEN ${vidim} THEN r.title END AS nazev_receptu, f.created_at
-     FROM user_favorites f JOIN recipes r ON r.id = f.recipe_id WHERE f.user_id = $1 ORDER BY f.created_at, f.id`
+    `SELECT f.recipe_id, r.title AS nazev_receptu, f.created_at
+     FROM user_favorites f JOIN recipes r ON r.id = f.recipe_id WHERE f.user_id = $1 AND ${vidim} ORDER BY f.created_at, f.id`
   );
   const vareni = await q(
-    `SELECT d.recipe_id, CASE WHEN ${vidim} THEN r.title END AS nazev_receptu, d.decision, d.created_at
-     FROM recipe_decisions d JOIN recipes r ON r.id = d.recipe_id WHERE d.user_id = $1 ORDER BY d.created_at, d.id`
+    `SELECT d.recipe_id, r.title AS nazev_receptu, d.decision, d.created_at
+     FROM recipe_decisions d JOIN recipes r ON r.id = d.recipe_id WHERE d.user_id = $1 AND ${vidim} ORDER BY d.created_at, d.id`
   );
   const skupiny = await q(
     `SELECT g.name, m.role, m.joined_at FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = $1 ORDER BY m.joined_at`

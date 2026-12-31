@@ -136,7 +136,7 @@ export async function GET(
     const [cooking, prefs, share, editors, copiedFrom, myCopyId] = await Promise.all([
       getCookingInfo([id], session.user.id, now),
       getPreferences([id], session.user.id),
-      getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
+      access.viaCollectionOnly ? null : getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
       access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
       getCopiedFrom(recipe, viewer),
       getMyCopyId(id, session.user.id),
