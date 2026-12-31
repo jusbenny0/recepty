@@ -4,6 +4,13 @@
  * Uložená hodnota, filtry i API pracují s klíčem bez diakritiky; popisek je jen zobrazení.
  * Bez závislostí na serveru, používá se i v klientských komponentách.
  */
+export const MAX_TAG_LENGTH = 80;
+export function validTag(value: unknown): value is string {
+  if (typeof value !== "string" || value.includes("\0")) return false;
+  const key = tagKey(value);
+  return !!key && key.length <= MAX_TAG_LENGTH;
+}
+
 const STITKY: Record<string, string> = {
   obed: "Oběd",
   polevka: "Polévka",

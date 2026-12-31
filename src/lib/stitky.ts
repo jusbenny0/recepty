@@ -1,3 +1,4 @@
+import { validTag } from "@/lib/tag-labels";
 import { pool } from "@/db";
 import { activeCollectionSql, canCollectRecipeSql, sectionEligibleSql, visibleRecipeSql, type AccessViewer } from "./recipe-access";
 import { tagKey, tagLabel } from "./tag-labels";
@@ -49,7 +50,7 @@ export async function visibleSections(userId: string) {
 
 function readName(value: unknown) {
   const name = typeof value === "string" ? value.trim().replace(/^#+/, "").trim() : "";
-  if (!tagKey(name) || name.length > 80 || name.includes("\0")) throw invalid("Napište název do 80 znaků.");
+  if (!validTag(name) || name.length > 80) throw invalid("Napište název do 80 znaků.");
   return { name, key: tagKey(name) };
 }
 

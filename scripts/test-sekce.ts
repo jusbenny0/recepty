@@ -8,6 +8,8 @@ import { exportZip, sestavitExport } from "../src/lib/ucet-export";
 import { deletePhotoFile, getPhotoBuffer, processAndSavePhoto } from "../src/lib/photos";
 import { visibleSections, type Tag } from "../src/lib/stitky";
 import { acceptCollectionInvite } from "../src/lib/sekce";
+import { parseTag } from "../src/lib/appka-api";
+import { kontrolaTextuReceptu } from "../src/lib/kvoty";
 import { zeSnimku } from "../src/lib/recipe-editors";
 import { hashToken } from "../src/lib/skupiny";
 import { migrateCollections } from "../src/scripts/migrate-appka";
@@ -22,6 +24,9 @@ function check(name: string, ok: boolean) {
 
 function permissions() {
   const r = { user_id: "owner", visibility: "group", group_id: 1, deleted_at: null };
+  const long = "x".repeat(80);
+  check("filtr přijme celý štítek", parseTag(new URLSearchParams({tag:long}),"obed")===long);
+  check("recept odmítne delší klíč", !!kontrolaTextuReceptu({tags:[long+"x"]}));
   const viewer = { id: "guest" };
   const guest = computeRecipeAccess(r, viewer, false, null, true);
   check("host vidí skupinový recept", guest.canView && guest.viaCollectionOnly && !guest.isGroupMember);
@@ -76,6 +81,9 @@ async function integration() {
     await client.query("BEGIN");
     // Stav staršího receptu před zavedením katalogu. Změny zůstanou v testovací transakci.
     await client.query("ALTER TABLE recipes DISABLE TRIGGER register_recipe_tags");
+    await client.query("UPDATE recipes SET tags=ARRAY[NULL,repeat('x',81)] WHERE id=$1",[f.recipes.gulas.id]);
+    const problem = await migrateCollections(client).then(() => "", err => String(err));
+    check("migrace označí neplatné štítky", problem.includes("Neplatné štítky u receptů "+f.recipes.gulas.id));
     await client.query("UPDATE recipes SET tags=ARRAY['Vánoce',' #vanoce ','Polívka'] WHERE id=$1",[f.recipes.gulas.id]);
     await client.query("ALTER TABLE recipes ENABLE TRIGGER register_recipe_tags");
     await migrateCollections(client);

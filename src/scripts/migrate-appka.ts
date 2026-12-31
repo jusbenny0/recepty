@@ -22,7 +22,7 @@
  * `migrateAppka(client)` transakci neotevírá: volá ji migrate.ts uvnitř své
  * transakce (krok 9); samostatné spuštění si transakci otevře samo.
  */
-import { tagKeys, tagLabel } from "../lib/tag-labels";
+import { tagKeys, tagLabel, validTag } from "../lib/tag-labels";
 import fs from "fs/promises";
 import path from "path";
 import type { PoolClient } from "pg";
@@ -232,6 +232,8 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
   // API i kopie ukládají tagKeys. Sjednotíme i staré varianty před porovnáváním v SQL.
   const rows = await client.query<{id: number; user_id: string; tags: string[]}>(
     "SELECT id, user_id, tags FROM recipes WHERE user_id IS NOT NULL AND cardinality(tags)>0 ORDER BY id FOR UPDATE");
+  const invalid = rows.rows.filter(row => row.tags.some(tag => !validTag(tag)));
+  if (invalid.length) throw new Error("Neplatné štítky u receptů " + invalid.map(row => row.id).join(", "));
   const seen = new Set<string>();
   for (const row of rows.rows) {
     const keys = tagKeys(row.tags);

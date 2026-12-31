@@ -1,3 +1,4 @@
+import { validTag } from "@/lib/tag-labels";
 import { redirect } from "next/navigation";
 import { pool } from "@/db";
 import { getSessionAccess } from "@/lib/auth-access";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   if (!session?.user) redirect("/login");
 
   const rawTag = new URL(request.url).searchParams.get("stitek") ?? "";
-  const tag = rawTag.length <= 50 ? tagKey(rawTag) : "";
+  const tag = validTag(rawTag) ? tagKey(rawTag) : "";
 
   const res = await pool.query<{ id: number; tags: string[] | null }>(
     `SELECT r.id, r.tags FROM recipes r
