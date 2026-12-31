@@ -56,6 +56,8 @@ REGISTRACE=zapnuta TURNSTILE_SITE_KEY=test-site-key TURNSTILE_SECRET_KEY=test-se
   TURNSTILE_SITEVERIFY_URL="http://127.0.0.1:$(( ${TEST_PORT:-3011} + 500 ))/siteverify" bash scripts/test-server.sh start >/dev/null
 run "test-registrace zapnuto (D7)" "${NODE[@]}" scripts/test-registrace.ts zapnuto
 bash scripts/test-server.sh stop >/dev/null
+# Placené přístupy: server bez klíčů i se zkušebními klíči si spouští sám test.
+run "test-platby" bash scripts/test-platby.sh
 # server, který běžel už před testy, se vrátí v běžném prostředí
 [[ $STARTED -eq 0 ]] && bash scripts/test-server.sh start >/dev/null
 echo
