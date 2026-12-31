@@ -88,6 +88,12 @@ async function vypnuto() {
       && (await stav(admin("/api/platby/portal", "POST"))) === 404
       && (await stav(admin("/api/admin/nabidky", "POST", {}))) === 404
       && (await stav(fetch(base + "/api/platby/webhook", { method: "POST", body: "{}" }))) === 404);
+    await q('UPDATE "user" SET predplatne_zdarma=true WHERE id=$1', [f.users.b.id]);
+    const clen = await login(f.users.b);
+    check("předplatné zdarma je v Nastavení i bez plateb", (await stav(clen("/nastaveni/predplatne"))) === 200
+      && (await text(clen("/nastaveni/predplatne"))).includes("Předplatné je aktivní")
+      && (await text(clen("/nastaveni"))).includes("/nastaveni/predplatne"));
+    check("předplatné zdarma jednoho účtu nevidí druhý", (await stav(admin("/nastaveni/predplatne"))) === 404);
   } finally {
     fixture("cleanup");
   }
@@ -272,6 +278,17 @@ async function zapnuto() {
     await posli("customer.subscription.updated", { id: sub.id });
     check("pozdější událost vrácené neobnoví", !(await vidi()));
     Object.assign(s.subscriptions.get(sub.id)!, { status: "canceled", ended_at: ted() });
+
+    // ── Předplatné zdarma od správce ──
+    {
+      const zapnute = (await q<{ id: number }>("UPDATE nabidky SET zapnuto=false WHERE zapnuto AND nazev LIKE 'Test %' RETURNING id")).map((r) => r.id);
+      await q('UPDATE "user" SET predplatne_zdarma=true WHERE id=$1', [cizi.id]);
+      check("předplatné zdarma neotevře sekci mimo zapnutou nabídku", !(await vidi()));
+      await q("UPDATE nabidky SET zapnuto=true WHERE id=ANY($1)", [zapnute]);
+      check("předplatné zdarma otevře sekci ze zapnuté nabídky", await vidi());
+      await q('UPDATE "user" SET predplatne_zdarma=false WHERE id=$1', [cizi.id]);
+      check("po odebrání předplatného zdarma přístup skončí", !(await vidi()));
+    }
 
     // ── Jednorázová sekce ──
     const jednorazove = async (o: Obj = {}) => {

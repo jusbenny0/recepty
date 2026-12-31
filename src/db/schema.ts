@@ -45,6 +45,8 @@ export const user = pgTable('user', {
   lastGroupId: integer('last_group_id'),
   // D6: kdy účet přijal podmínky a vzal na vědomí zásady (zaškrtávátko u registrace v D7). NULL = účet z doby před registrací.
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  // Předplatné zdarma od správce: bez platby a bez konce. Zapisuje jen Správa, Better Auth ho nezná.
+  predplatneZdarma: boolean('predplatne_zdarma').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

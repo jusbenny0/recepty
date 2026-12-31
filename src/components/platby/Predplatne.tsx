@@ -13,11 +13,26 @@ function stav(n: Narok) {
   return `Přístup do ${den(n.plati_do!)}.`;
 }
 
-export async function Predplatne({ id }: { id: string }) {
+function Zdarma() {
+  return (
+    <Blok>
+      <Radek nazev="Předplatné je aktivní" akce={<span className="font-medium text-green">Zdarma</span>}>
+        <p>Bez platby a bez časového omezení. Kartu nepotřebujete.</p>
+      </Radek>
+      <Radek nazev="Co máte k dispozici">
+        <p>Psaní a úpravy vlastních receptů a všechny sekce z nabídky.</p>
+      </Radek>
+    </Blok>
+  );
+}
+
+export async function Predplatne({ id, zdarma }: { id: string; zdarma: boolean }) {
+  if (!platbyRezim()) return <Zdarma />;
   const { naroky, portal } = await mojeNaroky(id);
   return (
     <>
       <ZkusebniRezim zkusebni={platbyRezim() === "zkusebni"} />
+      {zdarma && <Zdarma />}
       <Blok nadpis="Moje platby">
         {!naroky.length && <p className="py-4">Zatím nic nemáte. Po zaplacení se to tady objeví během chvíle.</p>}
         {naroky.map((n) => (

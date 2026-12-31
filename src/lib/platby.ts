@@ -224,6 +224,11 @@ export interface Narok {
   aktivni: boolean;
 }
 
+/** Předplatné zdarma od správce. Platí i tam, kde platby zapnuté nejsou. */
+export async function maPredplatneZdarma(userId: string): Promise<boolean> {
+  return Boolean((await pool.query('SELECT 1 FROM "user" WHERE id=$1 AND predplatne_zdarma', [userId])).rowCount);
+}
+
 export async function mojeNaroky(userId: string) {
   const { zkusebni } = rezim();
   const [naroky, zakaznik] = await Promise.all([

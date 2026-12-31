@@ -182,6 +182,10 @@ const zkusebniSql = () => (platbyRezim() === "zkusebni" ? "true" : "false");
 const sekceDostupna = `(c.available_from IS NULL OR c.available_from <= now())
   AND (c.available_until IS NULL OR c.available_until > now())`;
 
+/** Předplatné zdarma od správce: psaní a všechny sekce, které jsou zrovna v zapnuté nabídce. */
+const zdarmaSql = (userParam: string) =>
+  `EXISTS (SELECT 1 FROM "user" z WHERE z.id = ${userParam} AND z.predplatne_zdarma)`;
+
 /**
  * Účet čte sekci `c` díky placenému nároku nebo volné nabídce. Jednorázově koupená sekce
  * (naroky.collection_id) zůstává natrvalo i po sezóně, předplatné a volný přístup se řídí dostupností sekce.
@@ -193,7 +197,9 @@ export function narokSql(userParam: string): string {
       AND (n.collection_id = c.id OR (n.collection_id IS NULL AND ${sekceDostupna}
         AND EXISTS (SELECT 1 FROM nabidka_sekce ns WHERE ns.nabidka_id = n.nabidka_id AND ns.collection_id = c.id))))
     OR (${sekceDostupna} AND EXISTS (SELECT 1 FROM nabidka_sekce ns JOIN nabidky o ON o.id = ns.nabidka_id
-      WHERE ns.collection_id = c.id AND o.obdobi = 'zdarma' AND o.zapnuto)))`;
+      WHERE ns.collection_id = c.id AND o.obdobi = 'zdarma' AND o.zapnuto))
+    OR (${sekceDostupna} AND ${zdarmaSql(userParam)} AND EXISTS (SELECT 1 FROM nabidka_sekce ns
+      JOIN nabidky o ON o.id = ns.nabidka_id WHERE ns.collection_id = c.id AND o.zapnuto)))`;
 }
 
 /** Účet je hostem sekce `c`: pozváním, nebo nárokem. */
@@ -218,6 +224,7 @@ export function smiPsatSql(userParam: string): string {
       WHERE ja.user_id = ${userParam} AND (w.is_admin OR w.created_at < s.plati_od))
     OR EXISTS (SELECT 1 FROM naroky n JOIN nabidky o ON o.id = n.nabidka_id WHERE n.user_id = ${userParam}
       AND n.zkusebni = ${z} AND o.psani AND n.zruseno_at IS NULL AND (n.plati_do IS NULL OR n.plati_do > now()))
+    OR ${zdarmaSql(userParam)}
     OR EXISTS (SELECT 1 FROM nabidky o WHERE o.psani AND o.zapnuto AND o.obdobi = 'zdarma'))`;
 }
 

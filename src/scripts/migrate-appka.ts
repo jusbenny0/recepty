@@ -315,9 +315,10 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
   `);
 }
 
-/** Placené přístupy: jen nové tabulky, opakovatelně; stávající data se nemění. */
+/** Placené přístupy: jen nové tabulky a jeden sloupec, opakovatelně; stávající data se nemění. */
 export async function migratePlatby(client: PoolClient): Promise<void> {
   await client.query(`
+    ALTER TABLE "user" ADD COLUMN IF NOT EXISTS predplatne_zdarma boolean NOT NULL DEFAULT false;
     CREATE TABLE IF NOT EXISTS nabidky (
       id serial PRIMARY KEY,
       nazev text NOT NULL,
