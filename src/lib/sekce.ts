@@ -1,15 +1,15 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { activeCollectionSql, canCollectRecipeSql, collectionCardSql, type AccessViewer } from "@/lib/recipe-access";
+import { activeCollectionSql, sectionSource, collectionCardSql, type AccessViewer } from "@/lib/recipe-access";
 import { hashToken, isTokenShape, inTx, POZVANKA_PLATNOST_DNI, POZVANKA_MAX_POUZITI, SkupinaChyba } from "@/lib/skupiny";
 import type { RecipeCardItem } from "@/components/recipe/RecipeCard";
 
 type Input = Record<string, unknown>;
-const missing = () => new SkupinaChyba(404, "not_found", "Složka nebyla nalezena.");
+const missing = () => new SkupinaChyba(404, "not_found", "Sekce nebyla nalezena.");
 const invalid = (msg: string) => new SkupinaChyba(400, "bad_request", msg);
 
-export interface Slozka {
+export interface Sekce {
   id: number;
   name: string;
   description: string;
@@ -23,7 +23,7 @@ export interface Slozka {
 
 const managerSql = "(c.owner_id = $1 OR $2::boolean)";
 export async function listCollections(viewer: AccessViewer, id?: number) {
-  const res = await pool.query<Slozka>(
+  const res = await pool.query<Sekce>(
     `SELECT c.id, c.name, c.description, c.available_from, c.available_until,
             least(c.available_until, ca.expires_at) AS until,
             ${managerSql} AS manager, (${activeCollectionSql}) AS active,
@@ -40,46 +40,32 @@ export async function collectionDetail(viewer: AccessViewer, id: number) {
   if (!folder) throw missing();
   if (!folder.manager && !folder.active) {
     throw new SkupinaChyba(404, folder.ended ? "ended" : "pending",
-      folder.ended ? "Přístup do této složky skončil." : "Tato složka zatím není dostupná.");
+      folder.ended ? "Přístup do této sekce skončil." : "Tato sekce zatím není dostupná.");
   }
-  // Platnost přímo v této složce ověřit i při čtení karet. Jiná složka ji nenahradí.
+  // Platnost přímo v této sekci ověřit i při čtení karet. Jiná sekce ji nenahradí.
   const cards = await pool.query<RecipeCardItem>(
     `SELECT r.id, r.title, r.description, r.photo_key, r.photo_placeholder, r.user_id, r.visibility,
             r.tags, coalesce(u.display_username, u.username, r.author_name) AS owner_name,
             f.id IS NOT NULL AS is_favorite
-     FROM collections c JOIN collection_recipes cr ON cr.collection_id = c.id
-     JOIN recipes r ON r.id = cr.recipe_id
+     FROM ${sectionSource} JOIN recipes r ON r.id=section_r.id
      LEFT JOIN collection_access ca ON ca.collection_id = c.id AND ca.user_id = $1
      LEFT JOIN user_favorites f ON f.recipe_id = r.id AND f.user_id = $1
      LEFT JOIN "user" u ON u.id = r.user_id
      WHERE c.id = $3 AND (${managerSql} OR (${activeCollectionSql}))
        AND ${collectionCardSql("r", "$1", "$2")}
-     ORDER BY cr.sort_order, cr.recipe_id`, [viewer.id, !!viewer.isAdmin, id]
+     ORDER BY r.created_at DESC, r.id`, [viewer.id, !!viewer.isAdmin, id]
   );
   if (!folder.manager) return { folder, recipes: cards.rows, management: null };
 
-  const [choices, people, invites, items] = await Promise.all([
-    pool.query<{ id: number; title: string }>(
-      `SELECT r.id, r.title FROM recipes r
-       WHERE ${canCollectRecipeSql("r", "$1", "$2")}
-         AND NOT EXISTS (SELECT 1 FROM collection_recipes cr WHERE cr.collection_id = $3 AND cr.recipe_id = r.id)
-       ORDER BY lower(r.title), r.id`, [viewer.id, !!viewer.isAdmin, id]),
+  const [people, invites] = await Promise.all([
     pool.query<{ id: string; name: string; expires_at: Date | null }>(
       `SELECT u.id, coalesce(nullif(u.display_username, ''), nullif(u.username, ''), u.name) AS name, ca.expires_at
        FROM collection_access ca JOIN "user" u ON u.id = ca.user_id WHERE ca.collection_id = $1 ORDER BY name, u.id`, [id]),
     pool.query<{ id: number; expires_at: Date; uses: number; max_uses: number; access_days: number | null }>(
       `SELECT id, expires_at, uses, max_uses, access_days FROM collection_invites
        WHERE collection_id = $1 AND revoked_at IS NULL AND expires_at > now() AND uses < max_uses ORDER BY id DESC`, [id]),
-    // Admin smí přidat i cizí recept. Správce bez práva čtení smí vazbu odebrat, název nedostane.
-    pool.query<{ id: number }>(
-      `SELECT r.id FROM collection_recipes cr JOIN recipes r ON r.id = cr.recipe_id
-       WHERE cr.collection_id = $1 AND r.deleted_at IS NULL ORDER BY cr.sort_order, r.id`, [id]),
   ]);
-  const titles = new Map(cards.rows.map(r => [r.id, r.title]));
-  return { folder, recipes: cards.rows, management: {
-    choices: choices.rows, people: people.rows, invites: invites.rows,
-    items: items.rows.map(({ id }) => ({ id, title: titles.get(id) ?? "Recept přidaný správcem" })),
-  } };
+  return { folder, recipes: cards.rows, management: { people: people.rows, invites: invites.rows } };
 }
 
 function dateValue(value: unknown) {
@@ -94,7 +80,7 @@ function fields(body: Input) {
   const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
   if (name.includes("\0") || description.includes("\0")) throw invalid("Odstraňte neplatné znaky.");
-  if (!name || name.length > 80) throw invalid("Napište název složky do 80 znaků.");
+  if (!name || name.length > 80) throw invalid("Napište název sekce do 80 znaků.");
   if (description.length > 500) throw invalid("Zkraťte popis na 500 znaků.");
   const from = dateValue(body.available_from ?? null);
   const until = dateValue(body.available_until ?? null);
@@ -102,14 +88,7 @@ function fields(body: Input) {
   return [name, description, from, until];
 }
 
-export async function createCollection(viewer: AccessViewer, body: Input) {
-  return (await pool.query<{ id: number }>(
-    `INSERT INTO collections (owner_id, name, description, available_from, available_until)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`, [viewer.id, ...fields(body)]
-  )).rows[0];
-}
-
-/** Všechny změny jedné složky řadíme za sebe včetně změn pořadí a rušení odkazů. */
+/** Všechny změny jedné sekce řadíme za sebe včetně změn pořadí a rušení odkazů. */
 export function manageCollection<T>(viewer: AccessViewer, id: number, fn: (c: PoolClient) => Promise<T>) {
   return inTx(async c => {
     const locked = await c.query(
@@ -120,44 +99,15 @@ export function manageCollection<T>(viewer: AccessViewer, id: number, fn: (c: Po
 }
 
 export async function updateCollection(c: PoolClient, id: number, body: Input) {
-  const { rows: [current] } = await c.query<Slozka>("SELECT * FROM collections WHERE id = $1", [id]);
+  const { rows: [current] } = await c.query<Sekce>("SELECT * FROM collections WHERE id = $1", [id]);
   const values = fields({
-    name: current.name, description: current.description,
+    description: current.description,
     available_from: current.available_from?.toISOString(),
     available_until: current.available_until?.toISOString(),
-    ...body,
+    ...body, name: current.name,
   });
   await c.query(`UPDATE collections SET name = $2, description = $3, available_from = $4, available_until = $5
                  WHERE id = $1`, [id, ...values]);
-}
-
-export async function changeRecipe(c: PoolClient, id: number, viewer: AccessViewer, recipeId: number, action: unknown) {
-  if (action === "add") {
-    const res = await c.query(
-      `INSERT INTO collection_recipes (collection_id, recipe_id, sort_order)
-       SELECT $1, r.id, (SELECT coalesce(max(sort_order), 0) + 1 FROM collection_recipes WHERE collection_id = $1)
-       FROM recipes r WHERE r.id = $2 AND ${canCollectRecipeSql("r", "$3", "$4")}
-       ON CONFLICT (collection_id, recipe_id) DO NOTHING`, [id, recipeId, viewer.id, !!viewer.isAdmin]);
-    if (!res.rowCount) throw new SkupinaChyba(404, "not_found", "Recept nelze přidat.");
-    return;
-  }
-  if (action === "remove") {
-    await c.query("DELETE FROM collection_recipes WHERE collection_id = $1 AND recipe_id = $2", [id, recipeId]);
-    return;
-  }
-  if (action !== "up" && action !== "down") throw invalid("Vyberte změnu pořadí.");
-  const ordered = await c.query<{ recipe_id: number }>(
-    `SELECT cr.recipe_id FROM collection_recipes cr JOIN recipes r ON r.id = cr.recipe_id
-     WHERE cr.collection_id = $1 AND r.deleted_at IS NULL ORDER BY cr.sort_order, cr.recipe_id`, [id]);
-  const ids = ordered.rows.map(r => r.recipe_id);
-  const pos = ids.indexOf(recipeId);
-  const next = pos + (action === "up" ? -1 : 1);
-  if (pos < 0 || next < 0 || next >= ids.length) throw invalid("Pořadí nelze změnit.");
-  [ids[pos], ids[next]] = [ids[next], ids[pos]];
-  await c.query(
-    `UPDATE collection_recipes cr SET sort_order = x.pos
-     FROM unnest($2::int[]) WITH ORDINALITY AS x(id, pos)
-     WHERE cr.collection_id = $1 AND cr.recipe_id = x.id`, [id, ids]);
 }
 
 export async function changeGuest(c: PoolClient, id: number, userId: string, body: Input) {

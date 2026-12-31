@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { volejApi } from "@/components/skupiny/api";
-import type { collectionDetail } from "@/lib/slozky";
+import type { collectionDetail } from "@/lib/sekce";
 
 type Detail = Awaited<ReturnType<typeof collectionDetail>>;
 const card = "mt-6 min-w-0 space-y-4 rounded-sm border border-rule bg-wash p-4 sm:p-6";
@@ -31,30 +31,12 @@ function useRequest() {
   return { send, pending, alert, router };
 }
 
-export function NovaSlozka() {
-  const { send, pending, alert, router } = useRequest();
-  return (
-    <form className={card} onSubmit={e => {
-      e.preventDefault();
-      const name = new FormData(e.currentTarget).get("name");
-      send("POST", "/api/slozky", { name }, data => router.push(`/slozky/${data.id}`));
-    }}>
-      <h2 className={heading}>Nová složka</h2>
-      <Label className="block">Název složky
-        <Input className="mt-1" name="name" required maxLength={80} placeholder="Například Vánoční recepty" />
-      </Label>
-      <Button disabled={pending}>Založit složku</Button>
-      {alert}
-    </form>
-  );
-}
-
 export function Prijmout({ token }: { token: string }) {
   const { send, pending, alert, router } = useRequest();
   return (
     <div className="space-y-3">
-      <Button disabled={pending} onClick={() => send("POST", `/api/slozka-pozvanka/${token}/prijmout`, undefined,
-        data => router.replace(`/slozky/${data.id}`))}>Přijmout pozvánku</Button>
+      <Button disabled={pending} onClick={() => send("POST", `/api/sekce-pozvanka/${token}/prijmout`, undefined,
+        data => router.replace(`/sekce/${data.id}`))}>Přijmout pozvánku</Button>
       {alert}
     </div>
   );
@@ -82,13 +64,12 @@ function Nastaveni({ folder }: Pick<Detail, "folder">) {
     <form className={card} onSubmit={e => {
       e.preventDefault();
       const form = new FormData(e.currentTarget);
-      send("PATCH", `/api/slozky/${folder.id}`, {
-        name: form.get("name"), description: form.get("description"),
+      send("PATCH", `/api/sekce/${folder.id}`, {
+        description: form.get("description"),
         available_from: instant(form.get("from")), available_until: instant(form.get("until")),
       });
     }}>
-      <h2 className={heading}>Nastavení složky</h2>
-      <Label className="block">Název<Input name="name" required maxLength={80} defaultValue={folder.name} /></Label>
+      <h2 className={heading}>Nastavení sekce</h2>
       <Label className="block">Krátký popis<Input name="description" maxLength={500} defaultValue={folder.description} /></Label>
       <p className="text-ink-2">Čas podle vašeho zařízení. Prázdné pole znamená bez omezení.</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -109,7 +90,7 @@ function Pozvanky({ url, invites, days }: { url: string; invites: Management["in
   return (
     <section className={card}>
       <h2 className={heading}>Pozvat odkazem</h2>
-      <p className="text-ink-2">Odkaz platí {days} dní. Přístup běží od přijetí, nejdéle do konce dostupnosti složky.</p>
+      <p className="text-ink-2">Odkaz platí {days} dní. Přístup běží od přijetí, nejdéle do konce dostupnosti sekce.</p>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
@@ -162,38 +143,10 @@ function Host({ url, person }: { url: string; person: Management["people"][numbe
 
 export function Sprava({ folder, management, days }: Pick<Detail, "folder"> & { management: Management; days: number }) {
   const { send, pending, alert, router } = useRequest();
-  const url = `/api/slozky/${folder.id}`;
-  const { choices, items, people, invites } = management;
-  const move = (recipeId: number, action: string) => send("PATCH", url, { recipeId, action });
+  const url = `/api/sekce/${folder.id}`;
+  const { people, invites } = management;
   return (
     <div className="mx-auto max-w-[640px]">
-      <section className={card}>
-        <h2 className={heading}>Recepty ve složce</h2>
-        {choices.length ? (
-          <form className="space-y-3" onSubmit={e => {
-            e.preventDefault();
-            move(Number(new FormData(e.currentTarget).get("recipe")), "add");
-          }}>
-            <Label className="block">Vyberte recept
-              <select name="recipe" className="mt-1 block h-12 w-full rounded-sm border border-line bg-paper px-3 text-base">
-                {choices.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
-              </select>
-            </Label>
-            <Button disabled={pending}>Přidat recept</Button>
-          </form>
-        ) : <p>Žádné další recepty k přidání.</p>}
-        {items.map((r, i) => (
-          <div key={r.id} className="space-y-2 border-t border-rule pt-3">
-            <p className="break-words font-semibold">{i + 1}. {r.title}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={pending || !i} onClick={() => move(r.id, "up")}>Nahoru</Button>
-              <Button variant="outline" size="sm" disabled={pending || i === items.length - 1} onClick={() => move(r.id, "down")}>Dolů</Button>
-              <Button variant="ghost" size="sm" disabled={pending} onClick={() => move(r.id, "remove")}>Odebrat</Button>
-            </div>
-          </div>
-        ))}
-        {alert}
-      </section>
       <Nastaveni folder={folder} />
       <Pozvanky url={url} invites={invites} days={days} />
       <section className={card}>
@@ -202,8 +155,8 @@ export function Sprava({ folder, management, days }: Pick<Detail, "folder"> & { 
         {people.map(p => <Host key={p.id} url={url} person={p} />)}
       </section>
       <Button className="mt-6" variant="destructiveOutline" disabled={pending} onClick={() => {
-        if (window.confirm("Smazat složku? Recepty zůstanou uložené.")) send("DELETE", url, undefined, () => router.replace("/slozky"));
-      }}>Smazat složku</Button>
+        if (window.confirm("Zrušit sdílení? Recepty zůstanou uložené.")) send("DELETE", url, undefined, () => router.replace("/stitky"));
+      }}>Zrušit sdílení</Button>
     </div>
   );
 }

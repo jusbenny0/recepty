@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { NO_STORE, jsonBody, notFound, parseId, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
-import { changeGuest, changeRecipe, collectionDetail, manageCollection, updateCollection } from "@/lib/slozky";
+import { changeGuest, collectionDetail, manageCollection, updateCollection } from "@/lib/sekce";
 import { SkupinaChyba } from "@/lib/skupiny";
 
 type Ctx = { params: Promise<{ id: string }> };
-const missing = () => notFound("Složka nebyla nalezena.");
+const missing = () => notFound("Sekce nebyla nalezena.");
 
 export async function GET(_request: Request, { params }: Ctx) {
   const auth = await requireApiUser();
@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: Ctx) {
   try {
     return NextResponse.json(await collectionDetail(auth.user, id), { headers: NO_STORE });
   } catch (err) {
-    return skupinaErrorResponse(err, "GET /api/slozky/[id]");
+    return skupinaErrorResponse(err, "GET /api/sekce/[id]");
   }
 }
 
@@ -26,17 +26,13 @@ export async function PATCH(request: Request, { params }: Ctx) {
   try {
     const body = await jsonBody(request);
     await manageCollection(auth.user, id, async c => {
-      if ("recipeId" in body) {
-        const recipeId = parseId(String(body.recipeId));
-        if (!recipeId) throw new SkupinaChyba(400, "bad_request", "Vyberte recept.");
-        return changeRecipe(c, id, auth.user, recipeId, body.action);
-      }
+      if ("recipeId" in body || "name" in body) throw new SkupinaChyba(400, "bad_request", "Upravte štítek.");
       if (typeof body.userId === "string") return changeGuest(c, id, body.userId, body);
       return updateCollection(c, id, body);
     });
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (err) {
-    return skupinaErrorResponse(err, "PATCH /api/slozky/[id]");
+    return skupinaErrorResponse(err, "PATCH /api/sekce/[id]");
   }
 }
 
@@ -49,6 +45,6 @@ export async function DELETE(_request: Request, { params }: Ctx) {
     await manageCollection(auth.user, id, c => c.query("DELETE FROM collections WHERE id = $1", [id]));
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (err) {
-    return skupinaErrorResponse(err, "DELETE /api/slozky/[id]");
+    return skupinaErrorResponse(err, "DELETE /api/sekce/[id]");
   }
 }

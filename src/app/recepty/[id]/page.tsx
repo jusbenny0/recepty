@@ -220,7 +220,7 @@ export default async function RecipeDetailPage({
       viaCollectionOnly={access.viaCollectionOnly}
       canCopy={access.canCopy}
       canShare={access.canShare}
-      groupName={access.viaCollectionOnly ? "Ze složky" : recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
+      groupName={access.viaCollectionOnly ? "Ze sekce" : recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}
       adminPrivateLabel={access.viaAdminOnly && recipe.visibility === "private"}
       siteHost={siteHost}
     />

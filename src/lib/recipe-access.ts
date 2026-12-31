@@ -2,7 +2,7 @@
  * Oprávnění k receptu na jednom místě (vlastník, editor, člen skupiny, admin aplikace, ostatní).
  * D2 (docs/PRODUKCE.md kap. 2.3):
  *
- * - vidí:            host platné složky, vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
+ * - vidí:            host platné sekce, vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
  * - upravuje:        vlastník, editor, admin/owner skupiny u skupinového receptu, admin aplikace
  * - maže, mění viditelnost a editory: vlastník a admin aplikace
  * - kopíruje:        vlastník, admin aplikace a u skupinového receptu člen jeho skupiny
@@ -111,6 +111,7 @@ export function computeRecipeAccess(
   const groupRole = isGroupMember ? memberRole : null;
   const groupManager = groupRole === "owner" || groupRole === "admin";
   const canEdit = manage || isEditor || groupManager;
+  inCollection = inCollection && isGroupVisibility(recipe);
   const canView = canEdit || isGroupMember || inCollection;
   return {
     isOwner,
@@ -141,23 +142,27 @@ export async function isRecipeEditor(recipeId: number, userId: string): Promise<
   return (res.rowCount ?? 0) > 0;
 }
 
-/** Společné pro detail složky i všechny dotazy na recepty. Konec je výlučný. */
+/** Společné pro detail sekce i všechny dotazy na recepty. Konec je výlučný. */
 export const activeCollectionSql = `ca.user_id IS NOT NULL
   AND (ca.expires_at IS NULL OR ca.expires_at > now())
   AND (c.available_from IS NULL OR c.available_from <= now())
   AND (c.available_until IS NULL OR c.available_until > now())`;
 
-const collectionSource = `collection_recipes cr
-  JOIN collections c ON c.id = cr.collection_id
-  JOIN collection_access ca ON ca.collection_id = c.id`;
+export function sectionEligibleSql(alias: string) {
+  return `${alias}.deleted_at IS NULL AND ${alias}.visibility IN ('group','public') AND ${alias}.group_id IS NOT NULL`;
+}
+
+export const sectionSource = `collections c JOIN tags t ON t.id=c.tag_id AND t.owner_id=c.owner_id
+  JOIN recipes section_r ON section_r.user_id=t.owner_id AND t.key=ANY(section_r.tags)
+    AND ${sectionEligibleSql("section_r")}`;
 
 // Jen interní aliasy a zástupné parametry, nikdy hodnoty z požadavku.
 function collectionSql(recipeId: string, userParam: string) {
-  return `EXISTS (SELECT 1 FROM ${collectionSource}
-    WHERE cr.recipe_id = ${recipeId} AND ca.user_id = ${userParam} AND ${activeCollectionSql})`;
+  return `EXISTS (SELECT 1 FROM ${sectionSource} JOIN collection_access ca ON ca.collection_id=c.id
+    WHERE section_r.id = ${recipeId} AND ca.user_id = ${userParam} AND ${activeCollectionSql})`;
 }
 
-/** Oprávnění diváka k receptu včetně skupiny a složek. */
+/** Oprávnění diváka k receptu včetně skupiny a sekcí. */
 export async function getRecipeAccess(
   recipe: AccessRecipe,
   viewer: AccessViewer | null,
@@ -210,7 +215,7 @@ export async function loadRecipeAccess(
 /**
  * SQL podmínka „recept vidí účet“ pro syrové dotazy (pool.query).
  * `alias` je alias tabulky recipes, `userParam` zástupný parametr s id účtu, např. "$1".
- * Vidí: host platné složky, vlastník, editor, člen skupiny skupinového receptu ('group', staré 'public' se čte stejně).
+ * Vidí: host platné sekce, vlastník, editor, člen skupiny skupinového receptu ('group', staré 'public' se čte stejně).
  * Admin tu záměrně není: seznamy a losování mu cizí soukromé ani cizí skupinové recepty nenabízejí (O3: jen detail).
  * Recepty v Koši (deleted_at) nevidí nikdo.
  */
@@ -221,12 +226,12 @@ export function visibleRecipeSql(alias: string, userParam: string): string {
     + ` OR (${alias}.visibility IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${alias}.group_id AND gm_vis.user_id = ${userParam}))))`;
 }
 
-/** Nabídka a vložení do složky mají přísnější podmínku než běžné čtení. */
+/** Nabídka a vložení do sekce mají přísnější podmínku než běžné čtení. */
 export function canCollectRecipeSql(alias: string, userParam: string, adminParam: string): string {
   return `(${alias}.deleted_at IS NULL AND (${alias}.user_id = ${userParam} OR ${adminParam}::boolean))`;
 }
 
-/** Karty ve správě složky zahrnují i recepty, které admin vidí jen v detailu. */
+/** Karty ve správě sekce zahrnují i recepty, které admin vidí jen v detailu. */
 export function collectionCardSql(alias: string, userParam: string, adminParam: string): string {
   return `(${visibleRecipeSql(alias, userParam)} OR (${adminParam}::boolean AND ${alias}.deleted_at IS NULL))`;
 }
@@ -234,8 +239,8 @@ export function collectionCardSql(alias: string, userParam: string, adminParam: 
 /** visibleRecipeSql pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
 export function visibleRecipeCondition(userId: string): SQL {
   return sql`(${recipes.deleted_at} IS NULL AND (${recipes.user_id} = ${userId}
-    OR EXISTS (SELECT 1 FROM ${sql.raw(collectionSource)}
-      WHERE cr.recipe_id = ${recipes.id} AND ca.user_id = ${userId} AND ${sql.raw(activeCollectionSql)})
+    OR EXISTS (SELECT 1 FROM ${sql.raw(sectionSource)} JOIN collection_access ca ON ca.collection_id=c.id
+      WHERE section_r.id = ${recipes.id} AND ca.user_id = ${userId} AND ${sql.raw(activeCollectionSql)})
     OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId})
     OR (${recipes.visibility} IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${recipes.group_id} AND gm_vis.user_id = ${userId}))))`;
 }

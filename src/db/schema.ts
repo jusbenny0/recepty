@@ -315,8 +315,18 @@ export const groupInvites = pgTable('group_invites', {
   index('idx_group_invites_group').on(table.group_id),
 ]);
 
-/** Složka zpřístupňuje recepty ke čtení bez změny jejich skupiny. */
+export const tags = pgTable('tags', {
+  id: serial('id').primaryKey(),
+  owner_id: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  key: text('key').notNull(),
+  sort_order: integer('sort_order').notNull().default(0),
+  je_sekce: boolean('je_sekce').notNull().default(false),
+}, t => [uniqueIndex('tags_owner_key').on(t.owner_id, t.key)]);
+
+/** Sekce zpřístupňuje recepty ke čtení bez změny jejich skupiny. */
 export const collections = pgTable('collections', {
+  tag_id: integer('tag_id').notNull().unique().references(() => tags.id, { onDelete: 'cascade' }),
   id: serial('id').primaryKey(),
   owner_id: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
@@ -328,15 +338,6 @@ export const collections = pgTable('collections', {
   check('collections_name_check', sql`char_length(${t.name}) BETWEEN 1 AND 80`),
   check('collections_description_check', sql`char_length(${t.description}) <= 500`),
   check('collections_range_check', sql`${t.available_from} < ${t.available_until}`),
-]);
-
-export const collectionRecipes = pgTable('collection_recipes', {
-  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
-  recipe_id: integer('recipe_id').notNull().references(() => recipes.id, { onDelete: 'cascade' }),
-  sort_order: integer('sort_order').notNull().default(0),
-}, (t) => [
-  primaryKey({ columns: [t.collection_id, t.recipe_id] }),
-  index('idx_collection_recipes_recipe').on(t.recipe_id),
 ]);
 
 export const collectionAccess = pgTable('collection_access', {

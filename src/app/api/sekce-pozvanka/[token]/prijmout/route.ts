@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { NO_STORE, apiError, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
-import { acceptCollectionInvite } from "@/lib/slozky";
+import { acceptCollectionInvite } from "@/lib/sekce";
 import { LIMITY, povolit } from "@/lib/limit";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -13,6 +13,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
     const result = await acceptCollectionInvite((await params).token, auth.user.id);
     return NextResponse.json(result, { headers: NO_STORE });
   } catch (err) {
-    return skupinaErrorResponse(err, "POST /api/slozka-pozvanka/[token]/prijmout");
+    return skupinaErrorResponse(err, "POST /api/sekce-pozvanka/[token]/prijmout");
   }
 }

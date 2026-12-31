@@ -42,7 +42,7 @@ export async function GET(
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    // Fotka přebírá přístup rodičovského receptu včetně časového omezení složky.
+    // Fotka přebírá přístup rodičovského receptu včetně časového omezení sekce.
     // Fotku receptu v Koši vidí jen vlastník a admin (náhled v Koši), jinak 404.
     const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
     if (!access.canView && !access.canRestore) {

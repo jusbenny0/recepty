@@ -191,7 +191,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const res = NextResponse.next();
-  if (pathname.startsWith("/slozka-pozvanka/")) {
+  if (pathname.startsWith("/sekce-pozvanka/")) {
     res.headers.set("Referrer-Policy", "no-referrer");
     res.headers.set("Cache-Control", "private, no-store");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");

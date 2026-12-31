@@ -463,6 +463,11 @@ export async function PATCH(
       }
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
+        // Editor nesmí zveřejnit recept hostům přes štítek. Starší klient posílá i nezměněné pole.
+        if (!ted.canChangeVisibility && updateData.tags !== undefined) {
+          if (JSON.stringify(updateData.tags) !== JSON.stringify(normalizeTags(recept.tags ?? []))) return "zakazano" as const;
+          delete updateData.tags;
+        }
         const tx = drizzle(c);
         if (newPhotoKey) {
           if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));

@@ -58,12 +58,12 @@ export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute, skupi
       </section>
 
       <SkupinySekce skupiny={skupiny} />
-      <section className={kartaClass} aria-labelledby="ucet-slozky">
-        <h2 id="ucet-slozky" className={nadpisClass}>Složky</h2>
+      <section className={kartaClass} aria-labelledby="ucet-sekce">
+        <h2 id="ucet-sekce" className={nadpisClass}>Sekce</h2>
         <p className="mt-3 text-ink-2">Sdílejte vybrané recepty jen ke čtení, třeba na měsíc.</p>
-        <Link href="/slozky" className="mt-4 flex min-h-[48px] items-center gap-3 rounded-sm border-[1.5px] border-line bg-paper px-4 font-semibold text-ink hover:border-green">
+        <Link href="/stitky" className="mt-4 flex min-h-[48px] items-center gap-3 rounded-sm border-[1.5px] border-line bg-paper px-4 font-semibold text-ink hover:border-green">
           <Folder className="h-5 w-5 shrink-0 text-green" />
-          <span className="min-w-0 flex-1">Moje a sdílené složky</span>
+          <span className="min-w-0 flex-1">Štítky a sdílené sekce</span>
           <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" />
         </Link>
       </section>
