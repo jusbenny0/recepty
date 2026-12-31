@@ -1,4 +1,6 @@
-import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { ulozeneSuroviny } from '../lib/suroviny-vstup';
+import { ulozeneVazby } from '../lib/vazby-kroku';
+import { customType, pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { VazbyKroku } from '../lib/vazby-kroku';
 
@@ -107,7 +109,9 @@ export const recipes = pgTable('recipes', {
   id: serial('id').primaryKey(),
   title: varchar('title', { length: 1000 }).notNull(),
   description: text('description'),
-  ingredients: jsonb('ingredients').$type<Ingredient[]>().notNull(),
+  ingredients: customType<{ data: Ingredient[]; driverData: unknown }>({
+    dataType: () => 'jsonb', fromDriver: ulozeneSuroviny, toDriver: (value) => JSON.stringify(value),
+  })('ingredients').notNull(),
   instructions: text('instructions').notNull(),
   photo_key: text('photo_key').notNull(),
   tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
@@ -139,7 +143,9 @@ export const recipes = pgTable('recipes', {
   // D6 (O2): jméno autora v okamžiku smazání jeho účtu; skupinový recept pak má user_id NULL a ukazuje tohle jméno.
   author_name: text('author_name'),
   // Ruční přiřazení surovin ke krokům postupu (lib/vazby-kroku.ts); NULL = všude platí automatický odhad.
-  step_ingredients: jsonb('step_ingredients').$type<VazbyKroku>(),
+  step_ingredients: customType<{ data: VazbyKroku | null; driverData: unknown }>({
+    dataType: () => 'jsonb', fromDriver: ulozeneVazby, toDriver: (value) => JSON.stringify(value),
+  })('step_ingredients'),
 }, (table) => [
   // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
   // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).

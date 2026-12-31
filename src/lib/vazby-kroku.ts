@@ -322,3 +322,7 @@ export function nesoulady(
   });
   return vysledek;
 }
+
+export function ulozeneVazby(raw: unknown) {
+  try { return prectiVazby(raw); } catch { return null; }
+}

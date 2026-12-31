@@ -3,3 +3,8 @@ import { chybaPostupu, delkaSuroviny } from "../src/lib/meze";
 assert.equal(chybaPostupu("a\n".repeat(200)), null);
 assert.ok(chybaPostupu("a\n".repeat(201)));
 assert.ok(!delkaSuroviny({ name: "x".repeat(301), amount: "", unit: "" }));
+import { cleanIngredient, ulozeneSuroviny } from "../src/lib/suroviny-vstup";
+import { ulozeneVazby } from "../src/lib/vazby-kroku";
+assert.equal(cleanIngredient({ name: "sůl", unit: [] }), null);
+assert.deepEqual(ulozeneSuroviny([null, { name: 7 }, { name: "sůl" }]), [{ name: "sůl", amount: "", unit: "" }]);
+assert.equal(ulozeneVazby({ version: 1, steps: [null] }), null);

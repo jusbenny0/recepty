@@ -1,3 +1,5 @@
+import { ulozeneSuroviny } from "./suroviny-vstup";
+import { ulozeneVazby } from "./vazby-kroku";
 import { validTag } from "@/lib/tag-labels";
 /**
  * Společné kousky nových API rout pro mobilní appku (plán kap. 6.1):
@@ -148,9 +150,9 @@ export async function loadApiRecipes(ids: number[], userId: string, now: Date): 
       id: r.id,
       title: r.title,
       description: r.description,
-      ingredients: r.ingredients ?? [],
+      ingredients: ulozeneSuroviny(r.ingredients),
       instructions: r.instructions,
-      step_ingredients: r.step_ingredients ?? null,
+      step_ingredients: ulozeneVazby(r.step_ingredients),
       photo_key: r.photo_key,
       photo_placeholder: Boolean(r.photo_placeholder),
       photo_source: r.photo_source ?? null,

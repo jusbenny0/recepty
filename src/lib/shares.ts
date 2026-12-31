@@ -1,3 +1,5 @@
+import { ulozeneSuroviny } from "./suroviny-vstup";
+import { ulozeneVazby } from "./vazby-kroku";
 /**
  * Sdílecí odkazy /s/<token> (plán 5.8, 6.13).
  * Nejvýš jeden platný odkaz na recept; zrušení = revoked_at, nic se nemaže.
@@ -84,5 +86,6 @@ export async function getSharedRecipe(token: string) {
      LIMIT 1`,
     [token]
   );
-  return res.rows[0] ?? null;
+  const row = res.rows[0];
+  return row ? { ...row, ingredients: ulozeneSuroviny(row.ingredients), step_ingredients: ulozeneVazby(row.step_ingredients) } : null;
 }

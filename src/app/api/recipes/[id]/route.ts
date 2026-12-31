@@ -12,6 +12,7 @@ import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { CHYBA_MISTO, kontrolaFotky, kontrolaTextuReceptu, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
 import { uklidFotky, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
 import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky, zastupnyObrazek } from "@/lib/recipe-photos";
+import { cleanIngredient, ulozeneSuroviny } from "@/lib/suroviny-vstup";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
@@ -257,7 +258,7 @@ export async function PATCH(
       }
 
       if (instructions !== null) {
-        const instStr = (instructions as string).trim();
+        const instStr = typeof instructions === "string" ? instructions.trim() : "";
         if (!instStr) {
           return NextResponse.json({ error: "Postup nemůže být prázdný" }, { status: 400 });
         }
@@ -278,6 +279,8 @@ export async function PATCH(
             ingredients = parseIngredientsText(rawIngredients);
           }
         }
+        if (!ingredients.every(cleanIngredient)) return NextResponse.json({ error: "Neplatná nebo příliš dlouhá surovina" }, { status: 400 });
+        ingredients = ulozeneSuroviny(ingredients);
         if (pocetSurovin(ingredients) === 0) {
           return NextResponse.json({ error: "Zadejte alespoň jednu ingredienci" }, { status: 400 });
         }
@@ -367,7 +370,7 @@ export async function PATCH(
       }
 
       if (body.instructions !== undefined) {
-        const instStr = String(body.instructions).trim();
+        const instStr = typeof body.instructions === "string" ? body.instructions.trim() : "";
         if (!instStr) {
           return NextResponse.json({ error: "Postup nemůže být prázdný" }, { status: 400 });
         }
@@ -381,6 +384,8 @@ export async function PATCH(
         } else if (typeof body.ingredients === "string") {
           ingredients = parseIngredientsText(body.ingredients);
         }
+        if (!ingredients.every(cleanIngredient)) return NextResponse.json({ error: "Neplatná nebo příliš dlouhá surovina" }, { status: 400 });
+        ingredients = ulozeneSuroviny(ingredients);
         if (pocetSurovin(ingredients) === 0) {
           return NextResponse.json({ error: "Zadejte alespoň jednu ingredienci" }, { status: 400 });
         }
