@@ -1,6 +1,6 @@
 import { pool } from "@/db";
 import { activeCollectionSql, canCollectRecipeSql, sectionEligibleSql, visibleRecipeSql, type AccessViewer } from "./recipe-access";
-import { tagKey, tagKeys, tagLabel } from "./tag-labels";
+import { tagKey, tagLabel } from "./tag-labels";
 import { inTx, SkupinaChyba } from "./skupiny";
 import { kontrolaTextuReceptu } from "./kvoty";
 
@@ -102,7 +102,7 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
       for (const r of recipes.rows) {
         const adding = add.includes(r.id);
         if (adding && r.eligible && shared.rowCount && body.confirm !== true) throw conflict("Potvrďte sdílení se sekcí.");
-        const tags = adding ? tagKeys([...r.tags,tag.key]) : r.tags.filter(k => k !== tag.key);
+        const tags = adding ? [...new Set([...r.tags,tag.key])] : r.tags.filter(k => k !== tag.key);
         const error = kontrolaTextuReceptu({ tags });
         if (error) throw invalid(error);
         await c.query("UPDATE recipes SET tags=$2,updated_at=now() WHERE id=$1", [r.id,tags]);

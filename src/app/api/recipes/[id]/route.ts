@@ -464,7 +464,7 @@ export async function PATCH(
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
         if (!ted.canChangeVisibility && updateData.tags !== undefined &&
-            !await canEditRecipeTags(c, recept.user_id, normalizeTags(recept.tags ?? []), updateData.tags)) {
+            !await canEditRecipeTags(c, recept.user_id, recept.tags ?? [], updateData.tags)) {
           return "zakazano" as const;
         }
         const tx = drizzle(c);

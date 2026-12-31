@@ -44,7 +44,7 @@ function squash(value: string): string {
  * vlastní neznámý štítek jen ořízne a převede na malá písmena („Grilování “ → „grilování“).
  */
 export function tagKey(tag: string): string {
-  const t = tag.trim().replace(/^#+/, "").trim();
+  const t = tag.replace(/^[#\s]+/, "").trimEnd();
   if (!t) return "";
   const s = squash(t);
   if (Object.hasOwn(STITKY, s)) return s;

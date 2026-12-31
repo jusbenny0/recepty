@@ -21,6 +21,9 @@ function eq<T>(got: T, expected: T, msg: string) {
 eq(sharingNotice({name:"Vánoce",guests:3}), "Uvidí ho i 3 lidé se sekcí Vánoce.", "varování před sdílením");
 eq(sharingNotice({name:"Vánoce",guests:0}), "", "bez hostů");
 
+eq(tagKeys(["# #Vánoce"]), ["vanoce"], "střídání mřížek a mezer");
+eq(tagKeys(tagKeys(["# #Vánoce"])), tagKeys(["# #Vánoce"]), "opakovaný průchod");
+
 // ── bez masa ve všech zápisech ──
 for (const t of ["bezmasa", "Bez masa", "bez-masa", "Bez-masa", "BEZ MASA", "bezmase", "Bezmasé", "bez masé", " #bezmasa ", "bez_masa", "bez – masa"])
   eq(tagKey(t), "bezmasa", `„${t}“ → bezmasa`);

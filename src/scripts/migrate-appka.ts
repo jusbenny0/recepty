@@ -238,6 +238,11 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
         ON CONFLICT (owner_id,key) DO NOTHING`, [row.user_id, key, tagLabel(key)]);
     }
     if (JSON.stringify(keys) !== JSON.stringify(row.tags)) {
+      const changed = await client.query(
+        `SELECT 1 FROM tags t JOIN collections c ON c.tag_id=t.id
+         WHERE t.owner_id=$1 AND (t.key=ANY($2::text[])) IS DISTINCT FROM (t.key=ANY($3::text[])) LIMIT 1`,
+        [row.user_id, row.tags, keys]);
+      if (changed.rowCount) throw new Error('Vlastník musí zkontrolovat změnu sekce receptu ' + row.id);
       await client.query("UPDATE recipes SET tags=$2 WHERE id=$1", [row.id, keys]);
     }
   }
