@@ -98,7 +98,8 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 60 * 60,
     sendResetPassword: async ({ user, url }) => {
-      await posliEmail(sablony.resetHesla(user.email, url), { userId: user.id });
+      // Nečekat na poštu: odpověď by u existujícího účtu trvala déle než u neznámého.
+      void posliEmail(sablony.resetHesla(user.email, url), { userId: user.id });
     },
     // Registrace na existující adresu: stránka odpoví stejně jako u nové, majitel dostane e-mail (kap. 3.1).
     onExistingUserSignUp: async ({ user }) => {
@@ -133,6 +134,8 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 24 * 365,
     updateAge: 60 * 60 * 24,
   },
+  // Dotaz „je jméno volné“ bez přihlášení prozrazoval, které účty existují; aplikace ho nepoužívá.
+  disabledPaths: ["/is-username-available"],
   plugins: [
     username({
       usernameValidator: (u) => /^[\p{L}\p{N}_.\s-]+$/u.test(u),
@@ -239,6 +242,10 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/change-password" && ctx.context.session && ctx.context.returned && !isAPIError(ctx.context.returned)) {
         await zrusDuveruAVyzvy(ctx.context.session.user.id);
+      }
+      if (ctx.path === "/change-email" && ctx.context.session && !isAPIError(ctx.context.returned)) {
+        const { id, email } = ctx.context.session.user;
+        await posliEmail(sablony.zadostOZmenuEmailu(email), { userId: id });
       }
       // Při zapnutí a vypnutí plugin vymění aktuální relaci. Přihlášení kódem
       // nemá původní relaci, opakované vypnutí nemění stav.

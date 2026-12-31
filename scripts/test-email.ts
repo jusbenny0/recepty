@@ -348,10 +348,10 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   const NOVY_A = `t-email-a2-${RUN}@example.test`;
   zachycene.length = 0;
   const { radky } = await logy(() => zmen(a, NOVY_A));
-  eq("odešel jediný e-mail", zachycene.length, 1);
+  eq("potvrzení a upozornění", zachycene.map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_A], ["zadostOZmenuEmailu", EMAIL_A]]);
   eq("šablona zmenaEmailu", zachycene[0]?.sablona, "zmenaEmailu");
   eq("jde na novou adresu", zachycene[0]?.to, NOVY_A);
-  check("na starou adresu nic", !zachycene.some((z) => z.to === EMAIL_A));
+  check("upozornění bez nové adresy a bez odkazu", !zachycene[1]?.text.includes(NOVY_A) && zachycene[1]?.odkaz === "");
   check("log: jen-log s doménou", radky.some((l) => l.includes("[email] zmenaEmailu") && l.includes("example.test")), radky.join(" | "));
   eq("e-mail se zatím nezměnil", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [a.id])).e, EMAIL_A);
 
@@ -371,7 +371,7 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   const NOVY_C = `t-email-c-${RUN}@example.test`;
   zachycene.length = 0;
   await logy(() => zmen(c, NOVY_C));
-  eq("jediný e-mail na novou adresu", zachycene.map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_C]]);
+  eq("odkaz jen na novou adresu", zachycene.filter((z) => z.odkaz).map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_C]]);
   const klikC = await fetch(zachycene[0]?.odkaz ?? BASE, { redirect: "manual" });
   eq("potvrzení", klikC.status, 302);
   eq("C má nový ověřený e-mail", await one(`SELECT email e, email_verified v FROM "user" WHERE id = $1`, [c.id]), { e: NOVY_C, v: true });
@@ -383,7 +383,7 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   zachycene.length = 0;
   const obsazeny = await logy(() => zmen(c, NOVY_A));
   eq("odpověď jako jindy", (obsazeny.vysledek as { status?: boolean }).status, true);
-  eq("nic se neposlalo", zachycene.length, 0);
+  eq("jen upozornění na dosavadní adresu", zachycene.map((z) => [z.sablona, z.to]), [["zadostOZmenuEmailu", NOVY_C]]);
   eq("C beze změny", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [c.id])).e, NOVY_C);
 
   console.log("== změna e-mailu přes HTTP (cookie z webu)");
@@ -466,6 +466,35 @@ async function testVynucenaZmena(u: FixUser) {
   u.password = nove;
 }
 
+async function testSkrytiUctu(u: FixUser) {
+  console.log("== existence účtu se neprozrazuje");
+  const r = await fetch(`${BASE}/api/auth/is-username-available`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE },
+    body: JSON.stringify({ username: u.username }),
+  });
+  eq("dotaz na volné jméno je vypnutý", r.status, 404);
+  const email = `t-email-pomaly-${RUN}@example.test`;
+  await pool.query(`UPDATE "user" SET email = $2 WHERE id = $1`, [u.id, email]);
+  const puvodni = globalThis.fetch;
+  let dokonci = () => {};
+  let volano = false;
+  globalThis.fetch = () => {
+    volano = true;
+    return new Promise<Response>((ok) => (dokonci = () => ok(new Response("{}"))));
+  };
+  try {
+    const vysledek = await sKlicem(() => Promise.race([
+      auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-hesla" } }).then(() => "odpověď"),
+      new Promise((ok) => setTimeout(() => ok("čeká na poštu"), 5000)),
+    ]));
+    eq("reset hesla nečeká na odeslání", [vysledek, volano], ["odpověď", true]);
+  } finally {
+    dokonci();
+    globalThis.fetch = puvodni;
+  }
+}
+
 async function main() {
   let ids: string[] = [];
   try {
@@ -477,6 +506,7 @@ async function main() {
     const { EMAIL_A } = await testHttp(a, b, c);
     await testZmenaEmailu(a, c, EMAIL_A);
     await testVynucenaZmena(b);
+    await testSkrytiUctu(b);
   } finally {
     try {
       if (ids.length) await pool.query(`DELETE FROM verification WHERE value = ANY($1::text[])`, [ids]);
