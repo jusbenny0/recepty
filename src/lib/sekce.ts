@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { activeCollectionSql, sectionSource, collectionCardSql, type AccessViewer } from "@/lib/recipe-access";
+import { activeCollectionSql, narokSql, sectionSource, collectionCardSql, type AccessViewer } from "@/lib/recipe-access";
 import { hashToken, isTokenShape, inTx, POZVANKA_PLATNOST_DNI, POZVANKA_MAX_POUZITI, SkupinaChyba } from "@/lib/skupiny";
 import type { RecipeCardItem } from "@/components/recipe/RecipeCard";
 
@@ -24,16 +24,18 @@ export interface Sekce {
 
 const managerSql = "(c.owner_id = $1 OR $2::boolean)";
 export async function listCollections(viewer: AccessViewer, id?: number) {
+  const narok = narokSql("$1");
+  const aktivni = `((${activeCollectionSql}) OR ${narok})`;
   const res = await pool.query<Sekce>(
     `SELECT c.id, CASE WHEN ${managerSql} THEN c.owner_id END AS managed_owner,
-            CASE WHEN ${managerSql} OR (${activeCollectionSql}) THEN c.name ELSE 'Sekce' END AS name,
-            CASE WHEN ${managerSql} OR (${activeCollectionSql}) THEN c.description ELSE '' END AS description,
+            CASE WHEN ${managerSql} OR ${aktivni} THEN c.name ELSE 'Sekce' END AS name,
+            CASE WHEN ${managerSql} OR ${aktivni} THEN c.description ELSE '' END AS description,
             c.available_from, c.available_until,
-            least(c.available_until, ca.expires_at) AS until,
-            ${managerSql} AS manager, (${activeCollectionSql}) AS active,
-            coalesce(least(c.available_until, ca.expires_at) <= now(), false) AS ended
+            CASE WHEN ${narok} THEN NULL ELSE least(c.available_until, ca.expires_at) END AS until,
+            ${managerSql} AS manager, ${aktivni} AS active,
+            NOT ${narok} AND coalesce(least(c.available_until, ca.expires_at) <= now(), false) AS ended
      FROM collections c LEFT JOIN collection_access ca ON ca.collection_id = c.id AND ca.user_id = $1
-     WHERE (${managerSql} OR ca.user_id IS NOT NULL) AND ($3::int IS NULL OR c.id = $3)
+     WHERE (${managerSql} OR ca.user_id IS NOT NULL OR ${narok}) AND ($3::int IS NULL OR c.id = $3)
      ORDER BY name, c.id`, [viewer.id, !!viewer.isAdmin, id ?? null]
   );
   return res.rows;
@@ -55,7 +57,7 @@ export async function collectionDetail(viewer: AccessViewer, id: number) {
      LEFT JOIN collection_access ca ON ca.collection_id = c.id AND ca.user_id = $1
      LEFT JOIN user_favorites f ON f.recipe_id = r.id AND f.user_id = $1
      LEFT JOIN "user" u ON u.id = r.user_id
-     WHERE c.id = $3 AND (${managerSql} OR (${activeCollectionSql}))
+     WHERE c.id = $3 AND (${managerSql} OR (${activeCollectionSql}) OR ${narokSql("$1")})
        AND ${collectionCardSql("r", "$1", "$2")}
      ORDER BY r.created_at DESC, r.id`, [viewer.id, !!viewer.isAdmin, id]
   );

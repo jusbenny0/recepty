@@ -2,7 +2,7 @@
  * Oprávnění k receptu na jednom místě (vlastník, editor, člen skupiny, admin aplikace, ostatní).
  * D2 (docs/PRODUKCE.md kap. 2.3):
  *
- * - vidí:            host platné sekce, vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
+ * - vidí:            host platné sekce (pozvaný, s placeným nárokem nebo z volné nabídky), vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
  * - upravuje:        vlastník, editor, admin/owner skupiny u skupinového receptu, admin aplikace
  * - maže, mění viditelnost a editory: vlastník a admin aplikace
  * - kopíruje:        vlastník, admin aplikace a u skupinového receptu člen jeho skupiny
@@ -10,6 +10,9 @@
  *
  * Hodnota 'public' (před D2 „všichni přihlášení“) se čte jako 'group': vidí ji jen členové skupiny group_id,
  * bez skupiny jen vlastník. Nikdy „celý svět“. Migrace ji převádí, tohle je pojistka pro řádky ze starého buildu.
+ *
+ * Placený přístup (zapnutý jen s klíči, src/lib/platby-config.ts): nárok dělá z účtu hosta sekce, tedy jen čte.
+ * Kdo po zapnutí nabídky s psaním nemá nárok, vlastní recepty čte, exportuje a maže, ale nezakládá ani neupravuje.
  *
  * Konvence odpovědí: kdo recept nevidí, dostane 404; kdo ho vidí, ale nesmí akci, 403.
  *
@@ -19,6 +22,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { pool } from "@/db";
 import { recipes, type GroupRole } from "@/db/schema";
+import { platbyRezim } from "@/lib/platby-config";
 
 export interface RecipeAccess {
   isOwner: boolean;
@@ -98,7 +102,8 @@ export function computeRecipeAccess(
   viewer: AccessViewer | null,
   isEditor: boolean,
   memberRole: GroupRole | null = null,
-  inCollection = false
+  inCollection = false,
+  smiPsat = true
 ): RecipeAccess {
   const isOwner = Boolean(viewer) && recipe.user_id !== null && recipe.user_id === viewer?.id;
   const isAdmin = Boolean(viewer?.isAdmin);
@@ -110,9 +115,11 @@ export function computeRecipeAccess(
   const isGroupMember = Boolean(viewer) && memberRole !== null && isGroupVisibility(recipe);
   const groupRole = isGroupMember ? memberRole : null;
   const groupManager = groupRole === "owner" || groupRole === "admin";
-  const canEdit = manage || isEditor || groupManager;
+  const spravuje = manage || isEditor || groupManager;
+  // Bez práva psát jen vlastní recepty zůstávají ke čtení; cizí úpravy (editor, správce skupiny) se nemění.
+  const canEdit = spravuje && (smiPsat || !isOwner || isAdmin);
   inCollection = inCollection && isGroupVisibility(recipe);
-  const canView = canEdit || isGroupMember || inCollection;
+  const canView = spravuje || isGroupMember || inCollection;
   return {
     isOwner,
     isEditor,
@@ -120,14 +127,14 @@ export function computeRecipeAccess(
     isGroupMember,
     groupRole,
     viaAdminOnly: isAdmin && !isOwner && !isEditor && !isGroupMember && !inCollection,
-    viaCollectionOnly: inCollection && !canEdit && !isGroupMember,
+    viaCollectionOnly: inCollection && !spravuje && !isGroupMember,
     canView,
     canEdit,
     canDelete: manage,
     canChangeVisibility: manage,
     canManageEditors: manage,
-    canSeeEditors: canEdit,
-    canCopy: manage || isGroupMember,
+    canSeeEditors: spravuje,
+    canCopy: (manage || isGroupMember) && (smiPsat || isAdmin),
     canShare: recipe.visibility !== "private" && (manage || isGroupMember),
     isDeleted: false,
     canRestore: false,
@@ -169,10 +176,60 @@ export const sectionSource = `collections c JOIN tags t ON t.id=c.tag_id AND t.o
   JOIN recipes section_r ON section_r.user_id=t.owner_id AND t.key=ANY(section_r.tags)
     AND ${sectionEligibleSql("section_r")}`;
 
+const zkusebniSql = () => (platbyRezim() === "zkusebni" ? "true" : "false");
+
+/** Sekce `c` je sama zrovna dostupná (sezóna sekce platí pro předplatné a volný přístup). */
+const sekceDostupna = `(c.available_from IS NULL OR c.available_from <= now())
+  AND (c.available_until IS NULL OR c.available_until > now())`;
+
+/**
+ * Účet čte sekci `c` díky placenému nároku nebo volné nabídce. Jednorázově koupená sekce
+ * (naroky.collection_id) zůstává natrvalo i po sezóně, předplatné a volný přístup se řídí dostupností sekce.
+ */
+export function narokSql(userParam: string): string {
+  if (!platbyRezim()) return "false";
+  return `(EXISTS (SELECT 1 FROM naroky n WHERE n.user_id = ${userParam} AND n.zkusebni = ${zkusebniSql()}
+      AND n.zruseno_at IS NULL AND (n.plati_do IS NULL OR n.plati_do > now())
+      AND (n.collection_id = c.id OR (n.collection_id IS NULL AND ${sekceDostupna}
+        AND EXISTS (SELECT 1 FROM nabidka_sekce ns WHERE ns.nabidka_id = n.nabidka_id AND ns.collection_id = c.id))))
+    OR (${sekceDostupna} AND EXISTS (SELECT 1 FROM nabidka_sekce ns JOIN nabidky o ON o.id = ns.nabidka_id
+      WHERE ns.collection_id = c.id AND o.obdobi = 'zdarma' AND o.zapnuto)))`;
+}
+
+/** Účet je hostem sekce `c`: pozváním, nebo nárokem. */
+export function hostSekceSql(userParam: string): string {
+  return `(EXISTS (SELECT 1 FROM collection_access ca WHERE ca.collection_id = c.id AND ca.user_id = ${userParam}
+    AND ${activeCollectionSql}) OR ${narokSql(userParam)})`;
+}
+
+/**
+ * Smí účet zakládat a upravovat vlastní recepty? Omezuje se jen, když je zapnuté předplatné s psaním.
+ * Účty a skupiny z doby před zapnutím (a skupiny správce) mají všechno jako dosud.
+ */
+export function smiPsatSql(userParam: string): string {
+  if (!platbyRezim()) return "true";
+  const z = zkusebniSql();
+  return `(NOT EXISTS (SELECT 1 FROM platby_start s CROSS JOIN nabidky o
+      WHERE s.zkusebni = ${z} AND o.zapnuto AND o.psani AND o.obdobi IN ('mesic','rok'))
+    OR EXISTS (SELECT 1 FROM "user" w, platby_start s WHERE s.zkusebni = ${z} AND w.id = ${userParam}
+      AND (w.is_admin OR w.created_at < s.plati_od))
+    OR EXISTS (SELECT 1 FROM group_members ja JOIN group_members v ON v.group_id = ja.group_id AND v.role = 'owner'
+      JOIN "user" w ON w.id = v.user_id JOIN platby_start s ON s.zkusebni = ${z}
+      WHERE ja.user_id = ${userParam} AND (w.is_admin OR w.created_at < s.plati_od))
+    OR EXISTS (SELECT 1 FROM naroky n JOIN nabidky o ON o.id = n.nabidka_id WHERE n.user_id = ${userParam}
+      AND n.zkusebni = ${z} AND o.psani AND n.zruseno_at IS NULL AND (n.plati_do IS NULL OR n.plati_do > now()))
+    OR EXISTS (SELECT 1 FROM nabidky o WHERE o.psani AND o.zapnuto AND o.obdobi = 'zdarma'))`;
+}
+
+export async function smiPsat(userId: string, db: Pick<typeof pool, "query"> = pool): Promise<boolean> {
+  if (!platbyRezim()) return true;
+  return Boolean((await db.query(`SELECT ${smiPsatSql("$1")} AS smi`, [userId])).rows[0]?.smi);
+}
+
 // Jen interní aliasy a zástupné parametry, nikdy hodnoty z požadavku.
 function collectionSql(recipeId: string, userParam: string) {
-  return `EXISTS (SELECT 1 FROM ${sectionSource} JOIN collection_access ca ON ca.collection_id=c.id
-    WHERE section_r.id = ${recipeId} AND ca.user_id = ${userParam} AND ${activeCollectionSql})`;
+  return `EXISTS (SELECT 1 FROM ${sectionSource}
+    WHERE section_r.id = ${recipeId} AND ${hostSekceSql(userParam)})`;
 }
 
 /** Oprávnění diváka k receptu včetně skupiny a sekcí. */
@@ -185,12 +242,12 @@ export async function getRecipeAccess(
   const res = await db.query(
     `SELECT EXISTS (SELECT 1 FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2) AS is_editor,
             (SELECT role FROM group_members WHERE group_id = $3 AND user_id = $2) AS group_role,
-            ${collectionSql("$1", "$2")} AS in_collection`,
+            ${collectionSql("$1", "$2")} AS in_collection, ${smiPsatSql("$2")} AS smi_psat`,
     [recipe.id, viewer.id, recipe.group_id]
   );
   const row = res.rows[0] ?? {};
   const isEditor = recipe.user_id !== viewer.id && Boolean(row.is_editor);
-  return computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection);
+  return computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection, row.smi_psat ?? true);
 }
 
 /** Je divák admin? (session nese jen id; příznak je v DB) */
@@ -209,7 +266,7 @@ export async function loadRecipeAccess(
     `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at,
             EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor,
             (SELECT m.role FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = $2) AS group_role,
-            ${collectionSql("r.id", "$2")} AS in_collection
+            ${collectionSql("r.id", "$2")} AS in_collection, ${smiPsatSql("$2")} AS smi_psat
      FROM recipes r WHERE r.id = $1`,
     [recipeId, viewer.id]
   );
@@ -223,7 +280,7 @@ export async function loadRecipeAccess(
     deleted_at: row.deleted_at,
   };
   const isEditor = row.user_id !== viewer.id && Boolean(row.is_editor);
-  return { recipe, access: computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection) };
+  return { recipe, access: computeRecipeAccess(recipe, viewer, isEditor, row.group_role ?? null, row.in_collection, row.smi_psat) };
 }
 
 /**
@@ -266,8 +323,8 @@ export function collectionCardSql(alias: string, userParam: string, adminParam: 
 /** visibleRecipeSql pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
 export function visibleRecipeCondition(userId: string): SQL {
   return sql`(${recipes.deleted_at} IS NULL AND (${recipes.user_id} = ${userId}
-    OR EXISTS (SELECT 1 FROM ${sql.raw(sectionSource)} JOIN collection_access ca ON ca.collection_id=c.id
-      WHERE section_r.id = ${recipes.id} AND ca.user_id = ${userId} AND ${sql.raw(activeCollectionSql)})
+    OR EXISTS (SELECT 1 FROM ${sql.raw(sectionSource)}
+      WHERE section_r.id = ${recipes.id} AND ${sql.join(hostSekceSql("$$").split("$$").map((kus) => sql.raw(kus)), sql`${userId}`)})
     OR EXISTS (SELECT 1 FROM recipe_editors re_vis WHERE re_vis.recipe_id = ${recipes.id} AND re_vis.user_id = ${userId})
     OR (${recipes.visibility} IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${recipes.group_id} AND gm_vis.user_id = ${userId}))))`;
 }
