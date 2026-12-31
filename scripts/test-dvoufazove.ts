@@ -32,13 +32,14 @@ const bearer = (r: Response) => r.headers.get("set-auth-token");
 const bezRelace = (r: Response) => !relace(r) && !bearer(r);
 const pokusy = new Set<string>();
 
-function post(cesta: string, data: object, cookies = "", lokalne = false) {
+function post(cesta: string, data: object, cookies = "", lokalne = false, origin = Boolean(cookies)) {
   const request = new Request(base + cesta, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      // Appka při přihlášení neposílá Origin ani cookie.
-      ...(cookies ? { Origin: base, Cookie: cookies } : {}),
+      // Appka při přihlášení neposílá Origin ani cookie; webový prohlížeč Origin posílá.
+      ...(origin || cookies ? { Origin: base } : {}),
+      ...(cookies ? { Cookie: cookies } : {}),
     },
     body: JSON.stringify(data),
   });
@@ -62,7 +63,7 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
     if (z.sablona === "dvoufazove" && z.to === email) zpravy.push(z.text + z.html);
   });
   const prihlas = (mailem = false, duvera = "") => mailem
-    ? post("/api/auth/sign-in/email", { email, password }, duvera)
+    ? post("/api/auth/sign-in/email", { email, password }, duvera, false, true)
     : post("/api/auth/sign-in/username", { username, password }, duvera);
   async function vyzva(mailem = false) {
     const pred = await pocetRelaci();
