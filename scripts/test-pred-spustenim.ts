@@ -25,3 +25,5 @@ for (const kdo of ["a".repeat(61), "Eva\nNová", "https://example.org", "a@b.cz"
   const mail = pozvanka("a@example.test", "https://example.test/pozvanka", { kdo, skupina: "Doma", platnostDni: 7 });
   assert.ok(mail.text.includes("Člen Receptáře"));
 }
+import manifest from "../package.json";
+assert.match(manifest.scripts.start, /-H 127\.0\.0\.1$/);
