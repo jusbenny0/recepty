@@ -246,6 +246,12 @@ async function integration() {
     check("host nezve", (await host(folder + "/pozvanky", "POST", {})).status === 404);
     check("host nemá data správy", (await (await host(folder)).json()).management === null);
     check("vlastník vytvoří veřejný odkaz", (await owner(recipe + "/share", "POST")).ok);
+    const url = (await (await owner(recipe)).json()).share.url;
+    check("editor mimo skupinu", (await owner(recipe+"/editors","POST",{user_id:c.id})).ok);
+    const editorDetail = await (await other(recipe)).json();
+    check("editor bez veřejné adresy", editorDetail.can_edit && editorDetail.share===null &&
+      !(await (await other("/recepty/"+r.id)).text()).includes(url));
+    await owner(recipe+"/editors","DELETE",{user_id:c.id});
     check("editor přidán", (await owner(recipe + "/editors", "POST", { user_id: b.id })).ok);
     const detail = await (await host(recipe)).json();
     check("host bez editorů, úprav a odkazu", detail.id === r.id && !detail.can_edit && !detail.can_delete && detail.editors.length === 0 && detail.share === null);

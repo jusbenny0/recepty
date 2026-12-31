@@ -136,7 +136,7 @@ export async function GET(
 
       // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
       const now = new Date();
-      const [cooking, prefs, share, editors, copiedFrom, myCopyId] = await Promise.all([
+      const [cooking, prefs, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
         getCookingInfo([id], session.user.id, now, undefined, client),
         getPreferences([id], session.user.id, client),
         access.viaCollectionOnly ? null : getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }, client),
@@ -153,7 +153,8 @@ export async function GET(
         sticky_notes: notes,
         cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
         my_preference: prefs.get(id) ?? null,
-        share,
+        share: access.canShare ? shareInfo : null,
+        can_revoke_share: !!shareInfo?.can_revoke,
         can_edit: access.canEdit,
         can_delete: access.canDelete,
         can_manage_editors: access.canManageEditors,

@@ -195,7 +195,9 @@ export default async function RecipeDetailPage({
       getCopiedFrom(recipe, viewer, client),
       getMyCopyId(id, session.user.id, client),
     ]);
-    const share = shareInfo ? { ...shareInfo, qr_svg: await qrSvg(shareInfo.url) } : null;
+    const share = access.canShare && shareInfo
+      ? { ...shareInfo, qr_svg: await qrSvg(shareInfo.url) }
+      : shareInfo?.can_revoke ? { can_revoke: true, url: null } : null;
     const siteHost = new URL(resolveAuthBaseUrl()).host;
 
     return (
