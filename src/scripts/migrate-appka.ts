@@ -222,6 +222,11 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
       revoked_at timestamptz,
       access_days integer CONSTRAINT collection_invites_days_check CHECK (access_days BETWEEN 1 AND 36500)
     );
+    CREATE TABLE IF NOT EXISTS collection_invite_users (
+      invite_id integer NOT NULL REFERENCES collection_invites(id) ON DELETE CASCADE,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      PRIMARY KEY (invite_id, user_id)
+    );
     CREATE INDEX IF NOT EXISTS idx_collection_invites_collection ON collection_invites (collection_id);
   `);
   // API i kopie ukládají tagKeys. Sjednotíme i staré varianty před porovnáváním v SQL.

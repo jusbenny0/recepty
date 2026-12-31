@@ -292,6 +292,12 @@ async function integration() {
     const another = await create(owner);
     const second = `/api/sekce/${another.id}`;
     check("stejný recept ve druhé sekci", (await assign(another.tag,[r.id])).ok);
+    const repeated = await link(2, 2, second);
+    const expiry = async () => (await pool.query("SELECT expires_at::text AS until FROM collection_access WHERE collection_id=$1 AND user_id=$2",[another.id,guest.id])).rows[0].until;
+    check("první použití", (await repeated.accept(host)).ok);
+    const until = await expiry();
+    check("opakování neprodlouží přístup", (await repeated.accept(host)).ok && await expiry()===until);
+    check("jedno použití na účet", (await pool.query("SELECT uses FROM collection_invites WHERE id=$1",[repeated.id])).rows[0].uses===1);
     const single = await link(10, 1, second);
     const results = await Promise.all([single.accept(member), single.accept(other)]);
     check("souběh jednorázového odkazu", results.filter(res => res.ok).length === 1);

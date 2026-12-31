@@ -139,10 +139,11 @@ export async function createCollectionInvite(c: PoolClient, id: number, actor: s
   return { id: res.rows[0].id, token };
 }
 
-const inviteQuery = `SELECT i.id, i.collection_id, i.created_by, i.access_days, c.name, c.available_until
+const validInvite = `SELECT i.id, i.uses, i.max_uses, i.collection_id, i.created_by, i.access_days, c.name, c.available_until
   FROM collection_invites i JOIN collections c ON c.id = i.collection_id
   WHERE i.token_hash = $1 AND i.revoked_at IS NULL AND i.expires_at > now()
-    AND i.uses < i.max_uses AND (c.available_until IS NULL OR c.available_until > now())`;
+    AND (c.available_until IS NULL OR c.available_until > now())`;
+const inviteQuery = validInvite + " AND i.uses < i.max_uses";
 
 export async function previewCollectionInvite(token: string) {
   if (!isTokenShape(token)) return null;
@@ -160,11 +161,14 @@ export async function acceptCollectionInvite(token: string, userId: string) {
     if (!section) throw unavailable();
     await c.query("SELECT id FROM collection_invites WHERE token_hash=$1 AND collection_id=$2 FOR UPDATE", [hash, section.id]);
     const inv = (await c.query(`SELECT valid.*, statement_timestamp()::text AS accepted
-      FROM (${inviteQuery.replaceAll("now()", "statement_timestamp()")}) valid WHERE collection_id=$2`,
+      FROM (${validInvite.replaceAll("now()", "statement_timestamp()")}) valid WHERE collection_id=$2`,
       [hash, section.id])).rows[0];
     if (!inv) throw unavailable();
     const u = await c.query('SELECT email_verified FROM "user" WHERE id = $1', [userId]);
     if (!u.rows[0]?.email_verified) throw new SkupinaChyba(403, "email", "Nejdřív potvrďte e-mail v Mém účtu.");
+    const used = await c.query("SELECT 1 FROM collection_invite_users WHERE invite_id=$1 AND user_id=$2", [inv.id,userId]);
+    if (used.rowCount) return { id: inv.collection_id };
+    if (inv.uses >= inv.max_uses) throw unavailable();
     // NULL je bez konce. I souběžné přijetí různých pozvánek smí přístup jen prodloužit.
     const grant = await c.query(
       `INSERT INTO collection_access (collection_id, user_id, added_by, expires_at)
@@ -174,7 +178,10 @@ export async function acceptCollectionInvite(token: string, userId: string) {
          WHERE collection_access.expires_at IS NOT NULL
            AND (excluded.expires_at IS NULL OR excluded.expires_at > collection_access.expires_at)`,
       [inv.collection_id, userId, inv.created_by, inv.access_days, inv.accepted]);
-    if (grant.rowCount) await c.query("UPDATE collection_invites SET uses = uses + 1 WHERE id = $1", [inv.id]);
+    if (grant.rowCount) {
+      await c.query("INSERT INTO collection_invite_users(invite_id,user_id) VALUES ($1,$2)", [inv.id,userId]);
+      await c.query("UPDATE collection_invites SET uses = uses + 1 WHERE id = $1", [inv.id]);
+    }
     return { id: inv.collection_id };
   });
 }
