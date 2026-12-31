@@ -25,13 +25,16 @@ export interface Sekce {
 const managerSql = "(c.owner_id = $1 OR $2::boolean)";
 export async function listCollections(viewer: AccessViewer, id?: number) {
   const res = await pool.query<Sekce>(
-    `SELECT c.id, CASE WHEN ${managerSql} THEN c.owner_id END AS managed_owner, c.name, c.description, c.available_from, c.available_until,
+    `SELECT c.id, CASE WHEN ${managerSql} THEN c.owner_id END AS managed_owner,
+            CASE WHEN ${managerSql} OR (${activeCollectionSql}) THEN c.name ELSE 'Sekce' END AS name,
+            CASE WHEN ${managerSql} OR (${activeCollectionSql}) THEN c.description ELSE '' END AS description,
+            c.available_from, c.available_until,
             least(c.available_until, ca.expires_at) AS until,
             ${managerSql} AS manager, (${activeCollectionSql}) AS active,
             coalesce(least(c.available_until, ca.expires_at) <= now(), false) AS ended
      FROM collections c LEFT JOIN collection_access ca ON ca.collection_id = c.id AND ca.user_id = $1
      WHERE (${managerSql} OR ca.user_id IS NOT NULL) AND ($3::int IS NULL OR c.id = $3)
-     ORDER BY lower(c.name), c.id`, [viewer.id, !!viewer.isAdmin, id ?? null]
+     ORDER BY name, c.id`, [viewer.id, !!viewer.isAdmin, id ?? null]
   );
   return res.rows;
 }

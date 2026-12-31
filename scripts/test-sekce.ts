@@ -272,6 +272,10 @@ async function integration() {
     await pool.query("UPDATE collection_access SET expires_at = now() WHERE collection_id = $1", [id]);
     await invisible(host);
     check("nelze vrátit vaření", (await host(`/api/decisions/${cook.id}`, "DELETE")).status === 404);
+    await pool.query("UPDATE collections SET name='NovyNazevSekce', description='NovyPopisSekce' WHERE id=$1",[id]);
+    const inactive = await (await host("/api/sekce")).text();
+    check("neaktivní přístup bez nových údajů", !inactive.includes("NovyNazevSekce") && !inactive.includes("NovyPopisSekce"));
+    check("správce dál vidí popis", (await (await owner("/api/sekce")).text()).includes("NovyPopisSekce"));
     const expired = await (await host(`/sekce/${id}`)).text();
     check("vypršení bez receptů", expired.includes("Přístup do této sekce skončil.") && !expired.includes(title));
     await pool.query("UPDATE recipe_variations SET created_by=$1, instructions_override='NovyPostupVlastnika' WHERE recipe_id=$2 AND photo_key=$3", [guest.id, r.id, variation]);
