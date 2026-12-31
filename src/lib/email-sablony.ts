@@ -4,7 +4,7 @@
  * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
  */
 
-export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet";
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet" | "dvoufazove";
 
 export interface EmailZprava {
   sablona: NazevSablony;
@@ -179,4 +179,14 @@ export function uzMateUcet(to: string, odkaz: string): EmailZprava {
     tlacitko: "Zapomenuté heslo",
     odkaz,
   });
+}
+
+/** Bez přihlašovacích údajů a bez odkazů s tokenem. */
+export function dvoufazove(to: string, zmena: "zapnuto" | "vypnuto" | "spravce"): EmailZprava {
+  const subject = zmena === "zapnuto" ? "Dvoufázové přihlášení je zapnuté" : "Dvoufázové přihlášení je vypnuté";
+  const text = [
+    zmena === "spravce" ? "Správce vypnul dvoufázové přihlášení k vašemu účtu v Receptáři." : `Receptář: ${subject}.`,
+    "Pokud jste o změnu nežádali, ihned kontaktujte správce a změňte si heslo.",
+  ].join("\n\n");
+  return { sablona: "dvoufazove", to, subject, text, html: `<p>${escapeHtml(text).replace("\n\n", "</p><p>")}</p>`, odkaz: "" };
 }
