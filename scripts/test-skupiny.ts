@@ -289,6 +289,12 @@ async function testApi() {
   check("stránka: název skupiny, Přihlásit se, návrat", pg.text.includes("T5 Chata") && pg.text.includes("Přihlásit se a přijmout") && pg.text.includes(`navrat=${encodeURIComponent(`/pozvanka/${tok}`)}`.replace(/&/g, "&amp;")));
   check("stránka: registrace zatím není", pg.text.includes("Zakládat si ho sami zatím nejde"));
   eq("stránka: Referrer-Policy no-referrer, no-store", [pg.headers.get("referrer-policy"), pg.headers.get("cache-control")?.includes("no-store")], ["no-referrer", true]);
+  await pool.query("UPDATE group_members SET role = 'member' WHERE group_id = $1 AND user_id = $2", [chata, a.id]);
+  try {
+    eq("pozvánka po ztrátě role", (await api(b, "POST", `/api/pozvanky/${tok}/prijmout`)).status, 410);
+  } finally {
+    await pool.query("UPDATE group_members SET role = 'owner' WHERE group_id = $1 AND user_id = $2", [chata, a.id]);
+  }
   eq("náhled nic nespotřeboval", await n(pool, `SELECT uses n FROM group_invites WHERE token_hash = $1`, [sha(tok)]), 0);
   r = await api(b, "POST", `/api/pozvanky/${tok}/prijmout`);
   eq("b přijme", [r.status, r.json?.groupId, r.json?.uzClenem], [200, chata, false]);
