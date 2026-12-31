@@ -39,6 +39,14 @@ async function test({ a, b, c }: Record<string, Ucet>) {
     await prihlas("email", { email: `${b.username}@recepty.local`, password: b.password, username: a.username }, adresa), 200);
   eq("cizí dvojice zůstala zamčená", await prihlas("username", { username: a.username, password: a.password }, adresa), 429);
   eq("jiný účet ze stejné IP dál funguje", await prihlas("username", { username: c.username, password: c.password }, adresa), 200);
+  // Strop účtu z mnoha IP: majitele s čistou IP nezamkne, IP s chybou už ano.
+  for (let i = 0; i < 30; i++) await prihlas("username", { username: c.username, password: "spatne-heslo" });
+  eq("po cizích chybách se majitel přihlásí", await prihlas("username", { username: c.username, password: c.password }), 200);
+  const cizi = ip();
+  eq("nová IP má jeden pokus", await prihlas("username", { username: c.username, password: "spatne-heslo" }, cizi), 401);
+  eq("druhý už ne", await prihlas("username", { username: c.username, password: "spatne-heslo" }, cizi), 429);
+  eq("velmi dlouhý údaj se odmítne bez chyby serveru",
+    (await prihlas("username", { username: "x".repeat(100_000), password: "spatne-heslo" })) < 500, true);
 }
 
 async function main() {

@@ -8,15 +8,24 @@ import { ulozeneVazby } from "../src/lib/vazby-kroku";
 assert.equal(cleanIngredient({ name: "sůl", unit: [] }), null);
 assert.deepEqual(ulozeneSuroviny([null, { name: 7 }, { name: "sůl" }]), [{ name: "sůl", amount: "", unit: "" }]);
 assert.equal(ulozeneVazby({ version: 1, steps: [null] }), null);
-import { smiPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "../src/lib/prihlaseni-limit";
+import { chceCaptchu, smiPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "../src/lib/prihlaseni-limit";
+import { MAX_KLICU, pocetKlicu } from "../src/lib/limit";
 for (let i = 0; i < 10; i++) zaznamenejChybu("Eva", "A", 0);
 assert.ok(!smiPrihlaseni("eva", "A", 1));
 assert.ok(smiPrihlaseni("eva", "B", 1));
 for (let i = 0; i < 20; i++) zaznamenejChybu("eva", String(i), 0);
-assert.ok(!smiPrihlaseni("eva", "B", 1));
+// Cizí chyby nezamknou IP, ze které zatím žádná nepřišla; po jedné vlastní už ano.
+assert.ok(smiPrihlaseni("eva", "B", 1));
+assert.ok(!chceCaptchu("eva", "B", 1));
+assert.ok(!smiPrihlaseni("eva", "0", 1));
+zaznamenejChybu("eva", "C", 1);
+assert.ok(!smiPrihlaseni("eva", "C", 2));
+assert.ok(chceCaptchu("eva", "C", 2));
 assert.ok(smiPrihlaseni("eva", "B", 900000));
 zaznamenejUspech("eva", "A");
-assert.ok(!smiPrihlaseni("eva", "A", 1), "chyby na účtu odjinud úspěch nesmaže");
+assert.ok(smiPrihlaseni("eva", "A", 1));
+zaznamenejChybu("eva", "A", 1);
+assert.ok(!smiPrihlaseni("eva", "A", 2), "chyby na účtu odjinud úspěch nesmaže");
 import { identifikatorPrihlaseni } from "../src/lib/prihlaseni-limit";
 assert.equal(identifikatorPrihlaseni("/sign-in/email", { email: " Eva@X.cz ", username: "jina" }), "eva@x.cz");
 assert.equal(identifikatorPrihlaseni("/sign-in/username", { username: "Eva", email: "jina@x.cz" }), "eva");
@@ -29,6 +38,8 @@ for (const kdo of ["a".repeat(61), "Eva\nNová", "https://example.org", "a@b.cz"
   const mail = pozvanka("a@example.test", "https://example.test/pozvanka", { kdo, skupina: "Doma", platnostDni: 7 });
   assert.ok(mail.text.includes("Člen Receptáře"));
 }
+for (let i = 0; i < MAX_KLICU; i++) zaznamenejChybu("x".repeat(500) + i, "D", 5);
+assert.ok(pocetKlicu() <= MAX_KLICU);
 import manifest from "../package.json";
 assert.match(manifest.scripts.start, /-H 127\.0\.0\.1$/);
 import { checkTrustedOrigin } from "../src/lib/auth-origins";

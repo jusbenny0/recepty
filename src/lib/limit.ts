@@ -32,6 +32,8 @@ export const LIMITY = {
 } satisfies Record<string, Limit>;
 
 const zasahy = new Map<string, number[]>();
+/** Pevná mez paměti: po překročení se zahodí prošlé a pak nejdéle nezapsané klíče. */
+export const MAX_KLICU = 50_000;
 
 function cerstve(klic: string, oknoMs: number, now: number): number[] {
   return (zasahy.get(klic) ?? []).filter((t) => now - t < oknoMs);
@@ -50,8 +52,9 @@ export function povolit(klic: string, limit: Limit, now = Date.now()): boolean {
     return false;
   }
   recent.push(now);
+  zasahy.delete(klic); // zapsaný klíč na konec pořadí
   zasahy.set(klic, recent);
-  if (zasahy.size > 10_000) uklid(now);
+  if (zasahy.size > MAX_KLICU) uklid(now);
   return true;
 }
 
@@ -65,7 +68,14 @@ function uklid(now: number) {
   for (const [klic, casy] of zasahy) {
     if (casy.every((t) => now - t >= DEN)) zasahy.delete(klic);
   }
+  // Uvolnit desetinu najednou, ať se celá mapa neprochází při každém dalším zápisu.
+  for (const klic of zasahy.keys()) {
+    if (zasahy.size <= MAX_KLICU * 0.9) break;
+    zasahy.delete(klic);
+  }
 }
+
+export const pocetKlicu = () => zasahy.size;
 
 /** Jen pro testy ve stejném procesu. */
 export function vynulujLimityProTesty(): void {

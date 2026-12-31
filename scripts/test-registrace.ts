@@ -363,7 +363,8 @@ async function testZapnuto(fix: Fix) {
       });
     const prvni: number[] = [];
     for (let i = 0; i < 5; i++) prvni.push((await zkus("spatne-heslo")).status);
-    eq("5 chyb → 401", prvni, [401, 401, 401, 401, 401]);
+    // Účet už má jednu chybu odjinud (přihlášení před ověřením), úspěch z jiné IP ji nemaže.
+    eq("4 chyby → 401, pátá už chce captchu", prvni, [401, 401, 401, 401, 403]);
     const sesty = await zkus(heslo);
     eq("6. pokus bez captchy → 403 CAPTCHA_REQUIRED", [sesty.status, sesty.json?.code], [403, "CAPTCHA_REQUIRED"]);
     eq("6. pokus se špatnou captchou → 403", (await zkus(heslo, "spatny")).status, 403);
@@ -371,6 +372,15 @@ async function testZapnuto(fix: Fix) {
     eq("po úspěchu z jiné IP bez captchy → 200", (await prihlasJmenem(fix.users.a)).status, 200);
     const jinaIp = await req("POST", "/api/auth/sign-in/email", { body: { email, password: heslo }, headers: { Origin: BASE, "CF-Connecting-IP": ip() } });
     eq("účet po úspěchu z jiné IP bez captchy → 200", jinaIp.status, 200);
+    // Pole navíc captchu neobejde: rozhoduje údaj podle cesty.
+    const sNavic = ip();
+    const zkusNavic = (i: number) =>
+      req("POST", "/api/auth/sign-in/email", {
+        body: { email, password: "spatne-heslo", username: `nahodne${i}` },
+        headers: { Origin: BASE, "CF-Connecting-IP": sNavic },
+      });
+    eq("první chyba z IP s polem navíc", (await zkusNavic(0)).status, 401);
+    eq("účet s 5 a více chybami chce captchu i s polem navíc", (await zkusNavic(1)).json?.code, "CAPTCHA_REQUIRED");
 
     console.log("== zapomenuté heslo s Turnstile");
     eq("bez tokenu → 403", (await req("POST", "/api/zapomenute-heslo", { body: { identifikator: email }, headers: { "CF-Connecting-IP": ip() } })).status, 403);
