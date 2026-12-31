@@ -3,7 +3,7 @@ import { zobrazovaneJmeno, zarizeni, predplatneDostupne } from "../src/lib/nasta
 import { bezpecnyNavrat } from "../src/lib/navrat";
 import { GET } from "../src/app/ucet/route";
 
-for (const input of ["", " ", "…", "x".repeat(61), "<b>Jméno</b>", "a\nb", "j\u202em", {}, null]) {
+for (const input of ["", " ", "…", "odkaz.test", "www.test", "x".repeat(61), "<b>Jméno</b>", "a\nb", "j\u202em", {}, null]) {
   assert.equal(zobrazovaneJmeno(input), null);
 }
 assert.equal(zobrazovaneJmeno("  Žluťoučký  kůň-2 "), "Žluťoučký kůň-2");

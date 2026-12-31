@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronRight, Ellipsis, GripVertical, Plus, Share2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 import type { Tag } from "@/lib/stitky";
 import { AddRecipes, grid, Panel, type Props, selectClass, Tile, useTagAction } from "./RecipeSelection";
 
@@ -15,13 +15,9 @@ function countLabel(n: number) {
 }
 
 function HomeSwitch({ tag, change }: { tag: Tag; change: () => void }) {
-  return <button role="switch" aria-checked={tag.je_sekce} aria-label={`Na hlavní stránce · ${tag.name}`}
-    onClick={change} className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm text-ink-2">
-    <span className={cn("flex h-6 w-11 rounded-full p-1", tag.je_sekce ? "justify-end bg-green" : "bg-line")}>
-      <span className="size-4 rounded-full bg-wash"/>
-    </span>
+  return <Switch checked={tag.je_sekce} label={`Na hlavní stránce · ${tag.name}`} onChange={change}>
     Na hlavní stránce
-  </button>;
+  </Switch>;
 }
 
 function Handle({ index, name, move, menu }: {

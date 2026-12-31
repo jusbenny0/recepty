@@ -34,6 +34,7 @@ interface RecipeFormProps {
     servings?: number;
     is_favorite?: boolean;
     visibility?: string;
+    user_id?: string | null;
   };
   /** Štítky vlastníka, včetně dosud nepoužitých. */
   existingTags?: { key:string; name:string; guests:number; collection:number | null }[];
@@ -113,8 +114,9 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [groupId, setGroupId] = useState<number | null>(
     groups.find((g) => g.id === initialGroupId)?.id ?? groups[0]?.id ?? null
   );
-  const warnings = existingTags.filter(t => visibility === "group" && t.collection && tags.includes(t.key)
+  const sharedTags = (available: typeof existingTags) => available.filter(t => visibility === "group" && t.collection && tags.includes(t.key)
     && (initialData?.visibility === "private" || !tagKeys(initialData?.tags).includes(t.key)));
+  const warnings = sharedTags(existingTags);
   const multiGroup = groups.length > 1;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? groups[0]?.name ?? null;
   const [photos, setPhotos] = useState<PhotoItem[]>(() => (initialData?.photos ?? []).map((f) => ulozenaFotka(f.photo_key)));
@@ -332,10 +334,11 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
 
     if (preparingPhotos) return;
-    if (warnings.length && !window.confirm([
+    const confirmSharing = (items: typeof existingTags) => window.confirm([
       "Přidat recept do sdílených sekcí?",
-      ...warnings.map(t => `${t.name} · počet hostů ${t.guests}`),
-    ].join("\n"))) return;
+      ...items.map(t => `${t.name} · počet hostů ${t.guests}`),
+    ].join("\n"));
+    if (warnings.length && !confirmSharing(warnings)) return;
     setIsSubmitting(true);
 
     try {
@@ -371,19 +374,32 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       const method = isEditing ? "PATCH" : "POST";
 
       if (!isEditing) formData.append("pokus", pokus);
-      let res = await fetch(url, {
-        method,
-        body: formData,
-      });
+      const save = async (endpoint: string, method: string) => {
+        let response = await fetch(endpoint, { method, body: formData });
+        while (response.status === 409 && canChangeVisibility) {
+          router.refresh();
+          const owner = initialData?.user_id;
+          const latest = await fetch(owner ? `/api/stitky?owner=${encodeURIComponent(owner)}` : "/api/stitky", { cache: "no-store" });
+          if (!latest.ok) break;
+          const current = sharedTags(await latest.json());
+          if (!current.length) break;
+          if (!confirmSharing(current)) return null;
+          formData.set("confirmedGuests", JSON.stringify(Object.fromEntries(current.map(t => [t.key, t.guests]))));
+          response = await fetch(endpoint, { method, body: formData });
+        }
+        return response;
+      };
+      let res = await save(url, method);
+      if (!res) return;
       // 200 u nového receptu = už ho uložil dřívější pokus, doplní se jen mezitím upravený text
       if (!isEditing && res.status === 200) {
         const { id } = await res.json();
         setSavedId(id);
-        res = await fetch(`/api/recipes/${id}`, { method: "PATCH", body: formData });
+        res = await save(`/api/recipes/${id}`, "PATCH");
+        if (!res) return;
       }
 
       if (!res.ok) {
-        if (res.status === 409) router.refresh();
         throw new Error(await chybaZOdpovedi(res, "Při ukládání receptu došlo k chybě."));
       }
       const data = await res.json();

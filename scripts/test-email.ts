@@ -392,7 +392,8 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
     body: JSON.stringify({ newEmail: NOVY_A }),
   });
   eq("chybí heslo", (await bezHesla.json()).code, "CURRENT_PASSWORD_REQUIRED");
-  for (const currentPassword of ["chybne-heslo"]) {
+  {
+    const currentPassword = "chybne-heslo";
     const chyba = await fetch(`${BASE}/api/auth/change-email`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },

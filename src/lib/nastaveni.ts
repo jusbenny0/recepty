@@ -2,8 +2,8 @@ import { pool } from "@/db";
 import { activeCollectionSql, visibleRecipeSql } from "@/lib/recipe-access";
 import { zarizeni } from "@/lib/nastaveni-hodnoty";
 
-export async function nastaveniUctu(id: string) {
-  const { rows } = await pool.query<{
+export async function nastaveniUctu(id: string, client: Pick<typeof pool, "query"> = pool) {
+  const { rows } = await client.query<{
     servings: number; group_id: number | null; keep_awake: boolean; timer_sound: boolean;
     invite_emails: boolean; photo_version: string | null;
   }>(`SELECT coalesce(s.servings, 4) AS servings, m.group_id,

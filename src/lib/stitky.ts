@@ -152,10 +152,11 @@ export async function confirmedSharing(db: Pick<typeof pool, "query">, owner: st
 async function confirmedAudience(db: Pick<typeof pool, "query">, owner: string, added: string[], raw: unknown) {
   await db.query(`SELECT c.id FROM collections c JOIN tags t ON t.id=c.tag_id
     WHERE c.owner_id=$1 AND t.owner_id=$1 AND t.key=ANY($2::text[]) ORDER BY c.id FOR UPDATE OF c`, [owner, added]);
-  const { rows } = await db.query(`SELECT t.key,count(*)::int AS guests FROM tags t
+  const { rows } = await db.query(`SELECT t.key,count(ca.user_id)::int AS guests FROM tags t
     JOIN collections c ON c.tag_id=t.id AND c.owner_id=t.owner_id
-    JOIN collection_access ca ON ca.collection_id=c.id AND ca.user_id<>t.owner_id
-    WHERE t.owner_id=$1 AND t.key=ANY($2::text[]) AND ${activeCollectionSql.replaceAll("now()", "statement_timestamp()")}
+    LEFT JOIN collection_access ca ON ca.collection_id=c.id AND ca.user_id<>t.owner_id
+      AND ${activeCollectionSql.replaceAll("now()", "statement_timestamp()")}
+    WHERE t.owner_id=$1 AND t.key=ANY($2::text[])
     GROUP BY t.key`, [owner, added]);
   if (!rows.length) return true;
   let counts = raw;

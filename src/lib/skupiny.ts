@@ -262,7 +262,6 @@ export async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 
 /** Název skupiny: bez řídicích znaků, mezery srovnané, 1–80 znaků. */
 export function cleanGroupName(raw: unknown): string {
-  // eslint-disable-next-line no-control-regex
   const name = String(raw ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!name) throw new SkupinaChyba(400, "bad_request", "Napište název skupiny.");
   if (name.length > 80) throw new SkupinaChyba(400, "bad_request", "Název skupiny může mít nejvýš 80 znaků.");

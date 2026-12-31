@@ -155,6 +155,7 @@ async function integration() {
       const path = new URL(inv.odkaz).pathname;
       return { id: inv.id as number, path, token: path.split("/").pop()!, accept: (who: Call) => who(`/api${path}/prijmout`, "POST") };
     };
+    check("sekce bez hostů odmítne starý počet", (await change({action:"assign",id:tag,add:[r.id],remove:[],confirm:true,confirmedGuests:{"sekce 1":1}})).status===409);
     check("hromadné přiřazení", (await assign(tag,[r.id,gulas.id])).ok && (await list()).find(t=>t.id===tag)?.count===2);
     check("cizí recept nelze přidat", (await assign(tag,[priv.id])).status===404);
     check("sekce vlastníka", (await visibleSections(a.id)).find(t=>t.id===tag)?.ids.length===2);

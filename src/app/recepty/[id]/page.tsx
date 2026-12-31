@@ -184,7 +184,7 @@ export default async function RecipeDetailPage({
     // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
     const now = new Date();
     const [prefs, cookingMap, todayRes, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
-      nastaveniUctu(session.user.id),
+      nastaveniUctu(session.user.id, client),
       getCookingInfo([id], session.user.id, now, undefined, client),
       client.query(
         `SELECT id FROM recipe_decisions

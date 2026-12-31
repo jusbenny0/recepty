@@ -9,7 +9,7 @@ export function Prepinac({ akce, nazev, zapnuto }: {
   akce: "obrazovka" | "zvuk" | "pozvanky"; nazev: string; zapnuto: boolean;
 }) {
   return <Uprava nazev={nazev} hodnota={zapnuto ? "Zapnuto" : "Vypnuto"}
-    akce={zapnuto ? "Vypnout" : "Zapnout"} proved={() => uloz({ akce, hodnota: !zapnuto })} />;
+    prepinac={zapnuto} proved={() => uloz({ akce, hodnota: !zapnuto })} />;
 }
 
 export function Vareni({ porce, skupina, skupiny, obrazovka, zvuk }: {

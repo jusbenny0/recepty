@@ -24,20 +24,34 @@ export function useTagAction(owner: string) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
 
-  function run(work: (post: (action: string, data: object, question?: string) => Promise<number>) => Promise<void>) {
+  function run(work: (post: (action: string, data: Record<string, unknown>, question?: string) => Promise<number>) => Promise<void>) {
     setError("");
     start(async () => {
       let changed = false;
       try {
         await work(async (action, data, question) => {
           if (question && !window.confirm(question)) throw new Error("");
-          const result = await volejApi<{id: number}>("POST", "/api/stitky", {
+          const send = () => volejApi<{id: number}>("POST", "/api/stitky", {
             owner, action, ...data, confirm: !!question,
           });
-          if (!result.ok) {
-            if (result.status === 409) router.refresh();
-            throw new Error(result.error);
+          let result = await send();
+          while (!result.ok && result.status === 409 && (action === "assign" || action === "merge")) {
+            router.refresh();
+            const latest = await volejApi<Tag[]>("GET", `/api/stitky?owner=${encodeURIComponent(owner)}`);
+            if (!latest.ok) throw new Error(latest.error);
+            const target = latest.data.find(t => t.id === (data.target ?? data.id));
+            if (!target) break;
+            const source = latest.data.find(t => t.id === data.id);
+            if (!source) break;
+            const prompt = action === "merge"
+              ? `Sloučit „${source.name}“ do „${target.name}“? Sdílení původní sekce zanikne.`
+              : `Přidat vybrané recepty do „${target.name}“? Recepty „Jen já“ se nesdílejí.`;
+            question = `${prompt} Počet hostů sekce je ${target.guests}.`;
+            if (!window.confirm(question)) throw new Error("");
+            data = {...data, confirmedGuests:{[target.key]:target.guests}};
+            result = await send();
           }
+          if (!result.ok) throw new Error(result.error);
           changed = true;
           return result.data.id;
         });

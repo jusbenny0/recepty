@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { chybaZOdpovedi } from "@/lib/pripravit-fotku";
 import { Radek } from "./Radky";
@@ -41,11 +42,12 @@ interface Props {
   children?: ReactNode;
   proved: (form: FormData) => Promise<string | null>;
   obnovit?: boolean;
+  prepinac?: boolean;
   nebezpeci?: boolean;
 }
 
 export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit", hotovo = "Uloženo.",
-  children, proved, obnovit = true, nebezpeci = false }: Props) {
+  children, proved, prepinac, obnovit = true, nebezpeci = false }: Props) {
   const [otevreno, otevrit] = useState(false);
   const [chyba, nastavChybu] = useState("");
   const [zprava, oznam] = useState("");
@@ -89,7 +91,9 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
 
   return (
     <div>
-      <Radek nazev={nazev} akce={!otevreno && (
+      <Radek nazev={nazev} akce={prepinac !== undefined && typeof nazev === "string"
+        ? <Switch checked={prepinac} label={nazev} disabled={ceka} onChange={() => odeslat(new FormData())}/>
+        : !otevreno && (
         <Button ref={tlacitko} type="button" variant="link" size="sm" className="h-auto max-w-full whitespace-nowrap px-0"
           disabled={ceka} aria-expanded={children ? otevreno : undefined} aria-controls={children ? id : undefined}
           aria-label={typeof nazev === "string" ? `${akce} – ${nazev}` : undefined}
