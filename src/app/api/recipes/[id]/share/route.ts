@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { NO_STORE, apiError, badRequest, notFound, parseId, requireApiUser, serverError } from "@/lib/appka-api";
-import { createShare, getActiveShare, revokeShare, shareUrl } from "@/lib/shares";
+import { createShare, getUnrevokedShare, revokeShare, shareUrl } from "@/lib/shares";
 import { qrSvg } from "@/lib/qr";
 import { loadRecipeAccess } from "@/lib/recipe-access";
 
@@ -48,7 +48,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     if (!loaded || !loaded.access.canView) return notFound();
     if (loaded.access.viaCollectionOnly) return apiError(403, "forbidden", "Odkaz nemůžete zrušit.");
     const isOwner = loaded.access.isOwner;
-    const active = await getActiveShare(id);
+    const active = await getUnrevokedShare(id);
     if (!active) return NextResponse.json({ ok: true }, { headers: NO_STORE }); // opakované volání
     if (!isOwner && !user.isAdmin && active.created_by !== user.id) {
       return apiError(403, "forbidden", "Odkaz může zrušit jen ten, kdo ho vytvořil, autor receptu nebo správce.");

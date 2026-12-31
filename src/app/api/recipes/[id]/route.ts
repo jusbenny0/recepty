@@ -12,6 +12,7 @@ import { processAndSavePhoto, deletePhotoFile } from "@/lib/photos";
 import { CHYBA_MISTO, kontrolaFotky, kontrolaTextuReceptu, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
 import { uklidFotky, moveToTrash, purgeExpiredQuietly, TRASH_DAYS } from "@/lib/trash";
 import { CHYBA_CIZI_FOTKA, listPhotos, parseUpravaFotek, seZamkem, usporadejFotky, zastupnyObrazek } from "@/lib/recipe-photos";
+import { revokeShare } from "@/lib/shares";
 import { cleanIngredient, ulozeneSuroviny } from "@/lib/suroviny-vstup";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
@@ -508,6 +509,8 @@ export async function PATCH(
           updateData.step_ingredients = srovnejSKroky(prepsane, parseInstructionSteps(recept.instructions), kroky);
         }
         await tx.update(recipes).set(updateData).where(eq(recipes.id, id));
+        // Přepnutí na „Jen já“ odkaz zruší natrvalo; u starších soukromých receptů se nesmí probudit ani po návratu.
+        if (updateData.visibility && [updateData.visibility, recept.visibility].includes("private")) await revokeShare(id, c);
         if (upravaFotek) {
           const usporadano = await usporadejFotky(c, id, upravaFotek, zastupny);
           if (!usporadano) throw new Odmitnuto(NextResponse.json({ error: CHYBA_CIZI_FOTKA }, { status: 400 }));

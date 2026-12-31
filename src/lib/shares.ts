@@ -73,9 +73,15 @@ export async function createShare(recipeId: number, userId: string): Promise<{ t
   return { token: again.token, created: false };
 }
 
-/** Zruší platný odkaz (nastaví revoked_at). Vrací, jestli nějaký byl. */
-export async function revokeShare(recipeId: number): Promise<boolean> {
-  const res = await pool.query(
+/** Nezrušený odkaz, i když zrovna neplatí (autor odešel ze skupiny): i ten musí jít zrušit. */
+export async function getUnrevokedShare(recipeId: number): Promise<{ created_by: string | null } | null> {
+  const res = await pool.query(`SELECT created_by FROM recipe_shares WHERE recipe_id = $1 AND revoked_at IS NULL LIMIT 1`, [recipeId]);
+  return res.rows[0] ?? null;
+}
+
+/** Zruší odkaz (nastaví revoked_at). Vrací, jestli nějaký byl. */
+export async function revokeShare(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<boolean> {
+  const res = await client.query(
     `UPDATE recipe_shares SET revoked_at = now() WHERE recipe_id = $1 AND revoked_at IS NULL`,
     [recipeId]
   );

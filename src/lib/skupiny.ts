@@ -328,6 +328,8 @@ async function deleteGroupTx(c: PoolClient, groupId: number, actorId: string): P
   // recepty bez autora (účet smazán, O2) by po smazání skupiny neviděl nikdo: dostane je ten, kdo skupinu maže
   await c.query(`UPDATE recipes SET user_id = $2 WHERE group_id = $1 AND user_id IS NULL`, [groupId, actorId]);
   // všechny recepty skupiny (i v Koši, ať se po obnovení nevrátí do neexistující skupiny) → soukromé u autorů
+  await c.query(`UPDATE recipe_shares SET revoked_at = now()
+    WHERE revoked_at IS NULL AND recipe_id IN (SELECT id FROM recipes WHERE group_id = $1)`, [groupId]);
   const moved = await c.query(`UPDATE recipes SET visibility = 'private', group_id = NULL WHERE group_id = $1`, [groupId]);
   await c.query(`UPDATE "user" SET last_group_id = NULL WHERE last_group_id = $1`, [groupId]);
   await c.query(`DELETE FROM groups WHERE id = $1`, [groupId]); // členové a pozvánky kaskádou
@@ -347,7 +349,9 @@ export async function deleteGroup(groupId: number, actorId: string): Promise<{ s
 /** Člen opouští skupinu (sám nebo odebráním). Skupina zamčená, role ověřené volajícím. */
 async function removeMemberTx(c: PoolClient, groupId: number, userId: string): Promise<number> {
   await c.query(`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, [groupId, userId]);
-  // jeho recepty ve skupině (i v Koši) → soukromé bez skupiny, zůstanou mu
+  // jeho recepty ve skupině (i v Koši) → soukromé bez skupiny, zůstanou mu; jejich odkazy přestanou platit
+  await c.query(`UPDATE recipe_shares SET revoked_at = now()
+    WHERE revoked_at IS NULL AND recipe_id IN (SELECT id FROM recipes WHERE group_id = $1 AND user_id = $2)`, [groupId, userId]);
   const moved = await c.query(
     `UPDATE recipes SET visibility = 'private', group_id = NULL WHERE group_id = $1 AND user_id = $2`,
     [groupId, userId]

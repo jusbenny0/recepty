@@ -110,6 +110,19 @@ check "odkaz po přepnutí" "$(anon "/s/$TPH")" 404
 check "B (člen skupiny) sdílí skupinový recept A" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 check "B ruší odkaz, který vytvořil" "$(req -X DELETE "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 
+echo "== Jen já odkaz zruší natrvalo, neplatný jde zrušit"
+check "přepnutí zpět na skupinu" "$(req -X PATCH "${A[@]}" -H 'Content-Type: application/json' -d '{"visibility":"group"}' "$BASE_URL/api/recipes/$PH")" 200
+check "starý odkaz se neprobudí" "$(anon "/s/$TPH")" 404
+check "nový odkaz člena" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
+TG=$(token_of)
+ADB() { FIX sql "$1"; }
+ZBYVA() { ADB "SELECT count(*)::int AS n FROM recipe_shares WHERE token = '$TG' AND revoked_at IS NULL" | jq -r '.[0].n'; }
+node --env-file=.env.test --import tsx -e "import('./src/db').then(async ({pool}) => { await pool.query('DELETE FROM group_members WHERE user_id = \$1', ['$(U b id)']); await pool.end(); })"
+check "odkaz odebraného člena neplatí" "$(anon "/s/$TG")" 404
+check "v databázi zatím nezrušený" "$(ZBYVA)" 1
+check "vlastník ho zruší" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
+check "je zrušený" "$(ZBYVA)" 0
+
 echo
 echo "Výsledek: $PASS ok, $FAIL chyb"
 [[ $FAIL -eq 0 ]]

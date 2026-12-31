@@ -406,7 +406,10 @@ async function testApi() {
   r = await newRecipe(b, "Test D5: b v Koši", { visibility: "group", group_id: String(chata) });
   const bKos = r.json?.id;
   await pool.query(`UPDATE recipes SET deleted_at = now() WHERE id = $1`, [bKos]);
+  eq("odkaz na recept b", (await api(b, "POST", `/api/recipes/${bRecept}/share`)).status, 200);
+  const zruseny = async (id: number) => n(pool, `SELECT count(*) n FROM recipe_shares WHERE recipe_id = $1 AND revoked_at IS NULL`, [id]);
   r = await api(b, "DELETE", `/api/skupiny/${chata}/clenove/${b.id}`);
+  eq("po přechodu na soukromý je odkaz zrušený", await zruseny(bRecept), 0);
   eq("b odejde", [r.status, r.json?.stav], [200, "odesel"]);
   eq("recept b → private bez skupiny, zůstal b", await recipeRow(bRecept), { visibility: "private", group_id: null, user_id: b.id });
   eq("recept b v Koši → private bez skupiny", [(await recipeRow(bKos)).visibility, (await recipeRow(bKos)).group_id], ["private", null]);
@@ -464,7 +467,9 @@ async function testApi() {
   // recept bez autora (O2) ve Chatě: po smazání ho dostane mazající vlastník
   const sirotek = await one<{ id: number }>(pool, `INSERT INTO recipes (title, ingredients, instructions, photo_key, user_id, visibility, group_id) VALUES ('Test D5: bez autora', '[]'::jsonb, 'x', $1, NULL, 'group', $2) RETURNING id`, [`${randomUUID()}.webp`, chata]);
   await pool.query(`UPDATE "user" SET last_group_id = $1 WHERE id = $2`, [chata, a.id]);
+  eq("odkaz na recept a", (await api(a, "POST", `/api/recipes/${aRecept}/share`)).status, 200);
   r = await api(c, "DELETE", `/api/skupiny/${chata}`);
+  eq("smazání skupiny zruší odkaz", await n(pool, `SELECT count(*) n FROM recipe_shares WHERE recipe_id = $1 AND revoked_at IS NULL`, [aRecept]), 0);
   eq("vlastník c smaže Chatu", [r.status, r.json?.ok], [200, true]);
   eq("recept a → private u autora", await recipeRow(aRecept), { visibility: "private", group_id: null, user_id: a.id });
   eq("recept bez autora → soukromý u mazajícího", await recipeRow(sirotek.id), { visibility: "private", group_id: null, user_id: c.id });
