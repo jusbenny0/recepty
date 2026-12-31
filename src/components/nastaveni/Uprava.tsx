@@ -73,6 +73,11 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
     return () => clearTimeout(timeout);
   }, [zprava, obnovit]);
 
+  function zavrit() {
+    otevrit(false);
+    nastavChybu("");
+  }
+
   function odeslat(data: FormData) {
     nastavChybu("");
     oznam("");
@@ -105,7 +110,8 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
       )}>{hodnota}</Radek>
       <div id={id}>
         {otevreno && (
-          <form ref={formular} onSubmit={e => { e.preventDefault(); odeslat(new FormData(e.currentTarget)); }} className="pb-5">
+          <form ref={formular} onSubmit={e => { e.preventDefault(); odeslat(new FormData(e.currentTarget)); }} className="pb-5"
+            onKeyDown={e => { if (e.key === "Escape" && !ceka) zavrit(); }}>
             <fieldset disabled={ceka} className="min-w-0 space-y-4">
               {children}
               {chyba && <p role="alert" className="text-danger">{chyba}</p>}
@@ -113,7 +119,7 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
                 <Button type="submit" variant={nebezpeci ? "destructive" : "default"} disabled={ceka}
                   className="h-auto max-w-full whitespace-normal py-2">{ceka ? "Ukládám…" : potvrdit}</Button>
                 <Button type="button" variant="outline" disabled={ceka}
-                  onClick={() => { otevrit(false); nastavChybu(""); }}>Zrušit</Button>
+                  onClick={zavrit}>Zrušit</Button>
               </div>
             </fieldset>
           </form>
