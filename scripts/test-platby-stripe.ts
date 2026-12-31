@@ -7,7 +7,7 @@ export function nahradaStripe(port: number) {
   const stav = {
     customers: new Map<string, Obj>(), sessions: new Map<string, Obj>(), subscriptions: new Map<string, Obj>(),
     paymentIntents: new Map<string, Obj>(), charges: new Map<string, Obj>(), invoices: new Map<string, Obj>(),
-    invoicePayments: [] as Obj[], pozadavky: [] as { metoda: string; cesta: string; data: Obj }[], vypadek: false,
+    invoicePayments: [] as Obj[], pozadavky: [] as { metoda: string; cesta: string; data: Obj }[], vypadek: false, chybaUkonceni: false, chybaZruseni: false,
   };
   let n = 0;
   const id = (p: string) => `${p}_${Date.now()}_${++n}`;
@@ -43,8 +43,17 @@ export function nahradaStripe(port: number) {
       return odpovez(c);
     }
     if (zdroj === "checkout") { // /v1/checkout/sessions[/id]
+      if (req.method === "GET" && !b) {
+        return seznam([...stav.sessions.values()].filter(s => s.customer === data.customer && s.status === data.status));
+      }
+      if (req.method === "POST" && b && url.pathname.endsWith("/expire")) {
+        const session = stav.sessions.get(b)!;
+        if (stav.chybaUkonceni || session.status !== "open") return odpovez({ error: { message: "nelze ukončit" } }, 400);
+        session.status = "expired";
+        return odpovez(session);
+      }
       if (req.method === "POST") {
-        const s = { id: id("cs_test"), url: "https://pokladna.test/x", payment_status: "unpaid", ...data };
+        const s = { id: id("cs_test"), status: "open", url: "https://pokladna.test/x", payment_status: "unpaid", ...data };
         stav.sessions.set(s.id, s);
         return odpovez(s);
       }
@@ -53,6 +62,7 @@ export function nahradaStripe(port: number) {
     if (zdroj === "billing_portal") return odpovez({ url: `https://portal.test/${data.customer}` });
     if (zdroj === "subscriptions") {
       if (!a) return seznam([...stav.subscriptions.values()].filter((s) => s.customer === data.customer));
+      if (req.method === "DELETE" && stav.chybaZruseni) return odpovez({ error: { message: "nelze zrušit" } }, 500);
       if (req.method === "DELETE") Object.assign(stav.subscriptions.get(a)!, { status: "canceled", ended_at: Math.floor(Date.now() / 1000) });
       return najdi(stav.subscriptions, a);
     }

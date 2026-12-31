@@ -45,6 +45,9 @@ export async function DELETE(_request: Request, { params }: Ctx) {
     await manageCollection(auth.user, id, c => c.query("DELETE FROM collections WHERE id = $1", [id]));
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (err) {
+    if ((err as { constraint?: string }).constraint === "objednane_sekce_collection_id_fkey") {
+      err = new SkupinaChyba(409, "conflict", "Sekce je součástí objednané nabídky, proto ji nelze smazat.");
+    }
     return skupinaErrorResponse(err, "DELETE /api/sekce/[id]");
   }
 }

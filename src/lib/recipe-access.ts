@@ -22,7 +22,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { pool } from "@/db";
 import { recipes, type GroupRole } from "@/db/schema";
-import { platbyRezim } from "@/lib/platby-config";
+import { platbyRezim, prodejnaSql } from "@/lib/platby-config";
 
 export interface RecipeAccess {
   isOwner: boolean;
@@ -197,9 +197,9 @@ export function narokSql(userParam: string): string {
       AND (n.collection_id = c.id OR (n.collection_id IS NULL AND ${sekceDostupna}
         AND EXISTS (SELECT 1 FROM nabidka_sekce ns WHERE ns.nabidka_id = n.nabidka_id AND ns.collection_id = c.id))))
     OR (${sekceDostupna} AND EXISTS (SELECT 1 FROM nabidka_sekce ns JOIN nabidky o ON o.id = ns.nabidka_id
-      WHERE ns.collection_id = c.id AND o.obdobi = 'zdarma' AND o.zapnuto))
+      WHERE ns.collection_id = c.id AND o.obdobi = 'zdarma' AND ${prodejnaSql}))
     OR (${sekceDostupna} AND ${zdarmaSql(userParam)} AND EXISTS (SELECT 1 FROM nabidka_sekce ns
-      JOIN nabidky o ON o.id = ns.nabidka_id WHERE ns.collection_id = c.id AND o.zapnuto)))`;
+      JOIN nabidky o ON o.id = ns.nabidka_id WHERE ns.collection_id = c.id AND o.zapnuto AND o.obdobi <> 'zdarma')))`;
 }
 
 /** Účet je hostem sekce `c`: pozváním, nebo nárokem. */
@@ -216,7 +216,7 @@ export function smiPsatSql(userParam: string): string {
   if (!platbyRezim()) return "true";
   const z = zkusebniSql();
   return `(NOT EXISTS (SELECT 1 FROM platby_start s CROSS JOIN nabidky o
-      WHERE s.zkusebni = ${z} AND o.zapnuto AND o.psani AND o.obdobi IN ('mesic','rok'))
+      WHERE s.zkusebni = ${z} AND ${prodejnaSql} AND o.psani AND o.obdobi IN ('mesic','rok'))
     OR EXISTS (SELECT 1 FROM "user" w, platby_start s WHERE s.zkusebni = ${z} AND w.id = ${userParam}
       AND (w.is_admin OR w.created_at < s.plati_od))
     OR EXISTS (SELECT 1 FROM group_members ja JOIN group_members v ON v.group_id = ja.group_id AND v.role = 'owner'
@@ -225,7 +225,7 @@ export function smiPsatSql(userParam: string): string {
     OR EXISTS (SELECT 1 FROM naroky n JOIN nabidky o ON o.id = n.nabidka_id WHERE n.user_id = ${userParam}
       AND n.zkusebni = ${z} AND o.psani AND n.zruseno_at IS NULL AND (n.plati_do IS NULL OR n.plati_do > now()))
     OR ${zdarmaSql(userParam)}
-    OR EXISTS (SELECT 1 FROM nabidky o WHERE o.psani AND o.zapnuto AND o.obdobi = 'zdarma'))`;
+    OR EXISTS (SELECT 1 FROM nabidky o WHERE o.psani AND ${prodejnaSql} AND o.obdobi = 'zdarma'))`;
 }
 
 export async function smiPsat(userId: string, db: Pick<typeof pool, "query"> = pool): Promise<boolean> {

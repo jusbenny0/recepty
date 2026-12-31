@@ -11,3 +11,8 @@ export function platbyRezim(): RezimPlateb | null {
   if (/^(sk|rk)_live_/.test(klic)) return process.env.PLATBY === "ostre" ? "ostre" : null;
   return null;
 }
+
+/** Období prodeje nabídky o včetně obou krajních dnů. */
+export const prodejnaSql = `(o.zapnuto
+  AND coalesce(o.prodej_od <= (now() AT TIME ZONE 'Europe/Prague')::date, true)
+  AND coalesce(o.prodej_do >= (now() AT TIME ZONE 'Europe/Prague')::date, true))`;

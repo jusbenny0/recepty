@@ -8,7 +8,7 @@
 import Stripe from "stripe";
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { platbyRezim } from "@/lib/platby-config";
+import { platbyRezim, prodejnaSql } from "@/lib/platby-config";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { inTx, SkupinaChyba } from "@/lib/skupiny";
 import { maSkutecnyEmail, posliEmail } from "@/lib/email";
@@ -55,17 +55,20 @@ export function stripe(): Stripe {
 async function zajistiStart(zkusebni: boolean) {
   await pool.query(
     `INSERT INTO platby_start (zkusebni) SELECT $1 WHERE EXISTS
-       (SELECT 1 FROM nabidky WHERE zapnuto AND psani AND obdobi IN ('mesic','rok'))
+       (SELECT 1 FROM nabidky o WHERE ${prodejnaSql} AND psani AND obdobi IN ('mesic','rok'))
      ON CONFLICT (zkusebni) DO NOTHING`, [zkusebni]);
 }
 
 export async function listOffers(): Promise<Nabidka[]> {
   await zajistiStart(rezim().zkusebni);
-  const { rows } = await pool.query<Nabidka>(
+  return nactiNabidky(pool);
+}
+
+async function nactiNabidky(db: Pick<PoolClient, "query">) {
+  const { rows } = await db.query<Nabidka>(
     `SELECT o.id, o.nazev, o.popis, o.cena_kc, o.obdobi, o.zkusebni_dny, o.psani,
             to_char(o.prodej_od, 'YYYY-MM-DD') AS prodej_od, to_char(o.prodej_do, 'YYYY-MM-DD') AS prodej_do, o.zapnuto,
-            o.zapnuto AND coalesce(o.prodej_od <= (now() AT TIME ZONE 'Europe/Prague')::date, true)
-              AND coalesce(o.prodej_do >= (now() AT TIME ZONE 'Europe/Prague')::date, true) AS prodejna,
+            ${prodejnaSql} AS prodejna,
             coalesce((SELECT json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY c.name, c.id)
               FROM nabidka_sekce ns JOIN collections c ON c.id = ns.collection_id WHERE ns.nabidka_id = o.id), '[]') AS sekce
      FROM nabidky o ORDER BY array_position(ARRAY['zdarma','mesic','rok','jednorazove'], o.obdobi), o.cena_kc, o.id`);
@@ -112,15 +115,27 @@ export async function ulozitNabidku(body: Record<string, unknown>, id?: number):
 
   const ulozene = await inTx(async (c) => {
     const values = [nazev, popis, cena, obdobi, dny, psani, od, doDne, zapnuto];
+    if (id) {
+      const puvodni = (await c.query("SELECT * FROM nabidky WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (!puvodni) throw missing();
+      const objednano = await c.query(`SELECT 1 FROM objednane_sekce WHERE nabidka_id=$1
+        UNION ALL SELECT 1 FROM naroky WHERE nabidka_id=$1`, [id]);
+      if (objednano.rowCount) {
+        const vazby = await c.query("SELECT collection_id FROM nabidka_sekce WHERE nabidka_id=$1", [id]);
+        if (puvodni.cena_kc !== cena || puvodni.obdobi !== obdobi || puvodni.psani !== psani
+          || vazby.rows.length !== sekce.length || vazby.rows.some(r => !sekce.includes(r.collection_id))) {
+          throw new SkupinaChyba(409, "conflict",
+            "U objednané nabídky nelze měnit cenu, období, psaní ani sekce. Vypněte ji a založte novou.");
+        }
+      }
+    }
     const res = id
       ? await c.query<{ id: number }>(`UPDATE nabidky SET nazev=$1, popis=$2, cena_kc=$3, obdobi=$4, zkusebni_dny=$5,
           psani=$6, prodej_od=$7, prodej_do=$8, zapnuto=$9 WHERE id=$10
-          AND ((obdobi = 'jednorazove') = ($4 = 'jednorazove') OR NOT EXISTS (SELECT 1 FROM naroky WHERE nabidka_id=$10))
           RETURNING id`, [...values, id])
       : await c.query<{ id: number }>(`INSERT INTO nabidky (nazev, popis, cena_kc, obdobi, zkusebni_dny, psani, prodej_od, prodej_do, zapnuto)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, values);
-    const nid = res.rows[0]?.id;
-    if (!nid) throw new SkupinaChyba(409, "conflict", "Prodanou nabídku nejde změnit mezi předplatným a jednorázovou koupí. Založte novou.");
+    const nid = res.rows[0].id;
     await c.query("DELETE FROM nabidka_sekce WHERE nabidka_id=$1", [nid]);
     const vlozene = await c.query(
       `INSERT INTO nabidka_sekce (nabidka_id, collection_id) SELECT $1, c.id FROM collections c JOIN "user" u ON u.id=c.owner_id
@@ -132,71 +147,94 @@ export async function ulozitNabidku(body: Record<string, unknown>, id?: number):
   return ulozene;
 }
 
-const zivaPredplatna = ["trialing", "active", "past_due", "unpaid", "paused"];
+async function ukoncitPokladny(api: Stripe, customer: string, jenPredplatne: boolean) {
+  const otevrene = api.checkout.sessions.list({ customer, status: "open", limit: 100 });
+  for await (const session of otevrene) {
+    if (!jenPredplatne || session.mode === "subscription") await api.checkout.sessions.expire(session.id);
+  }
+}
 
-export async function zacitPlatbu(user: { id: string; email: string }, nabidkaId: number, souhlas: boolean): Promise<string> {
+async function zamknoutUcet(c: PoolClient, userId: string) {
+  const { rows } = await c.query<{ id: string; email: string; predplatne_zdarma: boolean }>(
+    'SELECT id, email, predplatne_zdarma FROM "user" WHERE id=$1 FOR UPDATE', [userId]);
+  if (!rows.length) throw new SkupinaChyba(404, "not_found", "Účet nebyl nalezen.");
+  return rows[0];
+}
+
+export async function zacitPlatbu(userId: string, nabidkaId: number, souhlas: boolean): Promise<string> {
   const { zkusebni } = rezim();
   if (!souhlas) throw invalid("Před platbou potvrďte souhlas s podmínkami.");
-  const o = (await listOffers()).find((n) => n.id === nabidkaId);
-  if (!o || !o.prodejna || o.obdobi === "zdarma") throw missing();
-  const predplatne = o.obdobi !== "jednorazove";
-  if (!predplatne) {
-    const chybi = await pool.query(
-      `SELECT 1 FROM nabidka_sekce ns WHERE ns.nabidka_id=$1 AND NOT EXISTS (SELECT 1 FROM naroky n
-         WHERE n.user_id=$2 AND n.zkusebni=$3 AND n.collection_id=ns.collection_id AND n.zruseno_at IS NULL)`,
-      [o.id, user.id, zkusebni]);
-    if (!chybi.rowCount) throw new SkupinaChyba(409, "conflict", "Tohle už máte koupené natrvalo.");
-  }
-
-  const api = stripe();
-  let zakaznik = (await pool.query<{ stripe_customer: string }>(
-    "SELECT stripe_customer FROM platby_zakaznici WHERE user_id=$1 AND zkusebni=$2", [user.id, zkusebni])).rows[0]?.stripe_customer;
-  if (!zakaznik) {
-    const novy = await api.customers.create(
-      { email: maSkutecnyEmail(user.email) ? user.email : undefined, metadata: { user_id: user.id } },
-      { idempotencyKey: `zakaznik-${user.id}` });
-    zakaznik = (await pool.query<{ stripe_customer: string }>(
-      `INSERT INTO platby_zakaznici (user_id, zkusebni, stripe_customer) VALUES ($1,$2,$3)
-       ON CONFLICT (user_id, zkusebni) DO UPDATE SET user_id=excluded.user_id RETURNING stripe_customer`,
-      [user.id, zkusebni, novy.id])).rows[0].stripe_customer;
-  }
-  await pool.query("UPDATE platby_zakaznici SET souhlas_at=now() WHERE user_id=$1 AND zkusebni=$2", [user.id, zkusebni]);
-
-  let zkusebniDny: number | undefined;
-  if (predplatne) {
-    // Ptá se přímo brány, aby druhé předplatné nevzniklo ani dřív, než dorazí webhook.
-    const stavajici = await api.subscriptions.list({ customer: zakaznik, status: "all", limit: 100 });
-    if (stavajici.data.some((s) => zivaPredplatna.includes(s.status))) {
-      throw new SkupinaChyba(409, "conflict", "Předplatné už máte. Změníte ho v Nastavení v části Předplatné.");
+  await zajistiStart(zkusebni);
+  return inTx(async c => {
+    const user = await zamknoutUcet(c, userId);
+    await c.query("SELECT id FROM nabidky WHERE id=$1 FOR SHARE", [nabidkaId]);
+    const o = (await nactiNabidky(c)).find((n) => n.id === nabidkaId);
+    if (!o || !o.prodejna || o.obdobi === "zdarma") throw missing();
+    const predplatne = o.obdobi !== "jednorazove";
+    if (predplatne && user.predplatne_zdarma) throw new SkupinaChyba(409, "conflict", "Předplatné už máte zdarma.");
+    if (!predplatne) {
+      const chybi = await c.query(
+        `SELECT 1 FROM nabidka_sekce ns WHERE ns.nabidka_id=$1 AND NOT EXISTS (SELECT 1 FROM naroky n
+           WHERE n.user_id=$2 AND n.zkusebni=$3 AND n.collection_id=ns.collection_id AND n.zruseno_at IS NULL)`,
+        [o.id, user.id, zkusebni]);
+      if (!chybi.rowCount) throw new SkupinaChyba(409, "conflict", "Tohle už máte koupené natrvalo.");
     }
-    if (o.zkusebni_dny && !stavajici.data.some((s) => s.status !== "incomplete_expired")) zkusebniDny = o.zkusebni_dny;
-  }
 
-  const web = resolveAuthBaseUrl();
-  const metadata = { user_id: user.id, nabidka_id: String(o.id), sekce: o.sekce.map((s) => s.id).join(",") };
-  const pokladna = await api.checkout.sessions.create({
-    mode: predplatne ? "subscription" : "payment",
-    customer: zakaznik,
-    client_reference_id: user.id,
-    locale: "cs",
-    line_items: [{
-      quantity: 1,
-      price_data: {
-        currency: "czk",
-        unit_amount: o.cena_kc * 100,
-        product_data: { name: o.nazev },
-        ...(predplatne ? { recurring: { interval: o.obdobi === "mesic" ? "month" as const : "year" as const } } : {}),
-      },
-    }],
-    metadata,
-    ...(predplatne
-      ? { subscription_data: { metadata, trial_period_days: zkusebniDny } }
-      : { payment_intent_data: { metadata } }),
-    success_url: `${web}/nastaveni/predplatne`,
-    cancel_url: `${web}/nabidka`,
+    const api = stripe();
+    let zakaznik = (await c.query<{ stripe_customer: string }>(
+      "SELECT stripe_customer FROM platby_zakaznici WHERE user_id=$1 AND zkusebni=$2", [user.id, zkusebni])).rows[0]?.stripe_customer;
+    if (!zakaznik) {
+      const novy = await api.customers.create(
+        { email: maSkutecnyEmail(user.email) ? user.email : undefined, metadata: { user_id: user.id } },
+        { idempotencyKey: `zakaznik-${user.id}` });
+      zakaznik = (await c.query<{ stripe_customer: string }>(
+        `INSERT INTO platby_zakaznici (user_id, zkusebni, stripe_customer) VALUES ($1,$2,$3)
+         ON CONFLICT (user_id, zkusebni) DO UPDATE SET user_id=excluded.user_id RETURNING stripe_customer`,
+        [user.id, zkusebni, novy.id])).rows[0].stripe_customer;
+    }
+    await c.query("UPDATE platby_zakaznici SET souhlas_at=now() WHERE user_id=$1 AND zkusebni=$2", [user.id, zkusebni]);
+
+    let zkusebniDny: number | undefined;
+    if (predplatne) {
+      await ukoncitPokladny(api, zakaznik, true);
+      zkusebniDny = o.zkusebni_dny || undefined;
+      for await (const s of api.subscriptions.list({ customer: zakaznik, status: "all", limit: 100 })) {
+        if (s.status === "incomplete_expired") continue;
+        zkusebniDny = undefined;
+        if (s.status !== "canceled") {
+          throw new SkupinaChyba(409, "conflict", "Předplatné už máte. Změníte ho v Nastavení v části Předplatné.");
+        }
+      }
+    }
+
+    await c.query(`INSERT INTO objednane_sekce (nabidka_id, collection_id)
+      SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`, [o.id, o.sekce.length ? o.sekce.map(s => s.id) : [null]]);
+    const web = resolveAuthBaseUrl();
+    const metadata = { user_id: user.id, nabidka_id: String(o.id), sekce: o.sekce.map((s) => s.id).join(",") };
+    const pokladna = await api.checkout.sessions.create({
+      mode: predplatne ? "subscription" : "payment",
+      customer: zakaznik,
+      client_reference_id: user.id,
+      locale: "cs",
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: "czk",
+          unit_amount: o.cena_kc * 100,
+          product_data: { name: o.nazev },
+          ...(predplatne ? { recurring: { interval: o.obdobi === "mesic" ? "month" as const : "year" as const } } : {}),
+        },
+      }],
+      metadata,
+      ...(predplatne
+        ? { subscription_data: { metadata, trial_period_days: zkusebniDny } }
+        : { payment_intent_data: { metadata } }),
+      success_url: `${web}/nastaveni/predplatne`,
+      cancel_url: `${web}/nabidka`,
+    });
+    if (!pokladna.url) throw new Error("Pokladna nevrátila adresu.");
+    return pokladna.url;
   });
-  if (!pokladna.url) throw new Error("Pokladna nevrátila adresu.");
-  return pokladna.url;
 }
 
 export async function otevritPortal(userId: string): Promise<string> {
@@ -261,43 +299,45 @@ async function uzivatelZakaznika(c: PoolClient, zakaznik: string | null, zkusebn
 }
 
 /** Zapíše aktuální stav předplatného podle brány. */
-async function srovnatPredplatne(subId: string) {
+function srovnatPredplatne(subId: string) {
+  return zamek(subId, c => srovnatPodZamkem(c, subId));
+}
+
+async function srovnatPodZamkem(c: PoolClient, subId: string) {
   const { zkusebni } = rezim();
   const api = stripe();
-  return zamek(subId, async (c) => {
-    const s = await api.subscriptions.retrieve(subId);
-    const userId = await uzivatelZakaznika(c, id(s.customer), zkusebni);
-    const nabidka = Number(s.metadata?.nabidka_id);
-    if (!userId || !Number.isInteger(nabidka)) return null;
-    if (!(await c.query("SELECT 1 FROM nabidky WHERE id=$1", [nabidka])).rowCount) return null;
-    const item = s.items.data[0];
-    const rezerva = (d: Date) => new Date(d.getTime() + REZERVA_DNI * 86_400_000);
-    const zacatek = cas(item?.current_period_start) ?? new Date();
-    const konec = cas(item?.current_period_end) ?? new Date();
-    const konci = s.cancel_at_period_end || s.cancel_at !== null;
-    let platiDo: Date, dalsi: Date | null = null, jenZkratit = false;
-    if (s.status === "active" || s.status === "trialing") {
-      // Zrušené doběhne přesně do konce období, běžící má navíc rezervu na opakování platby.
-      platiDo = konci ? cas(s.cancel_at) ?? konec : rezerva(konec);
-      dalsi = konci ? null : konec;
-    } else if (s.status === "past_due") {
-      platiDo = rezerva(zacatek);
-    } else if (s.status === "canceled") {
-      platiDo = cas(s.ended_at) ?? new Date();
-      jenZkratit = true;
-    } else {
-      platiDo = new Date();
-      jenZkratit = true;
-    }
-    await c.query(
-      `INSERT INTO naroky (user_id, nabidka_id, zkusebni, zdroj, stripe_id, plati_do, dalsi_platba, stav, konci)
-       VALUES ($1,$2,$3,'predplatne',$4,$5,$6,$7,$8)
-       ON CONFLICT (stripe_id) WHERE collection_id IS NULL DO UPDATE SET nabidka_id=excluded.nabidka_id,
-         plati_do=CASE WHEN $9 THEN least(naroky.plati_do, excluded.plati_do) ELSE excluded.plati_do END,
-         dalsi_platba=excluded.dalsi_platba, stav=excluded.stav, konci=excluded.konci`,
-      [userId, nabidka, zkusebni, s.id, platiDo, dalsi, s.status, konci, jenZkratit]);
-    return { userId, status: s.status, latestInvoice: id(s.latest_invoice) };
-  });
+  const s = await api.subscriptions.retrieve(subId);
+  const userId = await uzivatelZakaznika(c, id(s.customer), zkusebni);
+  const nabidka = Number(s.metadata?.nabidka_id);
+  if (!userId || !Number.isInteger(nabidka)) return null;
+  if (!(await c.query("SELECT 1 FROM nabidky WHERE id=$1", [nabidka])).rowCount) return null;
+  const item = s.items.data[0];
+  const rezerva = (d: Date) => new Date(d.getTime() + REZERVA_DNI * 86_400_000);
+  const zacatek = cas(item?.current_period_start) ?? new Date();
+  const konec = cas(item?.current_period_end) ?? new Date();
+  const konci = s.cancel_at_period_end || s.cancel_at !== null;
+  let platiDo: Date, dalsi: Date | null = null, jenZkratit = false;
+  if (s.status === "active" || s.status === "trialing") {
+    // Zrušené doběhne přesně do konce období, běžící má navíc rezervu na opakování platby.
+    platiDo = konci ? cas(s.cancel_at) ?? konec : rezerva(konec);
+    dalsi = konci ? null : konec;
+  } else if (s.status === "past_due") {
+    platiDo = rezerva(zacatek);
+  } else if (s.status === "canceled") {
+    platiDo = cas(s.ended_at) ?? new Date();
+    jenZkratit = true;
+  } else {
+    platiDo = new Date();
+    jenZkratit = true;
+  }
+  await c.query(
+    `INSERT INTO naroky (user_id, nabidka_id, zkusebni, zdroj, stripe_id, plati_do, dalsi_platba, stav, konci)
+     VALUES ($1,$2,$3,'predplatne',$4,$5,$6,$7,$8)
+     ON CONFLICT (stripe_id) WHERE collection_id IS NULL DO UPDATE SET nabidka_id=excluded.nabidka_id,
+       plati_do=CASE WHEN $9 THEN least(naroky.plati_do, excluded.plati_do) ELSE excluded.plati_do END,
+       dalsi_platba=excluded.dalsi_platba, stav=excluded.stav, konci=excluded.konci`,
+    [userId, nabidka, zkusebni, s.id, platiDo, dalsi, s.status, konci, jenZkratit]);
+  return { userId, status: s.status, latestInvoice: id(s.latest_invoice) };
 }
 
 async function srovnatPokladnu(sessionId: string) {
@@ -319,13 +359,14 @@ async function srovnatPokladnu(sessionId: string) {
     const nabidka = Number(s.metadata?.nabidka_id);
     const sekce = (s.metadata?.sekce ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (!userId || !Number.isInteger(nabidka)) return;
-    await c.query(
+    const zapis = await c.query(
       `INSERT INTO naroky (user_id, nabidka_id, collection_id, zkusebni, zdroj, stripe_id, stripe_platba, zruseno_at)
        SELECT $1, o.id, col.id, $3, 'jednorazove', $4, $5, CASE WHEN $6 THEN now() END
        FROM nabidky o JOIN collections col ON col.id = ANY($7::int[]) WHERE o.id=$2
        ON CONFLICT (stripe_id, collection_id) WHERE collection_id IS NOT NULL
          DO UPDATE SET zruseno_at=coalesce(naroky.zruseno_at, excluded.zruseno_at)`,
       [userId, nabidka, zkusebni, s.id, pi, vraceno, sekce]);
+    if (!sekce.length || zapis.rowCount !== sekce.length) throw new Error("Chybí objednaná sekce.");
   });
 }
 
@@ -343,27 +384,31 @@ async function vracenaPlatba(chargeId: string) {
   if (!faktura) return;
   const sub = id((await api.invoices.retrieve(faktura)).parent?.subscription_details?.subscription);
   if (!sub) return;
-  const stav = await srovnatPredplatne(sub);
-  if (!stav || stav.latestInvoice !== faktura) return;
   await zamek(sub, async (c) => {
+    const stav = await srovnatPodZamkem(c, sub);
+    if (!stav || stav.latestInvoice !== faktura) return;
     await c.query("UPDATE naroky SET zruseno_at=coalesce(zruseno_at, now()) WHERE stripe_id=$1", [sub]);
     if (stav.status !== "canceled") await api.subscriptions.cancel(sub);
   });
 }
 
 async function neuspesnaPlatba(subId: string, faktura: string) {
-  const stav = await srovnatPredplatne(subId);
-  if (!stav || !["past_due", "unpaid"].includes(stav.status)) return;
-  // Jeden e-mail na fakturu, ať brána událost pošle kolikrát chce.
-  const { rows } = await pool.query<{ email: string; user_id: string; nazev: string; plati_do: Date }>(
-    `UPDATE naroky n SET upozorneno=$2 FROM "user" u, nabidky o
-     WHERE n.stripe_id=$1 AND n.upozorneno IS DISTINCT FROM $2 AND u.id=n.user_id AND o.id=n.nabidka_id
-     RETURNING u.email, n.user_id, o.nazev, n.plati_do`, [subId, faktura]);
-  const r = rows[0];
-  if (r && maSkutecnyEmail(r.email)) {
-    await posliEmail(emailNeuspesnaPlatba(r.email, r.nazev, r.plati_do, `${resolveAuthBaseUrl()}/nastaveni/predplatne`),
+  const chyba = await zamek(subId, async c => {
+    const stav = await srovnatPodZamkem(c, subId);
+    if (!stav || !["past_due", "unpaid"].includes(stav.status) || stav.latestInvoice !== faktura) return;
+    const { rows: [r] } = await c.query(
+      `SELECT u.email, n.user_id, o.nazev, n.plati_do FROM naroky n
+       JOIN "user" u ON u.id=n.user_id JOIN nabidky o ON o.id=n.nabidka_id
+       WHERE n.stripe_id=$1 AND n.upozorneno IS DISTINCT FROM $2`, [subId, faktura]);
+    if (!r || !maSkutecnyEmail(r.email)) return;
+    const vysledek = await posliEmail(
+      emailNeuspesnaPlatba(r.email, r.nazev, r.plati_do, `${resolveAuthBaseUrl()}/nastaveni/predplatne`),
       { userId: r.user_id });
-  }
+    if (vysledek === "chyba") return true;
+    await c.query("UPDATE naroky SET upozorneno=$2 WHERE stripe_id=$1", [subId, faktura]);
+  });
+  // Stav předplatného uložit i při výpadku e-mailu, doručení webhooku se zopakuje.
+  if (chyba) throw new Error("Upozornění na neúspěšnou platbu se nepodařilo odeslat.");
 }
 
 /** Ověří podpis; neplatný vyhodí 400. Neznámé události se přijmou a přeskočí. */
@@ -406,6 +451,7 @@ export async function zpracovatWebhook(telo: string, podpis: string | null) {
 /** Před smazáním účtu: ukončí jeho předplatná, ať se dál nic nestrhává. Když to nejde, účet se nesmaže. */
 export async function zrusitPredplatnaUctu(client: PoolClient, userId: string): Promise<() => Promise<void>> {
   if (!(await client.query("SELECT to_regclass('platby_zakaznici') AS t")).rows[0].t) return async () => {};
+  await zamknoutUcet(client, userId);
   const zakaznici = (await client.query<{ stripe_customer: string; zkusebni: boolean }>(
     "SELECT stripe_customer, zkusebni FROM platby_zakaznici WHERE user_id=$1", [userId])).rows;
   const bezi = (await client.query<{ zkusebni: boolean }>(
@@ -414,16 +460,17 @@ export async function zrusitPredplatnaUctu(client: PoolClient, userId: string): 
   const r = platbyRezim();
   const zkusebni = r === "zkusebni";
   // Ostré běžící předplatné nejde zrušit, když jsou platby vypnuté nebo přepnuté do zkušebního režimu.
-  if (bezi.some((b) => !b.zkusebni && r !== "ostre")) {
-    throw new SkupinaChyba(409, "predplatne", "Účet má běžící předplatné. Před smazáním ho musí ukončit správce.");
+  if (r !== "ostre" && [...zakaznici, ...bezi].some(b => !b.zkusebni)) {
+    throw new SkupinaChyba(409, "predplatne", "Před smazáním účtu musí správce ověřit stav plateb.");
   }
   return async () => {
     if (!r) return;
     for (const z of zakaznici.filter((z) => z.zkusebni === zkusebni)) {
       try {
         const api = stripe();
-        const list = await api.subscriptions.list({ customer: z.stripe_customer, status: "all", limit: 100 });
-        for (const s of list.data) {
+        await ukoncitPokladny(api, z.stripe_customer, false);
+        const list = api.subscriptions.list({ customer: z.stripe_customer, status: "all", limit: 100 });
+        for await (const s of list) {
           if (!["canceled", "incomplete_expired"].includes(s.status)) await api.subscriptions.cancel(s.id);
         }
       } catch (err) {
