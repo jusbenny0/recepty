@@ -37,6 +37,14 @@
   }
 }
 
+@media (min-width: 64rem) {
+  .bg-green:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-wash);
+  }
+}
+
 .pb-safe {
   padding-bottom: max(1rem, var(--safe-bottom));
 }
