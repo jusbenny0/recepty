@@ -36,7 +36,7 @@ interface RecipeFormProps {
     visibility?: string;
   };
   /** Štítky vlastníka, včetně dosud nepoužitých. */
-  existingTags?: { key:string; name:string; guests:number }[];
+  existingTags?: { key:string; name:string; guests:number; collection:number | null }[];
   /** false = editor receptu: viditelnost mění jen vlastník, přepínač se neukazuje a neposílá */
   canChangeVisibility?: boolean;
   /**
@@ -110,7 +110,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [groupId, setGroupId] = useState<number | null>(
     groups.find((g) => g.id === initialGroupId)?.id ?? groups[0]?.id ?? null
   );
-  const warnings = existingTags.filter(t => visibility === "group" && t.guests && tags.includes(t.key)
+  const warnings = existingTags.filter(t => visibility === "group" && t.collection && tags.includes(t.key)
     && (initialData?.visibility === "private" || !tagKeys(initialData?.tags).includes(t.key)));
   const multiGroup = groups.length > 1;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? groups[0]?.name ?? null;
@@ -329,6 +329,10 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     }
 
     if (preparingPhotos) return;
+    if (warnings.length && !window.confirm([
+      "Přidat recept do sdílených sekcí?",
+      ...warnings.map(t => `${t.name} · počet hostů ${t.guests}`),
+    ].join("\n"))) return;
     setIsSubmitting(true);
 
     try {
@@ -376,6 +380,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       }
 
       if (!res.ok) {
+        if (res.status === 409) router.refresh();
         throw new Error(await chybaZOdpovedi(res, "Při ukládání receptu došlo k chybě."));
       }
       const data = await res.json();
@@ -429,7 +434,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const backUrl = isEditing ? `/recepty/${savedId}` : "/recepty";
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl space-y-8 pb-28 sm:pb-16 max-sm:space-y-4">
+    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl xl:max-w-[1160px] space-y-8 pb-28 sm:pb-16 max-sm:space-y-4">
       <TopBar
         title={isEditing ? "Upravit recept" : "Nový recept"}
         left={
@@ -564,52 +569,55 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         </div>
       </Section>
 
-      {/* Suroviny */}
-      <Section>
-        <SectionHeading>Suroviny</SectionHeading>
-        <div className="space-y-2">
-          <Label htmlFor="ingredients">
-            Ingredience <span className="text-danger">*</span>
-          </Label>
-          <p className="text-base text-ink-3">
-            Jedna surovina na řádek, např. 500 g mouky.
-            <br />
-            Skupinu (těsto, krém, poleva) začněte řádkem s dvojtečkou, třeba <strong className="font-semibold text-ink-2">Krém:</strong>
-          </p>
-          <Textarea
-            id="ingredients"
-            placeholder={"500 g hladké mouky\n2 vejce\n250 ml mléka\nšpetka soli"}
-            value={ingredientsText}
-            onChange={(e) => setIngredientsText(e.target.value)}
-            rows={6}
-            autoGrow
-            className="nums leading-relaxed bg-paper"
-            required
-          />
-          {/* skupiny surovin (Adam 21. 12.): připíše řádek „Název skupiny:“ a označí ho k přepsání */}
-          <button
-            type="button"
-            onClick={pridatSkupinu}
-            className="inline-flex min-h-[44px] cursor-pointer items-center px-1 text-base font-semibold text-green underline-offset-4 hover:underline"
-          >
-            + Přidat skupinu
-          </button>
-        </div>
-      </Section>
+      {/* Při dvou sloupcích zůstává postupu původních 768 px. */}
+      <div className="space-y-8 max-sm:space-y-4 xl:grid xl:grid-cols-[360px_minmax(0,1fr)] xl:items-start xl:gap-8 xl:space-y-0">
+        {/* Suroviny */}
+        <Section>
+          <SectionHeading>Suroviny</SectionHeading>
+          <div className="space-y-2">
+            <Label htmlFor="ingredients">
+              Ingredience <span className="text-danger">*</span>
+            </Label>
+            <p className="text-base text-ink-3">
+              Jedna surovina na řádek, např. 500 g mouky.
+              <br />
+              Skupinu (těsto, krém, poleva) začněte řádkem s dvojtečkou, třeba <strong className="font-semibold text-ink-2">Krém:</strong>
+            </p>
+            <Textarea
+              id="ingredients"
+              placeholder={"500 g hladké mouky\n2 vejce\n250 ml mléka\nšpetka soli"}
+              value={ingredientsText}
+              onChange={(e) => setIngredientsText(e.target.value)}
+              rows={6}
+              autoGrow
+              className="nums leading-relaxed bg-paper"
+              required
+            />
+            {/* skupiny surovin (Adam 21. 12.): připíše řádek „Název skupiny:“ a označí ho k přepsání */}
+            <button
+              type="button"
+              onClick={pridatSkupinu}
+              className="inline-flex min-h-[44px] cursor-pointer items-center px-1 text-base font-semibold text-green underline-offset-4 hover:underline"
+            >
+              + Přidat skupinu
+            </button>
+          </div>
+        </Section>
 
-      {/* Postup */}
-      <Section>
-        <SectionHeading>Postup</SectionHeading>
-        <div id="postup" className="scroll-mt-24 space-y-2">
-          <Label htmlFor="instructions">
-            Postup přípravy <span className="text-danger">*</span>
-          </Label>
-          <p className="text-base text-ink-3">
-            Každý krok zvlášť. Suroviny se ke krokům přiřadí samy, a když nesedí, upravte je ťuknutím.
-          </p>
-          <PostupEditor postup={postup} />
-        </div>
-      </Section>
+        {/* Postup */}
+        <Section>
+          <SectionHeading>Postup</SectionHeading>
+          <div id="postup" className="scroll-mt-24 space-y-2">
+            <Label htmlFor="instructions">
+              Postup přípravy <span className="text-danger">*</span>
+            </Label>
+            <p className="text-base text-ink-3">
+              Každý krok zvlášť. Suroviny se ke krokům přiřadí samy, a když nesedí, upravte je ťuknutím.
+            </p>
+            <PostupEditor postup={postup} />
+          </div>
+        </Section>
+      </div>
 
       {/* Štítky a sdílení */}
       <Section>

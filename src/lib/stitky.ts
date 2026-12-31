@@ -32,8 +32,8 @@ export async function listTags(viewer: AccessViewer, requested?: string) {
 }
 
 export async function tagChoices(viewer: AccessViewer, requested?: string) {
-  return (await pool.query<{ id:number; title:string; tags:string[]; eligible:boolean }>(
-    `SELECT r.id,r.title,r.tags,(${sectionEligibleSql("r")}) AS eligible FROM recipes r
+  return (await pool.query<{ id:number; title:string; photo_key:string; photo_placeholder:boolean; tags:string[]; eligible:boolean }>(
+    `SELECT r.id,r.title,r.photo_key,r.photo_placeholder,r.tags,(${sectionEligibleSql("r")}) AS eligible FROM recipes r
      WHERE r.user_id=$3 AND ${canCollectRecipeSql("r","$1","$2")} ORDER BY lower(r.title),r.id`,
     [viewer.id, !!viewer.isAdmin, ownerFor(viewer, requested)])).rows;
 }
@@ -136,7 +136,7 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
   });
 }
 
-export const sharingConflict = "Obnovte stránku a potvrďte sdílení s aktuálním počtem hostů sekce.";
+export const sharingConflict = "Počet hostů se změnil. Znovu potvrďte sdílení s aktuálním počtem hostů sekce.";
 
 type Membership = { visibility: string; group_id: number | null; tags: string[] | null };
 function sectionKeys(row?: Membership) {

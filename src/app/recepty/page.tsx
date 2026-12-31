@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PravniOdkazy } from "@/components/PravniOdkazy";
-import { Navbar } from "@/components/Navbar";
+import { Navbar, RecipeTagProvider } from "@/components/Navbar";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
@@ -91,6 +91,7 @@ export default async function RecipesPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
+      <RecipeTagProvider>
       <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} groupFilterLabel={groupFilterLabel} showRandom={false} phone="bar" />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-6 pt-0 sm:px-5 sm:py-6 lg:px-10 lg:py-10">
         <RecipeGrid
@@ -124,6 +125,7 @@ export default async function RecipesPage() {
           <PravniOdkazy />
         </footer>
       </main>
+      </RecipeTagProvider>
     </div>
   );
 }
