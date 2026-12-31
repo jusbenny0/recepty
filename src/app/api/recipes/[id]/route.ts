@@ -1,3 +1,4 @@
+import { confirmedSharing, sharingConflict } from "@/lib/stitky";
 import { NextResponse } from "next/server";
 import { overVazby, prectiVazby, premapujVazby, srovnejSKroky } from "@/lib/vazby-kroku";
 import { parseInstructionSteps } from "@/lib/steps";
@@ -218,11 +219,13 @@ export async function PATCH(
 
     let favToUpdate: boolean | null = null;
     let rawVazby: unknown;
+    let confirmedGuests: unknown;
     let rawPhotos: unknown;
     let rawRemovePhotos: unknown;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
+      confirmedGuests = formData.get("confirmedGuests");
       const title = formData.get("title");
       const description = formData.get("description");
       const instructions = formData.get("instructions");
@@ -339,6 +342,7 @@ export async function PATCH(
     } else {
       // JSON body
       const body = await request.json();
+      confirmedGuests = body.confirmedGuests;
       rawVazby = body.step_ingredients;
       rawPhotos = body.photos;
       rawRemovePhotos = body.remove_photos;
@@ -466,6 +470,9 @@ export async function PATCH(
         if (!ted.canChangeVisibility && updateData.tags !== undefined &&
             !await canEditRecipeTags(c, recept.user_id, recept.tags ?? [], updateData.tags)) {
           return "zakazano" as const;
+        }
+        if (!await confirmedSharing(c, recept.user_id, { ...recept, ...updateData }, confirmedGuests, recept)) {
+          throw new Odmitnuto(NextResponse.json({ error: sharingConflict }, { status: 409 }));
         }
         const tx = drizzle(c);
         if (newPhotoKey) {

@@ -127,3 +127,30 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
     return { id: tag.id };
   });
 }
+
+export const sharingConflict = "Obnovte stránku a potvrďte sdílení s aktuálním počtem hostů sekce.";
+
+type Membership = { visibility: string; group_id: number | null; tags: string[] | null };
+function sectionKeys(row?: Membership) {
+  return row?.group_id && ["public", "group"].includes(row.visibility) ? row.tags ?? [] : [];
+}
+
+export async function confirmedSharing(db: Pick<typeof pool, "query">, owner: string | null,
+  after: Membership, raw: unknown, before?: Membership) {
+  const added = sectionKeys(after).filter(k => !sectionKeys(before).includes(k));
+  if (!owner || !added.length) return true;
+  await db.query(`SELECT c.id FROM collections c JOIN tags t ON t.id=c.tag_id
+    WHERE c.owner_id=$1 AND t.owner_id=$1 AND t.key=ANY($2::text[]) ORDER BY c.id FOR UPDATE OF c`, [owner, added]);
+  const { rows } = await db.query(`SELECT t.key,count(*)::int AS guests FROM tags t
+    JOIN collections c ON c.tag_id=t.id AND c.owner_id=t.owner_id
+    JOIN collection_access ca ON ca.collection_id=c.id AND ca.user_id<>t.owner_id
+    WHERE t.owner_id=$1 AND t.key=ANY($2::text[]) AND ${activeCollectionSql.replaceAll("now()", "statement_timestamp()")}
+    GROUP BY t.key`, [owner, added]);
+  if (!rows.length) return true;
+  let counts = raw;
+  if (typeof raw === "string") {
+    try { counts = JSON.parse(raw); } catch { return false; }
+  }
+  return !!counts && typeof counts === "object" && !Array.isArray(counts)
+    && rows.every(({key, guests}) => Object.hasOwn(counts, key) && (counts as Record<string, unknown>)[key] === guests);
+}

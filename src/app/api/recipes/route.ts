@@ -1,3 +1,4 @@
+import { confirmedSharing, sharingConflict } from "@/lib/stitky";
 import { NextResponse } from "next/server";
 import { overVazby } from "@/lib/vazby-kroku";
 import { parseInstructionSteps } from "@/lib/steps";
@@ -286,6 +287,7 @@ export async function POST(request: Request) {
     let inserted: typeof recipes.$inferSelect | undefined;
     let mezitim: number | null = null;
     let plno = false;
+    let conflict = false;
     try {
       await c.query("BEGIN");
       await zamkniUcet(c, user.id);
@@ -293,6 +295,8 @@ export async function POST(request: Request) {
       mezitim = pokus ? await receptZPokusu(c, user.id, pokus) : null;
       plno = !mezitim && hasPhoto && !(await vejdeSeDoKvoty(tx, user.id));
       if (mezitim || plno) throw new Zpet();
+      conflict = !await confirmedSharing(c, user.id, { visibility, group_id: groupId, tags }, formData.get("confirmedGuests"));
+      if (conflict) throw new Zpet();
       if (pokus) await c.query(`UPDATE uploads SET pokus = $2 WHERE key = $1`, [photoKey, pokus]);
       [inserted] = await tx
         .insert(recipes)
@@ -324,6 +328,7 @@ export async function POST(request: Request) {
     // úklid i odpověď berou spojení z fondu, proto až po uvolnění toho transakčního
     if (!inserted) {
       await uklidFotky([photoKey]);
+      if (conflict) return NextResponse.json({ error: sharingConflict }, { status: 409 });
       return mezitim ? await odpovedUzMam(mezitim) : odpovedKvota(CHYBA_MISTO);
     }
     photoKey = null;

@@ -149,6 +149,12 @@ async function integration() {
     check("počet hostů", (await list()).find(t=>t.id===tag)?.guests===1);
     check("host vidí sekci, cizí ne", (await visibleSections(guest.id)).some(t=>t.id===tag) && !(await visibleSections(c.id)).some(t=>t.id===tag));
     check("odebrání hned skryje recept", (await assign(tag,[],[r.id])).ok && (await host(recipe)).status===404);
+    const oldSave = { visibility:"public", tags:["sekce 1"] };
+    check("starší klient potřebuje potvrzení nového sdílení", (await owner(recipe,"PATCH",oldSave)).status===409);
+    check("neaktuální počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":2}})).status===409);
+    check("potvrzený počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":1}})).ok);
+    check("běžný zápis staršího klienta", (await owner(recipe,"PATCH",oldSave)).ok);
+    await assign(tag,[],[r.id]);
     check("přiřazení hned zpřístupní recept", (await assign(tag,[r.id])).ok && (await host(recipe)).ok);
     await pool.query("UPDATE recipes SET visibility='private' WHERE id=$1",[r.id]);
     check("Jen já ani se štítkem", (await host(recipe)).status===404 && !(await (await host(folder)).text()).includes(title));

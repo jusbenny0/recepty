@@ -110,6 +110,8 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [groupId, setGroupId] = useState<number | null>(
     groups.find((g) => g.id === initialGroupId)?.id ?? groups[0]?.id ?? null
   );
+  const warnings = existingTags.filter(t => visibility === "group" && t.guests && tags.includes(t.key)
+    && (initialData?.visibility === "private" || !tagKeys(initialData?.tags).includes(t.key)));
   const multiGroup = groups.length > 1;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? groups[0]?.name ?? null;
   const [photos, setPhotos] = useState<PhotoItem[]>(() => (initialData?.photos ?? []).map((f) => ulozenaFotka(f.photo_key)));
@@ -344,11 +346,16 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
         vazbyOdeslany.current = true;
       }
-      if (canChangeVisibility) formData.append("tags", JSON.stringify(tags));
+      if (canChangeVisibility && (!isEditing || JSON.stringify(tags) !== JSON.stringify(tagKeys(initialData?.tags)))) {
+        formData.append("tags", JSON.stringify(tags));
+      }
+      if (warnings.length) formData.append("confirmedGuests", JSON.stringify(Object.fromEntries(warnings.map(t => [t.key, t.guests]))));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
       // bez skupiny se viditelnost neposílá: server ji nemění (a soukromý recept zůstane soukromý)
-      if (canChangeVisibility && groupName) {
+      if (canChangeVisibility && groupName && (!isEditing ||
+          visibility !== (initialData?.visibility === "public" ? "group" : initialData?.visibility)
+          || (multiGroup && visibility === "group" && groupId !== initialGroupId))) {
         formData.append("visibility", visibility);
         if (multiGroup && visibility === "group" && groupId !== null) formData.append("group_id", String(groupId));
       }
@@ -676,8 +683,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               </div>
             </div>
           )}
-          {visibility === "group" && existingTags.filter(t => t.guests && tags.includes(t.key)
-            && (initialData?.visibility === "private" || !tagKeys(initialData?.tags).includes(t.key)))
+          {warnings
             .map(t => <p role="status" key={t.key} className="bg-note p-3">{sharingNotice(t)}</p>)}
           </>}
         </div>
