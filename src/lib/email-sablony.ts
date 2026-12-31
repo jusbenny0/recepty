@@ -104,7 +104,7 @@ export function overeni(to: string, odkaz: string): EmailZprava {
     to,
     subject: "Potvrďte e-mail pro Receptář",
     nadpis: "Potvrďte svůj e-mail",
-    uvod: ["Tento e-mail přišel, protože jste ho zadali u účtu v Receptáři. Potvrďte prosím, že adresa patří vám."],
+    uvod: ["Pokud jste si účet v Receptáři založili sami, potvrďte adresu a pak se přihlaste heslem. Pokud jste účet nezakládali, na odkaz neklikejte."],
     tlacitko: "Potvrdit e-mail",
     odkaz,
     platnost: "24 hodin",

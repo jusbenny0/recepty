@@ -77,7 +77,6 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
     return druhy;
   }
   async function odkaz() {
-    // I kdyby se adresa znovu ověřovala, musí projít větví autoSignInAfterVerification.
     await sql('UPDATE "user" SET email_verified=false WHERE id=$1');
     const token = await createEmailVerificationToken(process.env.BETTER_AUTH_SECRET!, email, undefined, 60, { userId: id });
     const r = await fetch(base + "/api/auth/verify-email?token=" + encodeURIComponent(token) + "&callbackURL=/overeno", { redirect: "manual" });
@@ -89,7 +88,7 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
   const mobil = await prihlas();
   over(bearer(mobil) && relace(mobil) && (await mobil.json()).user.id === id, "Appka bez 2FA dostane podepsaný token");
   const overeno = await odkaz();
-  over(bearer(overeno) && relace(overeno), "Automatické přihlášení po ověření bez 2FA zůstalo");
+  over(bezRelace(overeno), "Ověření adresy bez 2FA nevydá relaci ani token");
   let web = relace(await prihlas(true));
   over(web, "Web bez 2FA se přihlásí e-mailem");
   const spatne = { password: randomUUID() };

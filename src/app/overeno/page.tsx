@@ -57,11 +57,11 @@ export default async function OverenoPage({
           <p className="text-base text-ink">
             {zmena
               ? "Nová adresa je uložená u vašeho účtu. Můžete se jí přihlašovat a obnovit si s ní zapomenuté heslo."
-              : "Děkujeme, adresa je ověřená."}
+              : "Adresa je ověřená. Teď se přihlaste svým heslem."}
           </p>
         </div>
-        <Link href="/recepty" className={buttonVariants({ className: "w-full" })}>
-          Pokračovat do Receptáře
+        <Link href={zmena ? "/ucet" : "/login"} className={buttonVariants({ className: "w-full" })}>
+          {zmena ? "Přejít na Můj účet" : "Přejít na přihlášení"}
         </Link>
       </div>
     </AuthKarta>

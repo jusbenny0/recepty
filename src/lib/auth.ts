@@ -104,7 +104,7 @@ export const auth = betterAuth({
   emailVerification: {
     // Ověřovací e-mail hned po registraci (D7); bez něj se účet nepřihlásí (requireEmailVerification).
     sendOnSignUp: true,
-    autoSignInAfterVerification: true,
+    autoSignInAfterVerification: false,
     expiresIn: 60 * 60 * 24,
     // Jedna funkce pro ověření účtu i pro potvrzení nové adresy při změně e-mailu (user.email je tehdy nová adresa).
     sendVerificationEmail: async ({ user, url, token }) => {
