@@ -134,6 +134,19 @@ export function computeRecipeAccess(
   };
 }
 
+export function canReadNotes(access: RecipeAccess) {
+  return access.canView && !access.viaCollectionOnly;
+}
+
+/** Stejná podmínka pro připojení lístečků k viditelným kartám. */
+export function notesCondition(userId: string): SQL {
+  return sql`(${recipes.user_id} = ${userId}
+    OR EXISTS (SELECT 1 FROM "user" u WHERE u.id=${userId} AND u.is_admin)
+    OR EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id=${recipes.id} AND e.user_id=${userId})
+    OR (${recipes.visibility} IN ('group','public') AND EXISTS (
+      SELECT 1 FROM group_members gm WHERE gm.group_id=${recipes.group_id} AND gm.user_id=${userId})))`;
+}
+
 export async function isRecipeEditor(recipeId: number, userId: string): Promise<boolean> {
   const res = await pool.query(
     `SELECT 1 FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2 LIMIT 1`,

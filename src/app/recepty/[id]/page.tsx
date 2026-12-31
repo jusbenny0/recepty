@@ -1,3 +1,4 @@
+import { canReadNotes } from "@/lib/recipe-access";
 import { zeSnimku } from "@/lib/recipe-editors";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -147,7 +148,7 @@ export default async function RecipeDetailPage({
     const canManageNotes = access.canEdit;
 
     // Variace (sticky notes): vidí je každý, kdo vidí recept; upravovat je smí jen autor nebo admin
-    const notes = access.viaCollectionOnly ? [] : await db
+    const notes = !canReadNotes(access) ? [] : await db
       .select()
       .from(stickyNotes)
       .where(eq(stickyNotes.recipe_id, id))

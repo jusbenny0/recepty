@@ -1,6 +1,8 @@
+import { canReadNotes } from "@/lib/recipe-access";
 import { writeRecipePart } from "@/lib/recipe-photos";
 import { NextResponse } from "next/server";
-import { db } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { zeSnimku } from "@/lib/recipe-editors";
 import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
@@ -23,23 +25,25 @@ export async function GET(
     if (!session?.user) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
-    const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id));
-    if (!loaded || !loaded.access.canView) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
+    return await zeSnimku(async client => {
+      const db = drizzle(client);
+      const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id, client), client);
+      if (!loaded || !loaded.access.canView) {
+        return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      }
 
-    // Sticky notes: only owner, editor and admin can view notes
-    if (!loaded.access.canEdit) {
-      return NextResponse.json({ error: "Nemáte přístup k poznámkám" }, { status: 403 });
-    }
+      if (!canReadNotes(loaded.access)) {
+        return NextResponse.json({ error: "Nemáte přístup k poznámkám" }, { status: 403 });
+      }
 
-    const notes = await db
-      .select()
-      .from(stickyNotes)
-      .where(eq(stickyNotes.recipe_id, recipeId))
-      .orderBy(stickyNotes.sort_order, stickyNotes.id);
+      const notes = await db
+        .select()
+        .from(stickyNotes)
+        .where(eq(stickyNotes.recipe_id, recipeId))
+        .orderBy(stickyNotes.sort_order, stickyNotes.id);
 
-    return NextResponse.json(notes);
+      return NextResponse.json(notes);
+    });
   } catch (err) {
     console.error("GET /api/recipes/[id]/notes error:", err);
     return NextResponse.json(

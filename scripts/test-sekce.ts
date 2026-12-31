@@ -261,6 +261,14 @@ async function integration() {
     check("editor bez veřejné adresy", editorDetail.can_edit && editorDetail.share===null &&
       !(await (await other("/recepty/"+r.id)).text()).includes(url));
     await owner(recipe+"/editors","DELETE",{user_id:c.id});
+    const note = "ListecekProSkupinu";
+    check("vlastník píše lísteček", (await owner(recipe+"/notes","POST",{text:note})).ok);
+    check("člen bez editorství čte lísteček", (await (await member(recipe+"/notes")).text()).includes(note)
+      && (await (await member(recipe)).text()).includes(note));
+    const noteCount = async (call: Call) => (await (await call("/api/recipes?q="+title)).json())[0].notes_count;
+    check("počet lístečků podle práv", await noteCount(host)===0 && await noteCount(member)>0);
+    check("host nečte lísteček", !(await (await host(recipe)).text()).includes(note)
+      && !(await (await host("/recepty/"+r.id)).text()).includes(note));
     check("editor přidán", (await owner(recipe + "/editors", "POST", { user_id: b.id })).ok);
     const detail = await (await host(recipe)).json();
     check("host bez editorů, úprav a odkazu", detail.id === r.id && !detail.can_edit && !detail.can_delete && detail.editors.length === 0 && detail.share === null);

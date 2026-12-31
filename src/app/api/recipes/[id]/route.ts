@@ -1,3 +1,4 @@
+import { canReadNotes } from "@/lib/recipe-access";
 import { zeSnimku } from "@/lib/recipe-editors";
 import { confirmedSharing, sharingConflict } from "@/lib/stitky";
 import { NextResponse } from "next/server";
@@ -114,9 +115,8 @@ export async function GET(
         return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
       }
 
-      // Sticky notes: only those who may edit the recipe (owner, editor, admin) can view notes
       let notes: (typeof stickyNotes.$inferSelect)[] = [];
-      if (access.canEdit) {
+      if (canReadNotes(access)) {
         notes = await db
           .select()
           .from(stickyNotes)

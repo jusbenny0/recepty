@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
 import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
-import { visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
+import { notesCondition, visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
 import { groupChoicesFor } from "@/lib/skupiny";
 import { countTrash } from "@/lib/trash";
 import Link from "next/link";
@@ -60,7 +60,7 @@ export default async function RecipesPage() {
       owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username}, ${recipes.author_name})`,
     })
     .from(recipes)
-    .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
+    .leftJoin(stickyNotes, and(eq(recipes.id, stickyNotes.recipe_id), notesCondition(session.user.id)))
     .leftJoin(userFavorites, userFavJoinCondition)
     .leftJoin(userTable, eq(recipes.user_id, userTable.id))
     .where(visibilityCondition)
