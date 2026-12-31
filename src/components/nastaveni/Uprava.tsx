@@ -90,7 +90,7 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
   return (
     <div>
       <Radek nazev={nazev} akce={!otevreno && (
-        <Button ref={tlacitko} type="button" variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0"
+        <Button ref={tlacitko} type="button" variant="link" size="sm" className="h-auto max-w-full whitespace-nowrap px-0"
           disabled={ceka} aria-expanded={children ? otevreno : undefined} aria-controls={children ? id : undefined}
           aria-label={typeof nazev === "string" ? `${akce} – ${nazev}` : undefined}
           onClick={() => {

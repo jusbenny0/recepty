@@ -1,11 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { authClient } from "@/lib/auth-client";
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Blok, Radek } from "./Radky";
+import { Blok, EmailText, Radek } from "./Radky";
 import { Uprava, uloz } from "./Uprava";
 
 function Heslo({ id, text }: { id: string; text?: string }) {
@@ -26,7 +28,7 @@ function chyba(status: number, code?: string) {
 }
 
 export function Prihlaseni({ email, overeno, odesila }: { email: string | null; overeno: boolean; odesila: boolean }) {
-  const adresa = email ? <>{email}<span className="block text-sm">{overeno ? "Ověřeno" : "Neověřeno"}</span></> : "Zatím nemáte e-mail.";
+  const adresa = email ? <><EmailText email={email} /><span className="block text-sm">{overeno ? "Ověřeno" : "Neověřeno"}</span></> : "Zatím nemáte e-mail.";
   async function zmenitEmail(data: FormData) {
     const newEmail = String(data.get("email")).trim().toLowerCase();
     if (newEmail === email?.toLowerCase()) return "Tohle už je váš e-mail.";
@@ -77,7 +79,7 @@ export function OdebratDuveru({ id, od, doKdy, zarizeni }: { id: string; zarizen
 }
 
 export function Zrusit({ akce, id, nazev, popis, odkaz }: {
-  akce: "relace" | "ostatni" | "odkaz"; id?: string | number; nazev: string; popis?: string; odkaz?: string;
+  akce: "relace" | "ostatni" | "odkaz"; id?: string | number; nazev: string; popis?: ReactNode; odkaz?: string;
 }) {
   const text = akce === "odkaz" ? "Zrušit odkaz" : akce === "ostatni" ? "Odhlásit ostatní" : "Odhlásit";
   return <Uprava nazev={odkaz ? <a href={odkaz} className="text-green underline underline-offset-4">{nazev}</a> : nazev}

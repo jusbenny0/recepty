@@ -42,7 +42,9 @@ export async function POST(request: Request) {
       chunks.push(value);
     }
     profilePhoto = await processPhoto(Buffer.concat(chunks));
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.startsWith("Soubor přesahuje maximální povolenou velikost")) return velka();
     return badRequest("Fotku nelze přečíst. Zkuste jiný obrázek.");
   }
   try {

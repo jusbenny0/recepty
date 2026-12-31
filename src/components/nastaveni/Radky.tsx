@@ -16,11 +16,11 @@ export function Blok({ nadpis, children, id }: { nadpis?: string; children: Reac
 export function Radek({ nazev, children, akce }: { nazev: ReactNode; children?: ReactNode; akce?: ReactNode }) {
   return (
     <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-4">
-      <div className="min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]">
+      <div className="min-w-0 flex-1 basis-36 break-words">
         <div className="font-semibold">{nazev}</div>
         {children && <div className="mt-1 text-ink-2">{children}</div>}
       </div>
-      {akce}
+      {akce && <div className="shrink-0">{akce}</div>}
     </div>
   );
 }
@@ -28,10 +28,16 @@ export function Radek({ nazev, children, akce }: { nazev: ReactNode; children?: 
 export function Odkaz({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="flex min-h-14 items-center justify-between gap-3 py-2 font-semibold text-green hover:underline">
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+      <span className="min-w-0 break-words">{children}</span>
       <ChevronRight className="size-5 shrink-0" aria-hidden />
     </Link>
   );
+}
+
+export function EmailText({ email }: { email: string }) {
+  return email.split(/([@.])/).map((kus, i) => (
+    kus === "@" || kus === "." ? <span key={i}>{kus}<wbr /></span> : <span key={i}>{kus}</span>
+  ));
 }
 
 export function Avatar({ jmeno, verze }: { jmeno: string; verze: string | null }) {

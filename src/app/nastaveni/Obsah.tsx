@@ -37,7 +37,7 @@ export async function Zabezpeceni({ id, aktualni, email, overeno, faktor }: {
         <SeznamAkci>
           {relace.map(r => r.toto
             ? <Radek key={r.id} nazev={r.nazev}><span className="font-semibold text-green">Toto zařízení</span> · právě teď</Radek>
-            : <Zrusit key={r.id} akce="relace" id={r.id} nazev={r.nazev} popis={`Naposledy aktivní ${datum(r.aktivita)}`} />)}
+            : <Zrusit key={r.id} akce="relace" id={r.id} nazev={r.nazev} popis={<>Naposledy aktivní <span className="whitespace-nowrap">{datum(r.aktivita)}</span></>} />)}
           {relace.length > 1 && <Zrusit nazev="Všechna ostatní zařízení" akce="ostatni" />}
         </SeznamAkci>
       </Blok>

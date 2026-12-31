@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, CircleHelp, CookingPot, CreditCard, Database, Mail, ShieldCheck, UserRound, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { TopBar } from "@/components/ios/TopBar";
-import { Avatar } from "@/components/nastaveni/Radky";
+import { Avatar, EmailText } from "@/components/nastaveni/Radky";
 import { Profil } from "@/components/nastaveni/Profil";
 import { Navrat, Odhlaseni } from "@/components/nastaveni/Navrat";
 import { getSessionAccess } from "@/lib/auth-access";
@@ -59,9 +59,9 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
             <div className="rounded-sm bg-wash max-sm:rounded-xl sm:border sm:border-rule">
               <div className="flex items-center gap-3 border-b border-rule p-4 lg:p-5">
                 <Avatar jmeno={jmeno} verze={volby.photo_version} />
-                <div className="min-w-0 [overflow-wrap:anywhere]">
+                <div className="min-w-0 break-words">
                   <p className="text-lg font-semibold">{jmeno}</p>
-                  {email && <p className="text-sm text-ink-3">{email}</p>}
+                  {email && <p className="text-sm text-ink-3"><EmailText email={email} /></p>}
                 </div>
               </div>
               <nav aria-label="Nastavení" className="max-sm:divide-y max-sm:divide-rule sm:space-y-1 sm:p-2 lg:p-3">
@@ -80,7 +80,7 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
               </nav>
             </div>
           </aside>
-          <div className={cn("min-w-0 space-y-6 [overflow-wrap:anywhere]", !cesta && "max-sm:hidden")}>
+          <div className={cn("min-w-0 space-y-6 break-words", !cesta && "max-sm:hidden")}>
             <div>
               <p className="mb-2 text-sm font-semibold text-ink-3 max-sm:hidden">Nastavení</p>
               <h1 className="text-[30px] leading-tight lg:text-[36px]">{titulek}</h1>
