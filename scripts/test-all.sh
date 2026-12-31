@@ -46,6 +46,7 @@ run "test-sekce" "${NODE[@]}" scripts/test-sekce.ts
 run "test-email (D4)" "${NODE[@]}" scripts/test-email.ts
 run "test-dvoufazove" "${NODE[@]}" scripts/test-dvoufazove.ts
 run "test-nastaveni" "${NODE[@]}" scripts/test-nastaveni.ts
+run "test-prihlaseni-limit" "${NODE[@]}" scripts/test-prihlaseni-limit.ts
 run "test-skupiny (D5)" "${NODE[@]}" scripts/test-skupiny.ts
 run "test-gdpr (D6)" "${NODE[@]}" scripts/test-gdpr.ts
 run "test-registrace vypnuto (D7)" "${NODE[@]}" scripts/test-registrace.ts vypnuto

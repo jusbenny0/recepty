@@ -18,7 +18,8 @@ import * as sablony from "@/lib/email-sablony";
 import { eq } from "drizzle-orm";
 import { registraceOtevrena } from "@/lib/registrace";
 import { overTurnstile, siteverifyOverride, turnstileZapnuty } from "@/lib/turnstile";
-import { CHYB_DO_CAPTCHY, smiPrihlaseni, chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
+import { CHYB_DO_CAPTCHY, smiPrihlaseni, chceCaptchu, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
+import { klicPrihlaseni } from "@/lib/prihlaseni-ucet";
 import { LIMITY, povolit } from "@/lib/limit";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 
@@ -191,10 +192,11 @@ export const auth = betterAuth({
       // Přihlášení po 5 chybách chce captchu, ale jen když Turnstile je (bez klíčů by ji nikdo nevyplnil).
       if ((PRIHLASENI.has(ctx.path) || OVERENI_KODU.has(ctx.path)) && ctx.request) {
         const ip = clientIpFromHeaders(ctx.request.headers);
-        if (PRIHLASENI.has(ctx.path) && !smiPrihlaseni(identifikatorPrihlaseni(ctx.body), ip)) {
+        const ucet = await klicPrihlaseni(ctx.path, ctx.body);
+        if (PRIHLASENI.has(ctx.path) && !smiPrihlaseni(ucet, ip)) {
           throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho chybných přihlášení. Zkuste to za 15 minut." });
         }
-        if (sTurnstile && chceCaptchu(identifikatorPrihlaseni(ctx.body), ip)) {
+        if (sTurnstile && chceCaptchu(ucet, ip)) {
           const token = ctx.request.headers.get("x-captcha-response");
           if (!(await overTurnstile(token, ip))) {
             throw new APIError("FORBIDDEN", {
@@ -248,7 +250,7 @@ export const auth = betterAuth({
         await posliEmail(sablony.dvoufazove(po.email, po.twoFactorEnabled ? "zapnuto" : "vypnuto"), { userId: po.id });
       }
       if ((!PRIHLASENI.has(ctx.path) && !OVERENI_KODU.has(ctx.path)) || !ctx.request) return;
-      const ident = identifikatorPrihlaseni(ctx.body);
+      const ident = await klicPrihlaseni(ctx.path, ctx.body);
       const vysledek = ctx.context.returned;
       if (isAPIError(vysledek)) {
         // Chybné údaje (401) i neověřený e-mail (403); limit 429 a vlastní CAPTCHA_REQUIRED se nepočítají.

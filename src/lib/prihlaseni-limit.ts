@@ -3,7 +3,7 @@
  * pro endpoint a rozbil by appku (bearer, bez widgetu), proto vlastní počítadlo:
  * - neúspěšná přihlášení se počítají zvlášť podle identifikátoru (jméno / e-mail, malými písmeny) a podle IP,
  * - po 5 chybách za 15 min (kterékoli z obou) chce další pokus token Turnstile v `x-captcha-response`,
- *   jinak 403 `CAPTCHA_REQUIRED`; úspěšné přihlášení počítadlo identifikátoru vynuluje.
+ *   jinak 403 `CAPTCHA_REQUIRED`; úspěšné přihlášení vynuluje jen dvojici účet a IP.
  * Bez klíčů Turnstile (turnstileZapnuty() = false) se captcha nevyžaduje nikdy: nikdo by ji nemohl vyplnit.
  * Paměť procesu (jedna instance, po restartu se nuluje), stejně jako src/lib/limit.ts.
  */
@@ -39,19 +39,15 @@ export function zaznamenejChybu(identifikator: string | null, ip: string | null,
   if (ip) povolit(klicIp(ip), CHYB_DO_CAPTCHY, now);
 }
 
-/** Úspěšné přihlášení: počítadlo identifikátoru se vynuluje (IP ne, aby se nedalo „čistit“ vlastním účtem). */
+/** Úspěšné přihlášení nuluje jen vlastní dvojici účet a IP; chyby odjinud se tím nesmažou. */
 export function zaznamenejUspech(identifikator: string | null, ip: string | null = null): void {
-  if (identifikator) {
-    vynuluj(klicDvojice(identifikator, ip));
-    vynuluj(klicId(identifikator) + ":ucet");
-  }
-  if (identifikator) vynuluj(klicId(identifikator));
+  if (identifikator) vynuluj(klicDvojice(identifikator, ip));
 }
 
-/** Identifikátor z těla přihlášení (`/sign-in/username` → username, `/sign-in/email` → email). */
-export function identifikatorPrihlaseni(body: unknown): string | null {
+/** Údaj z těla přihlášení podle cesty; pole navíc se neberou v úvahu. Ostatní cesty (druhý faktor) nemají žádný. */
+export function identifikatorPrihlaseni(path: string, body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
   const b = body as { username?: unknown; email?: unknown };
-  const v = typeof b.username === "string" ? b.username : typeof b.email === "string" ? b.email : null;
-  return v && v.trim() ? v.trim().toLowerCase() : null;
+  const v = path === "/sign-in/email" ? b.email : path === "/sign-in/username" ? b.username : null;
+  return typeof v === "string" && v.trim() ? v.trim().toLowerCase() : null;
 }
