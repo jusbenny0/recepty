@@ -302,6 +302,19 @@ async function integration() {
     check("admin vytvoří štítek za vlastníka", adminTag.ok);
     check("admin přiřadí soukromý recept bez sdílení", (await change({action:"assign",owner:b.id,id:(await adminTag.json()).id,add:[priv.id],remove:[]},other)).ok && (await host(`/api/recipes/${priv.id}`)).status===404);
     check("editor nemění sdílený štítek", (await member(recipe,"PATCH",{tags:["jiný"]})).status===403);
+    const revoke = await pool.connect();
+    try {
+      await revoke.query("BEGIN");
+      await revoke.query("SELECT id FROM recipes WHERE id=$1 FOR UPDATE",[r.id]);
+      await revoke.query("DELETE FROM recipe_editors WHERE recipe_id=$1 AND user_id=$2",[r.id,b.id]);
+      const pending = member(recipe+"/notes","POST",{text:"Pozdní zápis"});
+      for (let i=0;i<100;i++) {
+        if ((await revoke.query("SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))")).rowCount) break;
+        await revoke.query("SELECT pg_sleep(0.02)");
+      }
+      await revoke.query("COMMIT");
+      check("po odebrání editorství nelze dokončit zápis", (await pending).status===403);
+    } finally { await revoke.query("ROLLBACK"); revoke.release(); }
     await pool.query("UPDATE recipes SET deleted_at = now() WHERE id = $1", [r.id]);
     check("Koš pro hosta", (await host(recipe)).status === 404 && (await host("/api/photos/" + r.photo_key)).status === 404);
     check("Koš v sekci", !(await (await host(folder)).text()).includes(title) && !(await (await owner(folder)).text()).includes(title));

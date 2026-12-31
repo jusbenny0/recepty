@@ -1,3 +1,4 @@
+import { writeRecipePart } from "@/lib/recipe-photos";
 import { db } from "@/db";
 import { zeSnimku } from "@/lib/recipe-editors";
 import { NextResponse } from "next/server";
@@ -67,13 +68,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (zamitnuto) return zamitnuto;
     }
     if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
-    const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
-      .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
-    const [created] = await db.insert(recipeVariations).values({
-      recipe_id: recipeId, name, description, changes, instructions_override: instructions,
-      photo_key: photoKey, sort_order: (order?.value ?? -1) + 1, created_by: user.id,
-    }).returning();
-    return NextResponse.json(created, { status: 201 });
+    const response = await writeRecipePart(recipeId, user, async db => {
+      const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
+        .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
+      const [created] = await db.insert(recipeVariations).values({
+        recipe_id: recipeId, name, description, changes, instructions_override: instructions,
+        photo_key: photoKey, sort_order: (order?.value ?? -1) + 1, created_by: user.id,
+      }).returning();
+      return NextResponse.json(created, { status: 201 });
+    });
+    if (!response.ok && photoKey) await deletePhotoFile(photoKey);
+    return response;
   } catch (error) {
     if (photoKey) await deletePhotoFile(photoKey);
     const message = error instanceof Error ? error.message : "";

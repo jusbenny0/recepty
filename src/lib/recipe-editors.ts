@@ -71,7 +71,8 @@ export async function addEditor(recipeId: number, ownerId: string | null, userId
 
 /** true = účet byl editorem a už není */
 export async function removeEditor(recipeId: number, userId: string): Promise<boolean> {
-  const res = await pool.query(`DELETE FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2`, [recipeId, userId]);
+  const res = await pool.query(`WITH locked AS (SELECT id FROM recipes WHERE id=$1 FOR UPDATE)
+    DELETE FROM recipe_editors USING locked WHERE recipe_id=locked.id AND user_id=$2`, [recipeId, userId]);
   return (res.rowCount ?? 0) > 0;
 }
 

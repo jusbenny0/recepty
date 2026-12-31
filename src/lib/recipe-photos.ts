@@ -6,7 +6,7 @@
 import type { VazbyKroku } from "@/lib/vazby-kroku";
 import type { Ingredient } from "@/db/schema";
 import type { PoolClient } from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pool } from "@/db";
 import { vejdeSeDoKvoty } from "@/lib/kvoty";
 import { MAX_FOTEK, type RecipePhoto } from "@/lib/photo-utils";
@@ -14,6 +14,15 @@ import { processAndSavePhoto } from "@/lib/photos";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
 import { getRecipeAccess, type AccessViewer, type RecipeAccess } from "@/lib/recipe-access";
 import { uklidFotky } from "@/lib/trash";
+
+/** Zápisy pod receptem se řadí se změnami editorů. */
+export async function writeRecipePart(id: number, viewer: AccessViewer,
+  write: (db: NodePgDatabase) => Promise<Response>): Promise<Response> {
+  const result = await seZamkem(id, viewer, c => write(drizzle(c)));
+  if (!result) return Response.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+  if (result === "zakazano") return Response.json({ error: "Nemáte oprávnění upravit recept" }, { status: 403 });
+  return result;
+}
 
 export const CHYBA_PLNO = `Recept může mít nejvýš ${MAX_FOTEK} fotek.`;
 export const CHYBA_CIZI_FOTKA = "Některá z fotek k tomuto receptu nepatří. Načtěte prosím stránku znovu.";

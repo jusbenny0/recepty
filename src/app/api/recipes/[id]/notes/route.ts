@@ -1,3 +1,4 @@
+import { writeRecipePart } from "@/lib/recipe-photos";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
@@ -114,35 +115,37 @@ export async function POST(
     if (text.length > 2000) {
       return NextResponse.json({ error: "Lísteček může mít nejvýš 2000 znaků" }, { status: 400 });
     }
-    const [pocet] = await db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(stickyNotes)
-      .where(eq(stickyNotes.recipe_id, recipeId));
-    if ((pocet?.n ?? 0) >= KVOTY.listecku) {
-      return odpovedKvota(`Recept může mít nejvýš ${KVOTY.listecku} lístečků.`);
-    }
+    return await writeRecipePart(recipeId, currentUser, async db => {
+      const [pocet] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(stickyNotes)
+        .where(eq(stickyNotes.recipe_id, recipeId));
+      if ((pocet?.n ?? 0) >= KVOTY.listecku) {
+        return odpovedKvota(`Recept může mít nejvýš ${KVOTY.listecku} lístečků.`);
+      }
 
-    // Get max sort_order for this recipe
-    const [maxOrderResult] = await db
-      .select({
-        maxOrder: sql<number>`coalesce(max(${stickyNotes.sort_order}), -1)`,
-      })
-      .from(stickyNotes)
-      .where(eq(stickyNotes.recipe_id, recipeId));
+      // Get max sort_order for this recipe
+      const [maxOrderResult] = await db
+        .select({
+          maxOrder: sql<number>`coalesce(max(${stickyNotes.sort_order}), -1)`,
+        })
+        .from(stickyNotes)
+        .where(eq(stickyNotes.recipe_id, recipeId));
 
-    const nextOrder = (maxOrderResult?.maxOrder ?? -1) + 1;
+      const nextOrder = (maxOrderResult?.maxOrder ?? -1) + 1;
 
-    const [inserted] = await db
-      .insert(stickyNotes)
-      .values({
-        recipe_id: recipeId,
-        color,
-        text,
-        sort_order: nextOrder,
-      })
-      .returning();
+      const [inserted] = await db
+        .insert(stickyNotes)
+        .values({
+          recipe_id: recipeId,
+          color,
+          text,
+          sort_order: nextOrder,
+        })
+        .returning();
 
-    return NextResponse.json(inserted, { status: 201 });
+      return NextResponse.json(inserted, { status: 201 });
+    });
   } catch (err: unknown) {
     console.error("POST /api/recipes/[id]/notes error:", err);
     return NextResponse.json(
