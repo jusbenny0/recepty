@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState } from "react";
 import { setUserPassword } from "@/app/actions/users";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [staleReload, setStaleReload] = useState(false);
 
-  const isLengthValid = newPassword.length >= 8;
+  const isLengthValid = newPassword.length >= MIN_DELKA_HESLA;
   const hasConfirmStarted = confirmPassword.length > 0;
   const passwordsMatch = newPassword === confirmPassword && hasConfirmStarted;
   const canSubmit = isLengthValid && passwordsMatch && !loading;
@@ -26,8 +27,8 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (newPassword.length < 8) {
-      setError("Heslo musí mít alespoň 8 znaků.");
+    if (newPassword.length < MIN_DELKA_HESLA) {
+      setError(`Heslo musí mít alespoň ${MIN_DELKA_HESLA} znaků.`);
       return;
     }
 
@@ -101,10 +102,10 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
               name="newPassword"
               autoComplete="new-password"
               required
-              minLength={8}
+              minLength={MIN_DELKA_HESLA}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimálně 8 znaků"
+              placeholder={`Minimálně ${MIN_DELKA_HESLA} znaků`}
               disabled={loading}
               className="bg-paper"
             />
@@ -117,7 +118,7 @@ export function SetPasswordForm({ username }: SetPasswordFormProps) {
               name="confirmPassword"
               autoComplete="new-password"
               required
-              minLength={8}
+              minLength={MIN_DELKA_HESLA}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Zadejte heslo znovu"

@@ -133,7 +133,12 @@ async function integration() {
       const current = (await list()).find(t => t.id===id)!;
       return change({action:"assign",id,add,remove,confirm:true,confirmedGuests:{[current.key]:current.guests}},call);
     };
-    check("vstup do správy", (await (await owner("/stitky")).text()).includes("Přidat recepty"));
+    const overview = await (await owner("/stitky")).text();
+    check("vstup do správy", overview.includes(`/stitky?stitek=${tag}&`) && overview.includes("Na hlavní stránce"));
+    const tagPage = await (await owner(`/stitky?stitek=${tag}`)).text();
+    check("detail štítku", tagPage.includes("Přidat recepty") && tagPage.includes("Přejmenovat") && tagPage.includes("Sdílet sekci"));
+    check("hromadný výběr", (await (await owner("/recepty")).text()).includes("Vybrat"));
+
     check("nový recept nabízí štítky", (await (await owner("/recepty/novy")).text()).includes("Nový štítek"));
     check("cizí účet nemůže spravovat", (await change({action:"delete",id:tag,owner:a.id,confirm:true},other)).status===404);
     check("alias už existuje", (await change({action:"create",name:"Bez-masa"})).status===409);
@@ -150,6 +155,7 @@ async function integration() {
       const path = new URL(inv.odkaz).pathname;
       return { id: inv.id as number, path, token: path.split("/").pop()!, accept: (who: Call) => who(`/api${path}/prijmout`, "POST") };
     };
+    check("sekce bez hostů odmítne starý počet", (await change({action:"assign",id:tag,add:[r.id],remove:[],confirm:true,confirmedGuests:{"sekce 1":1}})).status===409);
     check("hromadné přiřazení", (await assign(tag,[r.id,gulas.id])).ok && (await list()).find(t=>t.id===tag)?.count===2);
     check("cizí recept nelze přidat", (await assign(tag,[priv.id])).status===404);
     check("sekce vlastníka", (await visibleSections(a.id)).find(t=>t.id===tag)?.ids.length===2);

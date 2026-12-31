@@ -2,8 +2,10 @@
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Search, X, Heart, Dices, CookingPot, Check, ChevronDown } from "lucide-react";
+import { Search, X, Heart, Dices, CookingPot, Check, Tags, ChevronDown } from "lucide-react";
+import { RecipeTagContext } from "@/components/Navbar";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
+import { nastavZvukMinutky } from "@/lib/timers-store";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,10 +15,11 @@ import { TopBar, topBarButtonClassName } from "@/components/ios/TopBar";
 import { Segmented } from "@/components/ios/Segmented";
 import { Sheet } from "@/components/ios/Sheet";
 
-import { TagManager } from "@/app/stitky/TagManager";
+import { BulkTag, Tile, toggle } from "@/app/stitky/RecipeSelection";
 import type { Tag, tagChoices, visibleSections } from "@/lib/stitky";
 
 interface RecipeGridProps {
+  timerSound?: boolean;
   sections?: Awaited<ReturnType<typeof visibleSections>>;
   tags?: Tag[];
   choices?: Awaited<ReturnType<typeof tagChoices>>;
@@ -36,11 +39,56 @@ interface StoredFilters {
   onlyFavorites: boolean;
 }
 
-export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[], tags=[], choices=[] }: RecipeGridProps) {
+function RecipeShelf({ title, items, open, onToggle, renderCard, favorites = false }: {
+  title: string;
+  items: RecipeCardItem[];
+  open: boolean;
+  onToggle: () => void;
+  renderCard: (recipe: RecipeCardItem) => React.ReactNode;
+  favorites?: boolean;
+}) {
+  if (!items.length) return null;
+  return (
+    <section className={cn("space-y-3", favorites && "max-sm:hidden")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-xl font-semibold">{title}</h2>
+        {(items.length > 4 || !favorites) && (
+          <button
+            className={cn("min-h-11 font-semibold text-green", favorites && "max-lg:hidden", items.length <= 4 && "lg:hidden")}
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {open ? "Sbalit" : `Zobrazit všechny (${items.length})`}
+          </button>
+        )}
+      </div>
+      <div className={favorites
+        ? "flex gap-4 overflow-x-auto pb-2 scrollbar-none lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:pb-0"
+        : "grid grid-cols-2 gap-3 lg:grid-cols-4"
+      }>
+        {(favorites || open ? items : items.slice(0, 4)).map((recipe, index) => (
+          <div key={recipe.id} className={cn(
+            favorites && "sm:max-lg:w-[260px] sm:max-lg:shrink-0",
+            !open && index >= 4 && "lg:hidden"
+          )}>
+            {renderCard(recipe)}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function RecipeGrid({ timerSound = true, initialRecipes, currentUserId, heading, sections=[], tags=[], choices=[] }: RecipeGridProps) {
+  const [selection, setSelection] = useState<number[] | null>(null);
+  const selectable = useMemo(() => new Map(choices.map(r => [r.id, r])), [choices]);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
+  useEffect(() => nastavZvukMinutky(timerSound), [timerSound]);
   const [expanded,setExpanded] = useState<number[]>([]);
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const localTag = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = React.useContext(RecipeTagContext) ?? localTag;
   const [onlyFavorites, setOnlyFavorites] = useState(false);
 
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
@@ -65,7 +113,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
     } catch {
       // sessionStorage nedostupné (soukromý režim apod.) — tiše ignorovat.
     }
-  }, []);
+  }, [setSelectedTag]);
 
   // Uložit filtry při každé změně.
   useEffect(() => {
@@ -148,7 +196,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
   }, [recipes, recipeTagKeys, searchQuery, selectedTag, onlyFavorites]);
 
   const hasActiveFilters = Boolean(searchQuery || selectedTag || onlyFavorites);
-  const showFavoriteShelf = favoriteRecipes.length > 0 && !hasActiveFilters;
+  const showFavoriteShelf = !selection && favoriteRecipes.length > 0 && !hasActiveFilters;
 
   const resetFilters = () => {
     setSearchQuery("");
@@ -163,7 +211,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
   useEffect(() => {
     const row = tagRowRef.current;
     if (!row) return;
-    const behavior: ScrollBehavior = tagRowReady.current ? "smooth" : "instant";
+    const behavior: ScrollBehavior = tagRowReady.current && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant";
     tagRowReady.current = true;
     const active = row.querySelector<HTMLElement>("[aria-pressed=true]");
     if (!selectedTag || !active) {
@@ -191,7 +239,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
         }
         right={
           <div className="flex">
-          <Link className={topBarButtonClassName} href="/stitky">Štítky</Link>
+          <Link className={topBarButtonClassName} href="/stitky"><Tags size={20} aria-hidden/>Štítky</Link>
           {recipes.length > 0 && (
             // obyčejný odkaz: los dělá server přesměrováním, prefetch by ho provedl dopředu
             <a href={randomHref} className={topBarButtonClassName}>
@@ -210,7 +258,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
       {recipes.length > 0 && (
         <a
           href={randomHref}
-          className="inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] border-line bg-wash px-3.5 text-base font-semibold text-ink transition-colors hover:bg-rule-strong sm:px-5"
+          className="lg:hidden inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] border-line bg-wash px-3.5 text-base font-semibold text-ink transition-colors hover:bg-rule-strong sm:px-5"
           title={selectedTag ? `Náhodný recept se štítkem ${tagLabel(selectedTag)}` : "Náhodný recept"}
         >
           <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -251,7 +299,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
       {/* Hledání a ovládání */}
       <div className="space-y-3">
         <div className="flex gap-2.5">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" />
             <Input
               type="text"
@@ -265,7 +313,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-ink-3 hover:text-ink cursor-pointer"
+                className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-ink-3 hover:text-ink cursor-pointer"
                 aria-label="Vymazat hledání"
               >
                 <X className="h-4 w-4" />
@@ -273,6 +321,10 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
             )}
           </div>
 
+          {currentUserId && choices.length > 0 && (
+            <Button variant="secondary" aria-pressed={!!selection} className="px-3"
+              onClick={() => setSelection(selection ? null : [])}>{selection ? "Zrušit" : "Vybrat"}</Button>
+          )}
           <button
             type="button"
             onClick={() => setOnlyFavorites((prev) => !prev)}
@@ -382,49 +434,56 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
         )}
       </div>
 
-      {tags.length > 0 && currentUserId && <details>
-        <summary className="cursor-pointer py-3 font-semibold text-green">Přiřadit štítek více receptům</summary>
-        <TagManager bulk owner={currentUserId} tags={tags} recipes={choices}/>
-      </details>}
+      {selection && currentUserId && <BulkTag owner={currentUserId} tags={tags}
+        recipes={choices.filter(r => selection.includes(r.id))} cancel={() => setSelection(null)}/>}
+      {selection ? (
+        <div className="space-y-3 pb-36">
+          <p>Vyberte své recepty, kterým chcete přidat štítek.</p>
+          {!filteredRecipes.some(r => selectable.has(r.id)) && <p role="status">Výběru neodpovídá žádný váš recept.</p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {filteredRecipes.map(({ id }) => {
+              const recipe = selectable.get(id);
+              return recipe && <Tile key={id} recipe={recipe} selected={selection.includes(id)}
+                onClick={() => setSelection(toggle(selection, id))}/>;
+            })}
+          </div>
+        </div>
+      ) : <>
       {!searchQuery && !onlyFavorites && !selectedTag && sections.map(section => {
         const ids = new Set(section.ids);
         const items = recipes.filter(r => ids.has(r.id));
-        if (!items.length) return null;
         const open = expanded.includes(section.id);
-        return <section key={section.id} className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-xl font-semibold">{section.name}</h2>
-            <button className="min-h-11 font-semibold text-green" aria-expanded={open}
-              onClick={() => setExpanded(open ? expanded.filter(id => id !== section.id) : [...expanded,section.id])}>
-              {open ? "Sbalit" : `Zobrazit všechny (${items.length})`}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {(open ? items : items.slice(0,4)).map(recipe => <RecipeCard key={recipe.id} recipe={recipe}
-              currentUserId={currentUserId} onTagClick={setSelectedTag} onFavoriteToggle={handleFavoriteToggle}/>)}
-          </div>
-        </section>;
+        return (
+          <RecipeShelf
+            key={section.id}
+            title={section.name}
+            items={items}
+            open={open}
+            onToggle={() => setExpanded(open ? expanded.filter(id => id !== section.id) : [...expanded, section.id])}
+            renderCard={(recipe) => (
+              <RecipeCard recipe={recipe} currentUserId={currentUserId} onTagClick={setSelectedTag} onFavoriteToggle={handleFavoriteToggle} />
+            )}
+          />
+        );
       })}
 
-      {/* Oblíbené — horizontální řada, jen pokud uživatel nějaké oblíbené má */}
       {showFavoriteShelf && (
-        // Na telefonu řada není: oblíbené jsou v seznamu první a mají vlastní přepínač.
-        <div className="space-y-3 max-sm:hidden">
-          <h2 className="font-heading text-xl font-semibold text-ink">Oblíbené</h2>
-          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
-            {favoriteRecipes.map((recipe) => (
-              <div key={recipe.id} className="w-[220px] shrink-0 sm:w-[260px]">
-                <RecipeCard
-                  recipe={recipe}
-                  currentUserId={currentUserId}
-                  onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
-                  onFavoriteToggle={handleFavoriteToggle}
-                  size="large"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <RecipeShelf
+          favorites
+          title="Oblíbené"
+          items={favoriteRecipes}
+          open={favoritesOpen}
+          onToggle={() => setFavoritesOpen(!favoritesOpen)}
+          renderCard={(recipe) => (
+            <RecipeCard
+              recipe={recipe}
+              currentUserId={currentUserId}
+              onTagClick={(tag) => setSelectedTag(tagKey(tag) || null)}
+              onFavoriteToggle={handleFavoriteToggle}
+              size="large"
+            />
+          )}
+        />
       )}
 
       {/* Mřížka nebo prázdný výsledek */}
@@ -464,6 +523,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 }

@@ -6,6 +6,7 @@
  * Limity: 20 pozvánek / den / účet, z toho 10 s e-mailem (src/lib/limit.ts). E-mailovou pozvánku nejde vytvořit,
  * když se e-maily neposílají (produkce bez klíče): nikdo by ji nepřijal, účty nemají ověřený skutečný e-mail.
  */
+import { pool } from "@/db";
 import { NextResponse } from "next/server";
 import { NO_STORE, apiError, jsonBody, parseId, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
 import { createInvite, getGroupForMember, listActiveInvites, parseInviteInput, POZVANKA_PLATNOST_DNI } from "@/lib/skupiny";
@@ -53,7 +54,9 @@ export async function POST(request: Request, { params }: Ctx) {
     if (inv.email) povolit(kE, LIMITY.pozvankaEmailem);
     const odkaz = `${resolveAuthBaseUrl()}/pozvanka/${inv.token}`;
     let email: string | null = null;
-    if (inv.email) {
+    // Pozvánka funguje také přes odkaz. Odesílateli nesdělujeme preference příjemce.
+    if (inv.email && !(await pool.query(`SELECT 1 FROM user_settings s JOIN "user" u ON u.id = s.user_id
+      WHERE lower(u.email) = $1 AND u.email_verified AND NOT s.invite_emails`, [inv.email])).rowCount) {
       const kdo = auth.user.displayUsername || auth.user.username || "Člen Receptáře";
       email = await posliEmail(pozvanka(inv.email, odkaz, { kdo, skupina: inv.skupina, platnostDni: POZVANKA_PLATNOST_DNI }), {
         userId: auth.user.id,

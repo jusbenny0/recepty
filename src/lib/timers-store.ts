@@ -115,8 +115,14 @@ let repeatStartedAt = 0;
 const REPEAT_EVERY_MS = 4000;
 const REPEAT_MAX_MS = 2 * 60 * 1000;
 
+let zvukZapnuty = true;
+
+export function nastavZvukMinutky(zapnuto: boolean) {
+  zvukZapnuty = zapnuto;
+}
+
 function getAudioCtx() {
-  if (!isBrowser()) return null;
+  if (!zvukZapnuty || !isBrowser()) return null;
   try {
     if (!audioCtx) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

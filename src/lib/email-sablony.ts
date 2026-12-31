@@ -1,10 +1,11 @@
+import { bezAdres, platneJmeno } from "./jmeno";
 /**
  * Šablony e-mailů (D4, docs/PRODUKCE.md kap. 3.2): česky, vykání, bez emoji, text + jednoduché HTML
  * bez obrázků a sledování. Barvy podle docs/DESIGN.md („Cihlová“). Každý e-mail říká, proč přišel,
  * obsahuje odkaz, jeho platnost a větu „Pokud jste o nic nežádali, e-mail ignorujte.“
  */
 
-export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet" | "dvoufazove";
+export type NazevSablony = "overeni" | "resetHesla" | "zmenaEmailu" | "pozvanka" | "uzMateUcet" | "dvoufazove" | "zadostOZmenuEmailu";
 
 export interface EmailZprava {
   sablona: NazevSablony;
@@ -104,7 +105,7 @@ export function overeni(to: string, odkaz: string): EmailZprava {
     to,
     subject: "Potvrďte e-mail pro Receptář",
     nadpis: "Potvrďte svůj e-mail",
-    uvod: ["Tento e-mail přišel, protože jste ho zadali u účtu v Receptáři. Potvrďte prosím, že adresa patří vám."],
+    uvod: ["Pokud jste si účet v Receptáři založili sami, potvrďte adresu a pak se přihlaste heslem. Pokud jste účet nezakládali, na odkaz neklikejte."],
     tlacitko: "Potvrdit e-mail",
     odkaz,
     platnost: "24 hodin",
@@ -147,13 +148,16 @@ export function zmenaEmailu(to: string, odkaz: string): EmailZprava {
 
 /** Pozvánka do skupiny (D5, kap. 4). Odkaz přijme jen přihlášený účet s touto ověřenou adresou. */
 export function pozvanka(to: string, odkaz: string, o: { kdo: string; skupina: string; platnostDni: number }): EmailZprava {
+  // Název s adresou nebo řídicími znaky se do e-mailu nevkládá.
+  const doSkupiny = bezAdres(o.skupina) ? `do skupiny ${o.skupina}` : "do skupiny";
+  const skupina = bezAdres(o.skupina) ? `skupiny „${o.skupina}“` : "skupiny";
   return sestav({
     sablona: "pozvanka",
     to,
-    subject: `Pozvánka do skupiny ${o.skupina} v Receptáři`,
-    nadpis: `Pozvánka do skupiny ${o.skupina}`,
+    subject: `Pozvánka ${doSkupiny} v Receptáři`,
+    nadpis: `Pozvánka ${doSkupiny}`,
     uvod: [
-      `${o.kdo} vás zve do skupiny „${o.skupina}“ v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
+      `${platneJmeno(o.kdo) ? o.kdo.trim() : "Člen Receptáře"} vás zve do ${skupina} v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
       "Pozvánku přijmete po přihlášení účtem s touto e-mailovou adresou. Pokud v Receptáři účet ještě nemáte, ozvěte se tomu, kdo vás pozval.",
     ],
     tlacitko: "Otevřít pozvánku",
@@ -179,6 +183,16 @@ export function uzMateUcet(to: string, odkaz: string): EmailZprava {
     tlacitko: "Zapomenuté heslo",
     odkaz,
   });
+}
+
+/** Upozornění na dosavadní adresu; bez nové adresy a bez odkazu. */
+export function zadostOZmenuEmailu(to: string): EmailZprava {
+  const subject = "Žádost o změnu e-mailu v Receptáři";
+  const text = [
+    "U vašeho účtu v Receptáři někdo zadal žádost o změnu e-mailu.",
+    "Pokud jste to nebyli vy, změňte si heslo a ozvěte se správci.",
+  ].join("\n\n");
+  return { sablona: "zadostOZmenuEmailu", to, subject, text, html: `<p>${escapeHtml(text).replace("\n\n", "</p><p>")}</p>`, odkaz: "" };
 }
 
 /** Bez přihlašovacích údajů a bez odkazů s tokenem. */

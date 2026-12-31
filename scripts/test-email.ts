@@ -21,6 +21,7 @@ import { pool } from "../src/db";
 import { auth } from "../src/lib/auth";
 import { posliEmail, jeLokalniAdresa, emailyZapnute, nastavOdposlechProTesty } from "../src/lib/email";
 import * as sablony from "../src/lib/email-sablony";
+import { ulozPocatecniHeslo } from "../src/lib/pocatecni-heslo";
 import type { EmailZprava } from "../src/lib/email-sablony";
 
 const BASE = process.env.TEST_BASE_URL || `http://localhost:${process.env.TEST_PORT || 3011}`;
@@ -295,18 +296,21 @@ async function testHttp(a: FixUser, b: FixUser, c: FixUser) {
 
   console.log("== /ucet");
   const cb2 = (await signIn("username", { username: b.username, password: b.password })).cookie;
-  const ucetB = await fetch(`${BASE}/ucet`, { headers: { Cookie: cb2 }, redirect: "manual" });
+  const puvodni = await fetch(`${BASE}/ucet?a=1&a=2`, { headers: { Cookie: cb2 }, redirect: "manual" });
+  eq("GET /ucet ponechá parametry", [puvodni.status, new URL(puvodni.headers.get("location") ?? "", BASE).href],
+    [307, new URL("/nastaveni?a=1&a=2", BASE).href]);
+  const ucetB = await fetch(`${BASE}/nastaveni/zabezpeceni`, { headers: { Cookie: cb2 }, redirect: "manual" });
   const tB = await ucetB.text();
-  eq("GET /ucet (B)", ucetB.status, 200);
+  eq("GET /nastaveni/zabezpeceni (B)", ucetB.status, 200);
   // Viditelný text bez <script> (data RSC obsahují session.user i na ostatních stránkách, např. not-found).
   const viditelneB = tB.replace(/<script[\s\S]*?<\/script>/g, "");
   check("B: bez e-mailu, @recepty.local se neukazuje", tB.includes("Zatím nemáte e-mail") && !viditelneB.includes("@recepty.local"));
   check("B: formulář e-mailu (dev = e-maily zapnuté)", tB.includes("Doplnit e-mail"));
   check("B: změna hesla", tB.includes("Změnit heslo") && tB.includes("Současné heslo"));
   const ca = (await signIn("username", { username: a.username, password: a.password })).cookie;
-  const tA = await (await fetch(`${BASE}/ucet`, { headers: { Cookie: ca } })).text();
+  const tA = await (await fetch(`${BASE}/nastaveni/zabezpeceni`, { headers: { Cookie: ca } })).text();
   check("A: ukazuje e-mail a Změnit e-mail", tA.includes(EMAIL_A) && tA.includes("Změnit e-mail"));
-  check("odkaz Účet v liště", /href="\/ucet"/.test(tA));
+  check("odkaz Nastavení v liště", /href="\/nastaveni"/.test(tA));
 
   console.log("== změna hesla v profilu (HTTP)");
   const ch = (body: Record<string, string>) =>
@@ -318,6 +322,7 @@ async function testHttp(a: FixUser, b: FixUser, c: FixUser) {
   eq("špatné současné heslo", (await ch({ currentPassword: "spatne-heslo", newPassword: `dalsi-${RUN}` })).status, 400);
   eq("nové heslo o 7 znacích", (await ch({ currentPassword: a.password, newPassword: "krat7ke" })).status, 400);
   eq("změna hesla", (await ch({ currentPassword: a.password, newPassword: `dalsi-${RUN}` })).status, 200);
+  eq("zůstala jen aktuální relace", await n(`SELECT count(*) n FROM session WHERE user_id = $1`, [a.id]), 1);
   a.password = `dalsi-${RUN}`;
   eq("přihlášení změněným heslem", (await signIn("username", { username: a.username, password: a.password })).status, 200);
 
@@ -332,8 +337,9 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
 
   const zmen = async (u: FixUser, newEmail: string) => {
     const { cookie } = await signIn("username", { username: u.username, password: u.password });
+    const body = { newEmail, currentPassword: u.password, callbackURL: "/overeno?co=email" };
     return auth.api.changeEmail({
-      body: { newEmail, callbackURL: "/overeno?co=email" },
+      body,
       headers: new Headers({ cookie, origin: BASE }),
     });
   };
@@ -342,10 +348,10 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   const NOVY_A = `t-email-a2-${RUN}@example.test`;
   zachycene.length = 0;
   const { radky } = await logy(() => zmen(a, NOVY_A));
-  eq("odešel jediný e-mail", zachycene.length, 1);
+  eq("potvrzení a upozornění", zachycene.map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_A], ["zadostOZmenuEmailu", EMAIL_A]]);
   eq("šablona zmenaEmailu", zachycene[0]?.sablona, "zmenaEmailu");
   eq("jde na novou adresu", zachycene[0]?.to, NOVY_A);
-  check("na starou adresu nic", !zachycene.some((z) => z.to === EMAIL_A));
+  check("upozornění bez nové adresy a bez odkazu", !zachycene[1]?.text.includes(NOVY_A) && zachycene[1]?.odkaz === "");
   check("log: jen-log s doménou", radky.some((l) => l.includes("[email] zmenaEmailu") && l.includes("example.test")), radky.join(" | "));
   eq("e-mail se zatím nezměnil", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [a.id])).e, EMAIL_A);
 
@@ -365,7 +371,7 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   const NOVY_C = `t-email-c-${RUN}@example.test`;
   zachycene.length = 0;
   await logy(() => zmen(c, NOVY_C));
-  eq("jediný e-mail na novou adresu", zachycene.map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_C]]);
+  eq("odkaz jen na novou adresu", zachycene.filter((z) => z.odkaz).map((z) => [z.sablona, z.to]), [["zmenaEmailu", NOVY_C]]);
   const klikC = await fetch(zachycene[0]?.odkaz ?? BASE, { redirect: "manual" });
   eq("potvrzení", klikC.status, 302);
   eq("C má nový ověřený e-mail", await one(`SELECT email e, email_verified v FROM "user" WHERE id = $1`, [c.id]), { e: NOVY_C, v: true });
@@ -377,15 +383,29 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   zachycene.length = 0;
   const obsazeny = await logy(() => zmen(c, NOVY_A));
   eq("odpověď jako jindy", (obsazeny.vysledek as { status?: boolean }).status, true);
-  eq("nic se neposlalo", zachycene.length, 0);
+  eq("jen upozornění na dosavadní adresu", zachycene.map((z) => [z.sablona, z.to]), [["zadostOZmenuEmailu", NOVY_C]]);
   eq("C beze změny", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [c.id])).e, NOVY_C);
 
   console.log("== změna e-mailu přes HTTP (cookie z webu)");
   const { cookie } = await signIn("username", { username: c.username, password: c.password });
+  const bezHesla = await fetch(`${BASE}/api/auth/change-email`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
+    body: JSON.stringify({ newEmail: NOVY_A }),
+  });
+  eq("chybí heslo", (await bezHesla.json()).code, "CURRENT_PASSWORD_REQUIRED");
+  {
+    const currentPassword = "chybne-heslo";
+    const chyba = await fetch(`${BASE}/api/auth/change-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
+      body: JSON.stringify({ newEmail: `t-email-c3-${RUN}@example.test`, currentPassword }),
+    });
+    eq("Změna e-mailu vyžaduje současné heslo", [chyba.status, (await chyba.json()).code], [400, "INVALID_PASSWORD"]);
+  }
   const http = await fetch(`${BASE}/api/auth/change-email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
-    body: JSON.stringify({ newEmail: `t-email-c3-${RUN}@example.test`, callbackURL: "/overeno?co=email" }),
+    body: JSON.stringify({ currentPassword: c.password, newEmail: `t-email-c3-${RUN}@example.test`, callbackURL: "/overeno?co=email" }),
   });
   eq("POST /api/auth/change-email", http.status, 200);
   eq("e-mail se bez kliknutí nezměnil", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [c.id])).e, NOVY_C);
@@ -396,7 +416,83 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   });
   eq("bez přihlášení 401", bezPrihlaseni.status, 401);
 
+  console.log("== bearer token: stejná pravidla jako s cookie");
+  const prihlaseni = await fetch(`${BASE}/api/auth/sign-in/username`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE, "CF-Connecting-IP": ip() },
+    body: JSON.stringify({ username: c.username, password: c.password }),
+  });
+  const token = prihlaseni.headers.get("set-auth-token") ?? "";
+  check("přihlášení vydalo token", token.length > 0);
+  const tokenem = async (cesta: string, body: object, t = token) => {
+    const r = await fetch(`${BASE}/api/auth${cesta}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE, Authorization: `Bearer ${t}` },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, code: ((await r.json().catch(() => null)) as { code?: string } | null)?.code, token: r.headers.get("set-auth-token") };
+  };
+  const cil = `t-email-c4-${RUN}@example.test`;
+  const t1 = await tokenem("/change-email", { newEmail: cil });
+  eq("bearer bez hesla", [t1.status, t1.code], [400, "CURRENT_PASSWORD_REQUIRED"]);
+  const t2 = await tokenem("/change-email", { newEmail: cil, currentPassword: "chybne-heslo" });
+  eq("bearer se špatným heslem", [t2.status, t2.code], [400, "INVALID_PASSWORD"]);
+  eq("neplatný token 401", (await tokenem("/change-email", { newEmail: cil }, "neplatny.token")).status, 401);
+  eq("bearer se správným heslem", (await tokenem("/change-email", { newEmail: cil, currentPassword: c.password })).status, 200);
+  // Ostatní hooky čtou relaci až po endpointu: změna hesla s tokenem zruší důvěru zařízení i ostatní relace.
+  await pool.query(`INSERT INTO verification (id, identifier, value, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`,
+    [`duvera-${RUN}`, `trust-device-${RUN}`, c.id]);
+  const nove = `bearer-${RUN}`;
+  const zmena = await tokenem("/change-password", { currentPassword: c.password, newPassword: nove });
+  eq("bearer: změna hesla", [zmena.status, Boolean(zmena.token)], [200, true]);
+  c.password = nove;
+  eq("zůstala jedna relace", await n(`SELECT count(*) n FROM session WHERE user_id = $1`, [c.id]), 1);
+  eq("důvěra zařízení zrušena", await n(`SELECT count(*) n FROM verification WHERE id = $1`, [`duvera-${RUN}`]), 0);
+
   nastavOdposlechProTesty(null);
+}
+
+async function testVynucenaZmena(u: FixUser) {
+  console.log("== vynucená změna hesla odhlásí ostatní relace");
+  await signIn("username", { username: u.username, password: u.password });
+  await signIn("username", { username: u.username, password: u.password });
+  const { id } = await one<{ id: string }>(`SELECT id FROM session WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
+  await pool.query(`UPDATE "user" SET must_change_password = true WHERE id = $1`, [u.id]);
+  const nove = `vynucene-${RUN}`;
+  await ulozPocatecniHeslo(u.id, id, await hashPassword(nove));
+  eq("zůstala jen aktuální relace", (await pool.query(`SELECT id FROM session WHERE user_id = $1`, [u.id])).rows, [{ id }]);
+  eq("příznak vynulovaný", (await one<{ m: boolean }>(`SELECT must_change_password m FROM "user" WHERE id = $1`, [u.id])).m, false);
+  eq("platí nové heslo", (await signIn("username", { username: u.username, password: nove })).status, 200);
+  u.password = nove;
+}
+
+async function testSkrytiUctu(u: FixUser) {
+  console.log("== existence účtu se neprozrazuje");
+  const r = await fetch(`${BASE}/api/auth/is-username-available`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE },
+    body: JSON.stringify({ username: u.username }),
+  });
+  eq("dotaz na volné jméno je vypnutý", r.status, 404);
+  const email = `t-email-pomaly-${RUN}@example.test`;
+  await pool.query(`UPDATE "user" SET email = $2 WHERE id = $1`, [u.id, email]);
+  const puvodni = globalThis.fetch;
+  let dokonci = () => {};
+  let volano = false;
+  globalThis.fetch = () => {
+    volano = true;
+    return new Promise<Response>((ok) => (dokonci = () => ok(new Response("{}"))));
+  };
+  try {
+    const vysledek = await sKlicem(() => Promise.race([
+      auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-hesla" } }).then(() => "odpověď"),
+      new Promise((ok) => setTimeout(() => ok("čeká na poštu"), 5000)),
+    ]));
+    eq("reset hesla nečeká na odeslání", [vysledek, volano], ["odpověď", true]);
+  } finally {
+    dokonci();
+    globalThis.fetch = puvodni;
+  }
 }
 
 async function main() {
@@ -409,6 +505,8 @@ async function main() {
     ids = Object.values(fix.users).map((u) => u.id);
     const { EMAIL_A } = await testHttp(a, b, c);
     await testZmenaEmailu(a, c, EMAIL_A);
+    await testVynucenaZmena(b);
+    await testSkrytiUctu(b);
   } finally {
     try {
       if (ids.length) await pool.query(`DELETE FROM verification WHERE value = ANY($1::text[])`, [ids]);

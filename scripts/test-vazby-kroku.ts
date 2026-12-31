@@ -1,7 +1,7 @@
 // Testy ručního přiřazení surovin ke krokům (lib/vazby-kroku.ts). Vymyšlené recepty.
 // Spuštění: npx tsx scripts/test-vazby-kroku.ts
 import {
-  nastavVazbu, nesoulady, odkazNaSurovinu, prectiVazby, premapujVazby, surovinyProKroky, vazbyProVariantu,
+  nastavVazbu, nesoulady, prectiVazby, premapujVazby, surovinyProKroky, vazbyProVariantu,
   vypisSurovin, overVazby, srovnejSKroky, ztraceneOdkazy, type VazbyKroku,
 } from '../src/lib/vazby-kroku';
 import { parseIngredientsText } from '../src/lib/ingredients';
@@ -21,7 +21,6 @@ const suroviny = parseIngredientsText('200 g hladké mouky\n2 vejce\n300 ml mlé
 const kroky = ['Smíchej mouku s mlékem.', 'Přidej vejce a osol.', 'Peč na pánvi.'];
 const jmena = (v: VazbyKroku | null, k = kroky, s = suroviny) =>
   surovinyProKroky(k, s, v).map((idx) => idx.map((i) => s[i].name));
-const odkaz = (i: number, s = suroviny) => odkazNaSurovinu(s, i);
 /** ke kroku „Peč na pánvi.“ přidá máslo, z prvního ubere mléko */
 const rucne = () => {
   let v = nastavVazbu(null, kroky, 2, suroviny, [4]);

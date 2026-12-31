@@ -111,7 +111,9 @@ export async function proxy(request: NextRequest) {
   // Helper to build redirect URL
   const getLoginRedirect = () => {
     const login = new URL("/login", request.url);
-    if (bezpecnyNavrat(pathname)) login.searchParams.set("navrat", pathname);
+    const cil = pathname === "/ucet" ? "/nastaveni" : pathname;
+    const navrat = bezpecnyNavrat(cil.startsWith("/nastaveni") ? cil + request.nextUrl.search : cil);
+    if (navrat) login.searchParams.set("navrat", navrat);
     const res = NextResponse.redirect(login);
     if (login.search) res.headers.set("Referrer-Policy", "no-referrer");
     return res;

@@ -123,10 +123,11 @@ export function RecipeCard({
   };
 
   return (
-    <div className="group relative flex h-full flex-col overflow-hidden rounded-sm sm:border sm:border-rule sm:bg-wash">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-sm sm:border sm:border-rule sm:bg-wash lg:hover:border-line lg:has-[:focus-visible]:outline-2 lg:has-[:focus-visible]:outline-offset-2 lg:has-[:focus-visible]:outline-ink">
       <Link
         href={`/recepty/${recipe.id}`}
         className="absolute inset-0 z-10 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+        title={recipe.title}
         aria-label={`Otevřít recept ${recipe.title}`}
       />
       <div className="relative aspect-4/3 w-full overflow-hidden rounded-sm bg-rule-strong sm:rounded-none">

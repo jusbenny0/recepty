@@ -1,16 +1,6 @@
 import type { Ingredient, IngredientChange, VariationChanges } from "@/db/schema";
 
-const cleanIngredient = (value: unknown): Ingredient | null => {
-  if (!value || typeof value !== "object") return null;
-  const input = value as Record<string, unknown>;
-  const name = String(input.name ?? "").trim();
-  if (!name || name.length > 300) return null;
-  return {
-    name,
-    amount: String(input.amount ?? "").trim().slice(0, 100),
-    unit: String(input.unit ?? "").trim().slice(0, 100),
-  };
-};
+import { cleanIngredient } from "./suroviny-vstup";
 
 export function parseVariationChanges(value: unknown): VariationChanges | null {
   if (!value || typeof value !== "object") return null;
@@ -27,13 +17,13 @@ export function parseVariationChanges(value: unknown): VariationChanges | null {
       if (!ingredient) return null;
       ingredients.push({ type: "add", ingredient });
     } else if (change.type === "remove") {
-      const name = String(change.name ?? "").trim();
-      if (!name) return null;
+      const name = typeof change.name === "string" ? change.name.trim() : "";
+      if (!name || name.length > 300) return null;
       ingredients.push({ type: "remove", name });
     } else if (change.type === "replace") {
-      const name = String(change.name ?? "").trim();
+      const name = typeof change.name === "string" ? change.name.trim() : "";
       const ingredient = cleanIngredient(change.ingredient);
-      if (!name || !ingredient) return null;
+      if (!name || name.length > 300 || !ingredient) return null;
       ingredients.push({ type: "replace", name, ingredient });
     } else {
       return null;

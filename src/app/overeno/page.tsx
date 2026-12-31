@@ -37,12 +37,12 @@ export default async function OverenoPage({
             <p className="text-base text-ink">
               {CHYBY[error] ?? "Odkaz se nepodařilo použít."}{" "}
               {zmena
-                ? "E-mail u účtu zůstal původní. Novou adresu můžete zadat znovu v Mém účtu."
+                ? "E-mail u účtu zůstal původní. Novou adresu můžete zadat znovu v nastavení."
                 : "Požádejte o nový odkaz."}
             </p>
           </div>
-          <Link href={zmena ? "/ucet" : "/login"} className={buttonVariants({ className: "w-full" })}>
-            {zmena ? "Přejít na Můj účet" : "Přejít na přihlášení"}
+          <Link href={zmena ? "/nastaveni/zabezpeceni" : "/login"} className={buttonVariants({ className: "w-full" })}>
+            {zmena ? "Přejít do nastavení" : "Přejít na přihlášení"}
           </Link>
         </div>
       </AuthKarta>
@@ -56,12 +56,12 @@ export default async function OverenoPage({
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green" />
           <p className="text-base text-ink">
             {zmena
-              ? "Nová adresa je uložená u vašeho účtu. Můžete se jí přihlašovat a obnovit si s ní zapomenuté heslo."
-              : "Děkujeme, adresa je ověřená."}
+              ? "Nová adresa je uložená u vašeho účtu. Potvrzení vás automaticky nepřihlásilo. Můžete se jí přihlašovat a obnovit si s ní zapomenuté heslo."
+              : "Adresa je ověřená. Teď se přihlaste svým heslem."}
           </p>
         </div>
-        <Link href="/recepty" className={buttonVariants({ className: "w-full" })}>
-          Pokračovat do Receptáře
+        <Link href={zmena ? "/nastaveni/zabezpeceni" : "/login"} className={buttonVariants({ className: "w-full" })}>
+          {zmena ? "Přejít do nastavení" : "Přejít na přihlášení"}
         </Link>
       </div>
     </AuthKarta>

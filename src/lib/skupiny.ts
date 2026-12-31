@@ -262,7 +262,6 @@ export async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 
 /** Název skupiny: bez řídicích znaků, mezery srovnané, 1–80 znaků. */
 export function cleanGroupName(raw: unknown): string {
-  // eslint-disable-next-line no-control-regex
   const name = String(raw ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!name) throw new SkupinaChyba(400, "bad_request", "Napište název skupiny.");
   if (name.length > 80) throw new SkupinaChyba(400, "bad_request", "Název skupiny může mít nejvýš 80 znaků.");
@@ -329,6 +328,8 @@ async function deleteGroupTx(c: PoolClient, groupId: number, actorId: string): P
   // recepty bez autora (účet smazán, O2) by po smazání skupiny neviděl nikdo: dostane je ten, kdo skupinu maže
   await c.query(`UPDATE recipes SET user_id = $2 WHERE group_id = $1 AND user_id IS NULL`, [groupId, actorId]);
   // všechny recepty skupiny (i v Koši, ať se po obnovení nevrátí do neexistující skupiny) → soukromé u autorů
+  await c.query(`UPDATE recipe_shares SET revoked_at = now()
+    WHERE revoked_at IS NULL AND recipe_id IN (SELECT id FROM recipes WHERE group_id = $1)`, [groupId]);
   const moved = await c.query(`UPDATE recipes SET visibility = 'private', group_id = NULL WHERE group_id = $1`, [groupId]);
   await c.query(`UPDATE "user" SET last_group_id = NULL WHERE last_group_id = $1`, [groupId]);
   await c.query(`DELETE FROM groups WHERE id = $1`, [groupId]); // členové a pozvánky kaskádou
@@ -348,7 +349,9 @@ export async function deleteGroup(groupId: number, actorId: string): Promise<{ s
 /** Člen opouští skupinu (sám nebo odebráním). Skupina zamčená, role ověřené volajícím. */
 async function removeMemberTx(c: PoolClient, groupId: number, userId: string): Promise<number> {
   await c.query(`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, [groupId, userId]);
-  // jeho recepty ve skupině (i v Koši) → soukromé bez skupiny, zůstanou mu
+  // jeho recepty ve skupině (i v Koši) → soukromé bez skupiny, zůstanou mu; jejich odkazy přestanou platit
+  await c.query(`UPDATE recipe_shares SET revoked_at = now()
+    WHERE revoked_at IS NULL AND recipe_id IN (SELECT id FROM recipes WHERE group_id = $1 AND user_id = $2)`, [groupId, userId]);
   const moved = await c.query(
     `UPDATE recipes SET visibility = 'private', group_id = NULL WHERE group_id = $1 AND user_id = $2`,
     [groupId, userId]
@@ -552,7 +555,7 @@ export async function acceptInvite(
   if (!isTokenShape(token)) throw new SkupinaChyba(404, "neplatna", "Pozvánka neexistuje. Zkontrolujte, že máte celý odkaz.");
   return inTx(async (c) => {
     const res = await c.query(
-      `SELECT i.id, i.group_id, i.email, i.role, i.expires_at, i.revoked_at, i.uses, i.max_uses, g.name
+      `SELECT i.id, i.created_by, i.group_id, i.email, i.role, i.expires_at, i.revoked_at, i.uses, i.max_uses, g.name
        FROM group_invites i JOIN groups g ON g.id = i.group_id
        WHERE i.token_hash = $1 FOR UPDATE OF i`,
       [hashToken(token)]
@@ -561,6 +564,12 @@ export async function acceptInvite(
     if (!inv) throw new SkupinaChyba(404, "neplatna", "Pozvánka neexistuje. Zkontrolujte, že máte celý odkaz.");
     if (inv.revoked_at) throw new SkupinaChyba(410, "zrusena", "Pozvánku už někdo zrušil. Požádejte o novou.");
     if (new Date(inv.expires_at).getTime() <= Date.now()) throw new SkupinaChyba(410, "vyprsela", "Pozvánka už vypršela. Požádejte o novou.");
+    const author = await c.query(`SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2 FOR SHARE`,
+      [inv.group_id, inv.created_by]);
+    const role = author.rows[0]?.role;
+    if (role !== "owner" && !(role === "admin" && inv.role === "member")) {
+      throw new SkupinaChyba(410, "zrusena", "Pozvánka už neplatí. Požádejte o novou.");
+    }
     const member = await c.query(`SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2`, [inv.group_id, user.id]);
     if (member.rowCount) return { groupId: inv.group_id, skupina: inv.name, uzClenem: true };
     if (inv.uses >= inv.max_uses) throw new SkupinaChyba(410, "vycerpana", "Pozvánka už byla použita. Požádejte o novou.");
@@ -568,7 +577,7 @@ export async function acceptInvite(
       throw new SkupinaChyba(403, "jiny_email", "Tato pozvánka je pro jinou e-mailovou adresu. Přihlaste se účtem, na který přišla, nebo požádejte o novou.");
     }
     if (!user.emailVerified) {
-      throw new SkupinaChyba(403, "neovereny_email", "Nejdřív potvrďte e-mail u svého účtu (Můj účet).");
+      throw new SkupinaChyba(403, "neovereny_email", "Nejdřív potvrďte e-mail v nastavení.");
     }
     await c.query(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, $3)`, [inv.group_id, user.id, inv.role]);
     await c.query(`UPDATE group_invites SET uses = uses + 1 WHERE id = $1`, [inv.id]);

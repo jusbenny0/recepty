@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -24,6 +24,11 @@ export async function getSessionAccess(): Promise<{
         reason: "unauthenticated",
       };
     }
+
+    // Better Auth obnovuje updated_at jen jednou denně. Aktivita nemění platnost přihlášení.
+    await pool.query(`UPDATE session SET last_active_at = now()
+      WHERE id = $1 AND user_id = $2 AND (last_active_at IS NULL OR last_active_at < now() - interval '5 minutes')`,
+      [session.session.id, session.user.id]).catch(() => undefined);
 
     return {
       session,

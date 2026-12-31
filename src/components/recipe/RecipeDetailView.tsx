@@ -54,6 +54,7 @@ import { surovinyProKroky, vazbyProVariantu, vypisSurovin, type VazbyKroku } fro
 import { Pridame } from "@/components/recipe/Pridame";
 import { cookWrittenText, createCookStarter } from "@/lib/start-cooking";
 import {
+  nastavZvukMinutky,
   startTimer,
   useTimersForRecipe,
   getRemainingMs,
@@ -83,6 +84,8 @@ interface RecipeData {
 }
 
 interface RecipeDetailViewProps {
+  keepAwake?: boolean;
+  timerSound?: boolean;
   recipe: RecipeData;
   /** všechny fotky receptu, hlavní první */
   photos?: RecipePhoto[];
@@ -135,7 +138,15 @@ function pluralizeSteps(n: number): string {
   return "kroků";
 }
 
+function subscribeDesktop(notify: () => void) {
+  const media = window.matchMedia("(min-width: 64rem)");
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+
 export function RecipeDetailView({
+  keepAwake = true,
+  timerSound = true,
   recipe,
   photos = [],
   notes,
@@ -163,6 +174,11 @@ export function RecipeDetailView({
   siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
+  const desktopActions = React.useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia("(min-width: 64rem)").matches,
+    () => false
+  );
   const [printReady, setPrintReady] = useState(false);
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
   const [isUpdatingFav, setIsUpdatingFav] = useState(false);
@@ -434,58 +450,50 @@ export function RecipeDetailView({
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Screen Wake Lock API for Cooking Mode with try/catch fallback
+  useEffect(() => nastavZvukMinutky(timerSound), [timerSound]);
+
+  // Po opuštění vaření uvolnit i opožděný výsledek žádosti.
   useEffect(() => {
-    if (!isCookingMode) {
-      return;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let wakeLockSentinel: any = null;
-
-    const requestWakeLock = async () => {
+    if (!isCookingMode || !keepAwake || !navigator.wakeLock?.request) return;
+    let sentinel: WakeLockSentinel | undefined;
+    let konec = false;
+    let ceka = false;
+    async function rozsvitit() {
+      if (document.visibilityState !== "visible" || ceka || (sentinel && !sentinel.released)) return;
+      ceka = true;
       try {
-        if ("wakeLock" in navigator && typeof navigator.wakeLock.request === "function") {
-          wakeLockSentinel = await navigator.wakeLock.request("screen");
-          setWakeLockActive(true);
-
-          wakeLockSentinel.addEventListener("release", () => {
-            setWakeLockActive(false);
-          });
-        } else {
-          console.log("Wake Lock API není v tomto prohlížeči podporováno (tichý fallback).");
-        }
-      } catch (err) {
-        console.warn("Wake Lock požadavek selhal nebo byl odmítnut (tichý fallback):", err);
-        setWakeLockActive(false);
+        const lock = await navigator.wakeLock.request("screen");
+        if (konec) return await lock.release();
+        sentinel = lock;
+        setWakeLockActive(true);
+        lock.addEventListener("release", () => {
+          if (!konec && sentinel === lock) setWakeLockActive(false);
+        });
+      } catch {
+        // Prohlížeč může žádost odmítnout např. při spoření baterie.
+      } finally {
+        ceka = false;
       }
-    };
-
-    requestWakeLock();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && isCookingMode) {
-        requestWakeLock();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    }
+    void rozsvitit();
+    document.addEventListener("visibilitychange", rozsvitit);
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (wakeLockSentinel) {
-        wakeLockSentinel.release().catch(() => {});
-      }
+      konec = true;
+      document.removeEventListener("visibilitychange", rozsvitit);
+      sentinel?.release().catch(() => {});
       setWakeLockActive(false);
     };
-  }, [isCookingMode]);
+  }, [isCookingMode, keepAwake]);
 
-  // Keyboard controls for cooking mode (desktop): Esc = exit, Space/ArrowDown = next step, R = reset
+  // Keyboard controls for cooking mode (desktop): Esc = exit, arrows = previous/next step, R = reset
   useEffect(() => {
     if (!isCookingMode) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const desktop = window.matchMedia("(min-width: 64rem)").matches;
+      if (desktop && (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+        target?.closest('select, [role="textbox"], [role="slider"], [role="spinbutton"]'))) return;
       if (
         target &&
         (target.tagName === "INPUT" ||
@@ -498,7 +506,11 @@ export function RecipeDetailView({
       if (e.key === "Escape") {
         e.preventDefault();
         setIsCookingMode(false);
-      } else if (e.key === " " || e.key === "Spacebar" || e.key === "ArrowDown") {
+      } else if (desktop && (e.key === "ArrowLeft" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        goToPrevStep();
+      } else if (e.key === "ArrowDown" || (desktop && e.key === "ArrowRight") ||
+        ((e.key === " " || e.key === "Spacebar") && !(desktop && target?.closest('button, [role="button"], a')))) {
         e.preventDefault();
         goToNextStep();
       } else if (e.key === "r" || e.key === "R") {
@@ -514,14 +526,19 @@ export function RecipeDetailView({
 
   // Scroll the active (keyboard-selected) step into view while cooking
   useEffect(() => {
-    if (!isCookingMode || activeStep <= 0) return;
+    if (!isCookingMode) return;
+    const desktop = window.matchMedia("(min-width: 64rem)").matches;
+    if (!desktop && activeStep <= 0) return;
     const el = document.querySelector<HTMLElement>(
       `[data-cooking-step="${Math.min(activeStep, instructionSteps.length - 1)}"]`
     );
     if (el && window.matchMedia("(max-width: 639px)").matches) {
       el.closest("[data-vareni]")?.scrollTo({ top: 0 });
     } else if (el) {
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.scrollIntoView({
+        block: desktop ? "nearest" : "center",
+        behavior: desktop && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
     }
   }, [activeStep, isCookingMode, instructionSteps.length]);
 
@@ -640,7 +657,7 @@ export function RecipeDetailView({
     const currentStep = Math.min(activeStep + 1, Math.max(stepCount, 1));
     const isLastStep = activeStep >= stepCount - 1;
     return (
-      <div data-vareni className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-inset-safe">
+      <div data-vareni className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-inset-safe lg:overflow-hidden">
         <div className="sticky top-0 z-20 bg-paper pt-safe">
         <header className="border-b border-rule bg-paper px-4 pt-3 pb-3 sm:px-8 max-sm:border-0 max-sm:pt-2">
           <div className="mx-auto flex w-full max-w-3xl items-start gap-3 max-sm:flex-row-reverse max-sm:items-center">
@@ -770,11 +787,11 @@ export function RecipeDetailView({
 
         <main
           className={cn(
-            "mx-auto w-full max-w-3xl flex-1 space-y-10 px-4 py-6 sm:px-8",
+            "mx-auto w-full max-w-3xl flex-1 space-y-10 px-4 py-6 sm:px-8 lg:grid lg:min-h-0 lg:max-w-[1200px] lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-1 lg:gap-8 lg:space-y-0 lg:pb-6",
             recipeTimers.some((t) => t.doneAck) ? "pb-56" : "pb-40"
           )}
         >
-          <div className={cn("rounded-sm border border-rule bg-wash p-5 sm:p-6", vareniCast !== "suroviny" && "max-sm:hidden")}>
+          <div className={cn("rounded-sm border border-rule bg-wash p-5 sm:p-6 lg:max-h-full lg:self-start lg:overflow-y-auto", vareniCast !== "suroviny" && "max-sm:hidden")}>
             <div className="sm:hidden">{servingsControl}</div>
             <IngredientsList
               key={`cooking-${variationKey}-${ingredientsResetSignal}`}
@@ -785,79 +802,81 @@ export function RecipeDetailView({
             />
           </div>
 
-          <ol className={cn("space-y-3 max-sm:!mt-0", vareniCast !== "postup" && "max-sm:hidden")}>
-            {instructionSteps.map((step, idx) => {
-              const isDimmed = dimmedSteps.has(idx);
-              const isActive = idx === activeStep && !isDimmed;
-              const durations = findDurations(step);
-              return (
-                <li
-                  key={idx}
-                  onClick={() => toggleStepDim(idx)}
-                  data-cooking-step={idx}
-                  aria-current={idx === activeStep ? "step" : undefined}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-4 rounded-sm border-[1.5px] px-4 py-5 select-none max-sm:flex-col max-sm:border-transparent max-sm:bg-wash",
-                    idx !== Math.min(activeStep, stepCount - 1) && "max-sm:hidden",
-                    isActive ? "animate-step-in border-line bg-wash" : "border-transparent bg-transparent",
-                    isDimmed && "opacity-60"
-                  )}
-                >
-                  <span
+          <div className="space-y-10 lg:overflow-y-auto">
+            <ol className={cn("space-y-3 max-sm:!mt-0", vareniCast !== "postup" && "max-sm:hidden")}>
+              {instructionSteps.map((step, idx) => {
+                const isDimmed = dimmedSteps.has(idx);
+                const isActive = idx === activeStep && !isDimmed;
+                const durations = findDurations(step);
+                return (
+                  <li
+                    key={idx}
+                    onClick={() => toggleStepDim(idx)}
+                    data-cooking-step={idx}
+                    aria-current={idx === activeStep ? "step" : undefined}
                     className={cn(
-                      "nums flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border-[1.5px] font-heading text-xl font-semibold",
-                      isDimmed || isActive ? "border-green bg-green text-white" : "border-line bg-paper text-ink"
+                      "flex cursor-pointer items-start gap-4 rounded-sm border-[1.5px] px-4 py-5 select-none max-sm:flex-col max-sm:border-transparent max-sm:bg-wash",
+                      idx !== Math.min(activeStep, stepCount - 1) && "max-sm:hidden",
+                      isActive ? "animate-step-in border-line bg-wash" : "border-transparent bg-transparent",
+                      isDimmed && "opacity-60"
                     )}
                   >
-                    {isDimmed ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
-                  </span>
-                  <div className="min-w-0 max-w-[65ch] flex-1 space-y-4 pt-1.5 max-sm:w-full max-sm:pt-0">
-                    <p
+                    <span
                       className={cn(
-                        "text-[1.5rem] leading-relaxed",
-                        isDimmed ? "text-ink-2 line-through" : "text-ink"
+                        "nums flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border-[1.5px] font-heading text-xl font-semibold",
+                        isDimmed || isActive ? "border-green bg-green text-white" : "border-line bg-paper text-ink"
                       )}
                     >
-                      {step}
-                    </p>
-                    <Pridame items={stepIngredients(idx)} large muted={isDimmed} />
-                    {durations.length > 0 && (
-                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                        {durations.map((d, dIdx) => (
-                          <StepTimerButton
-                            key={dIdx}
-                            recipeId={recipe.id}
-                            sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
-                            label={`Krok ${idx + 1} · ${d.label}`}
-                            seconds={d.seconds}
-                            timer={recipeTimers.find(
-                              (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
-                            )}
-                            large
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+                      {isDimmed ? <Check className="h-5 w-5 stroke-[3]" /> : idx + 1}
+                    </span>
+                    <div className="min-w-0 max-w-[65ch] flex-1 space-y-4 pt-1.5 max-sm:w-full max-sm:pt-0">
+                      <p
+                        className={cn(
+                          "text-[1.5rem] leading-relaxed",
+                          isDimmed ? "text-ink-2 line-through" : "text-ink"
+                        )}
+                      >
+                        {step}
+                      </p>
+                      <Pridame items={stepIngredients(idx)} large muted={isDimmed} />
+                      {durations.length > 0 && (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                          {durations.map((d, dIdx) => (
+                            <StepTimerButton
+                              key={dIdx}
+                              recipeId={recipe.id}
+                              sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
+                              label={`Krok ${idx + 1} · ${d.label}`}
+                              seconds={d.seconds}
+                              timer={recipeTimers.find(
+                                (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
+                              )}
+                              large
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
 
-          {recipeTimers.length > 0 && (
-            <p className="text-base text-ink-2">
-              Nechte appku otevřenou, jinak se ozve až po návratu.
-            </p>
-          )}
+            {recipeTimers.length > 0 && (
+              <p className="text-base text-ink-2">
+                Nechte appku otevřenou, jinak se ozve až po návratu.
+              </p>
+            )}
 
-          {notes.length > 0 && (
-            <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
-          )}
+            {notes.length > 0 && (
+              <NoteList recipeId={recipe.id} initialNotes={notes} canManage={canManageNotes} />
+            )}
+          </div>
         </main>
 
 
         {/* Lišta pro jednu ruku: minutky + Předchozí krok / Další krok (2 : 1) */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-safe-4 pt-2 pb-[calc(0.75rem+var(--safe-bottom))] sm:px-safe-8">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper px-safe-4 pt-2 lg:static lg:shrink-0 pb-[calc(0.75rem+var(--safe-bottom))] sm:px-safe-8">
           <div className="mx-auto w-full max-w-3xl">
             {recipeTimers.length > 0 && (
               <TimerBar recipeId={recipe.id} className="mb-2" />
@@ -915,6 +934,29 @@ export function RecipeDetailView({
   const extraPhotos = photos.slice(1);
   const showCopy = isLoggedIn && !isOwner && (canCopy || Boolean(myCopyId));
   const showShare = Boolean(share) || canShare;
+
+  const editAction = canEdit && (
+    <ActionRowLink href={`/recepty/${recipe.id}/upravit`}>
+      <Pencil />
+      <span>Upravit recept</span>
+    </ActionRowLink>
+  );
+  const recipeActions = (
+    <>
+      <ShoppingListButton
+        recipeId={recipe.id}
+        title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
+        ingredients={composedIngredients}
+        baseServings={baseServings}
+        servings={servings}
+      />
+      {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
+      <ActionRow onClick={printRecipe}>
+        <Printer />
+        <span>Vytisknout</span>
+      </ActionRow>
+    </>
+  );
 
   // Otevřený detail mohl mezitím ztratit přístup. Tiskový list hosta vznikne až po nové kontrole.
   async function printRecipe() {
@@ -1049,6 +1091,16 @@ export function RecipeDetailView({
               </Button>
               <CookTodayButton todayDecisionId={todayDecisionId} />
             </div>
+            {desktopActions && (
+              <div
+                role="group"
+                aria-label="Akce s receptem"
+                className="flex flex-wrap gap-x-3 [&>a]:w-auto [&>button]:w-auto [&>:is(a,button)]:min-h-11 [&>:is(a,button)]:gap-1.5 [&>:is(a,button)]:px-1 [&>:is(a,button)]:py-1 [&>:is(a,button)]:text-ink-2 [&>:is(a,button)]:hover:underline"
+              >
+                {editAction}
+                {recipeActions}
+              </div>
+            )}
           </div>
 
           <div className="order-1 lg:order-2 max-sm:-mx-4 max-sm:[&_.rounded-sm]:rounded-none max-sm:[&_.aspect-4\/3]:aspect-[3/2]">
@@ -1152,7 +1204,7 @@ export function RecipeDetailView({
               {canEdit && !selectedVariation?.instructions_override && (
                 <Link
                   href={`/recepty/${recipe.id}/upravit#postup`}
-                  className={`${buttonVariants({ variant: "outline" })} min-h-[48px] w-full whitespace-normal py-2 sm:w-auto`}
+                  className={`${buttonVariants({ variant: "outline" })} min-h-[48px] w-full whitespace-normal py-2 sm:w-auto lg:hidden`}
                 >
                   <Pencil className="h-5 w-5" aria-hidden />
                   Upravit kroky a jejich suroviny
@@ -1238,28 +1290,16 @@ export function RecipeDetailView({
             {/* Vedlejší akce jako seznam řádků ve skupinách (vzorek appky; vzor Starling). Smazat zvlášť. */}
             <section className="max-w-[560px] space-y-3" aria-label="Další akce s receptem">
               {/* Oblíbené jen jako srdce ve spodní liště (mobil) a nahoře (desktop), Adam 19. 12. */}
-              <ActionList label="Recept">
-                <ShoppingListButton
-                  recipeId={recipe.id}
-                  title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
-                  ingredients={composedIngredients}
-                  baseServings={baseServings}
-                  servings={servings}
-                />
-                {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
-                <ActionRow onClick={printRecipe}>
-                  <Printer />
-                  <span>Vytisknout</span>
-                </ActionRow>
-                {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
-              </ActionList>
+              {(!desktopActions || showCopy) && (
+                <ActionList label="Recept">
+                  {!desktopActions && recipeActions}
+                  {showCopy && <CopyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} myCopyId={myCopyId} />}
+                </ActionList>
+              )}
 
-              {canEdit && (
+              {canEdit && (!desktopActions || canManageEditors) && (
                 <ActionList label="Úpravy">
-                  <ActionRowLink href={`/recepty/${recipe.id}/upravit`}>
-                    <Pencil />
-                    <span>Upravit recept</span>
-                  </ActionRowLink>
+                  {!desktopActions && editAction}
                   {canManageEditors && (
                     <RecipeEditorsButton recipeId={recipe.id} ownerId={recipe.user_id ?? null} initialEditors={editors} />
                   )}

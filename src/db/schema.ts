@@ -1,4 +1,6 @@
-import { pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { ulozeneSuroviny } from '../lib/suroviny-vstup';
+import { ulozeneVazby } from '../lib/vazby-kroku';
+import { customType, pgTable, serial, varchar, text, jsonb, timestamp, integer, boolean, check, index, uniqueIndex, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { VazbyKroku } from '../lib/vazby-kroku';
 
@@ -65,6 +67,7 @@ export const session = pgTable('session', {
   updatedAt: timestamp('updated_at').notNull(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
@@ -93,6 +96,7 @@ export const account = pgTable('account', {
 export const verification = pgTable('verification', {
   id: text('id').primaryKey(),
   identifier: text('identifier').notNull(),
+  deviceLabel: text('device_label'),
   value: text('value').notNull(),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at'),
@@ -107,7 +111,9 @@ export const recipes = pgTable('recipes', {
   id: serial('id').primaryKey(),
   title: varchar('title', { length: 1000 }).notNull(),
   description: text('description'),
-  ingredients: jsonb('ingredients').$type<Ingredient[]>().notNull(),
+  ingredients: customType<{ data: Ingredient[]; driverData: unknown }>({
+    dataType: () => 'jsonb', fromDriver: ulozeneSuroviny, toDriver: (value) => JSON.stringify(value),
+  })('ingredients').notNull(),
   instructions: text('instructions').notNull(),
   photo_key: text('photo_key').notNull(),
   tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
@@ -139,7 +145,9 @@ export const recipes = pgTable('recipes', {
   // D6 (O2): jméno autora v okamžiku smazání jeho účtu; skupinový recept pak má user_id NULL a ukazuje tohle jméno.
   author_name: text('author_name'),
   // Ruční přiřazení surovin ke krokům postupu (lib/vazby-kroku.ts); NULL = všude platí automatický odhad.
-  step_ingredients: jsonb('step_ingredients').$type<VazbyKroku>(),
+  step_ingredients: customType<{ data: VazbyKroku | null; driverData: unknown }>({
+    dataType: () => 'jsonb', fromDriver: ulozeneVazby, toDriver: (value) => JSON.stringify(value),
+  })('step_ingredients'),
 }, (table) => [
   // D2: 'group' = členové skupiny group_id. 'public' (dřív „všichni přihlášení“) jen kvůli návratu na starší build;
   // kód D2 ho nezapisuje a čte jako 'group' (migrate-appka.ts ho převádí).
@@ -422,3 +430,16 @@ export type GroupInvite = typeof groupInvites.$inferSelect;
 export type NewGroupInvite = typeof groupInvites.$inferInsert;
 export type Upload = typeof uploads.$inferSelect;
 export type NewUpload = typeof uploads.$inferInsert;
+
+export const userSettings = pgTable('user_settings', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  servings: integer('servings').notNull().default(4),
+  defaultGroupId: integer('default_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  keepAwake: boolean('keep_awake').notNull().default(true),
+  timerSound: boolean('timer_sound').notNull().default(true),
+  inviteEmails: boolean('invite_emails').notNull().default(true),
+  profilePhoto: customType<{ data: Buffer }>({ dataType: () => 'bytea' })('profile_photo'),
+  photoVersion: text('photo_version'),
+}, (table) => [
+  check('user_settings_servings_check', sql`${table.servings} BETWEEN 1 AND 99`),
+]);

@@ -32,8 +32,8 @@ export async function listTags(viewer: AccessViewer, requested?: string) {
 }
 
 export async function tagChoices(viewer: AccessViewer, requested?: string) {
-  return (await pool.query<{ id:number; title:string; tags:string[]; eligible:boolean }>(
-    `SELECT r.id,r.title,r.tags,(${sectionEligibleSql("r")}) AS eligible FROM recipes r
+  return (await pool.query<{ id:number; title:string; photo_key:string; photo_placeholder:boolean; tags:string[]; eligible:boolean }>(
+    `SELECT r.id,r.title,r.photo_key,r.photo_placeholder,r.tags,(${sectionEligibleSql("r")}) AS eligible FROM recipes r
      WHERE r.user_id=$3 AND ${canCollectRecipeSql("r","$1","$2")} ORDER BY lower(r.title),r.id`,
     [viewer.id, !!viewer.isAdmin, ownerFor(viewer, requested)])).rows;
 }
@@ -136,7 +136,7 @@ export function changeTag(viewer: AccessViewer, body: Record<string, unknown>) {
   });
 }
 
-export const sharingConflict = "Obnovte stránku a potvrďte sdílení s aktuálním počtem hostů sekce.";
+export const sharingConflict = "Počet hostů se změnil. Znovu potvrďte sdílení s aktuálním počtem hostů sekce.";
 
 type Membership = { visibility: string; group_id: number | null; tags: string[] | null };
 function sectionKeys(row?: Membership) {
@@ -152,10 +152,11 @@ export async function confirmedSharing(db: Pick<typeof pool, "query">, owner: st
 async function confirmedAudience(db: Pick<typeof pool, "query">, owner: string, added: string[], raw: unknown) {
   await db.query(`SELECT c.id FROM collections c JOIN tags t ON t.id=c.tag_id
     WHERE c.owner_id=$1 AND t.owner_id=$1 AND t.key=ANY($2::text[]) ORDER BY c.id FOR UPDATE OF c`, [owner, added]);
-  const { rows } = await db.query(`SELECT t.key,count(*)::int AS guests FROM tags t
+  const { rows } = await db.query(`SELECT t.key,count(ca.user_id)::int AS guests FROM tags t
     JOIN collections c ON c.tag_id=t.id AND c.owner_id=t.owner_id
-    JOIN collection_access ca ON ca.collection_id=c.id AND ca.user_id<>t.owner_id
-    WHERE t.owner_id=$1 AND t.key=ANY($2::text[]) AND ${activeCollectionSql.replaceAll("now()", "statement_timestamp()")}
+    LEFT JOIN collection_access ca ON ca.collection_id=c.id AND ca.user_id<>t.owner_id
+      AND ${activeCollectionSql.replaceAll("now()", "statement_timestamp()")}
+    WHERE t.owner_id=$1 AND t.key=ANY($2::text[])
     GROUP BY t.key`, [owner, added]);
   if (!rows.length) return true;
   let counts = raw;

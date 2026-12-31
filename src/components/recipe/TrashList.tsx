@@ -85,7 +85,7 @@ export function TrashList({
       {items.length === 0 ? (
         <div className="rounded-sm border border-rule bg-wash px-5 py-8 text-center">
           <p className="text-base text-ink-2">Koš je prázdný.</p>
-          <Link href="/recepty" className="mt-2 inline-block font-semibold text-green underline underline-offset-4">
+          <Link href="/recepty" className="mt-2 inline-flex min-h-11 items-center font-semibold text-green underline underline-offset-4">
             Zpět na recepty
           </Link>
         </div>

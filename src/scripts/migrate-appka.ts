@@ -190,7 +190,32 @@ export async function migrateAppka(
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
   stats.d6 = await migrateD6(client, opts);
+  await migrateSettings(client);
   return stats;
+}
+
+export async function migrateSettings(client: PoolClient): Promise<void> {
+  const nova = !(await client.query(`SELECT to_regclass('user_settings') AS t`)).rows[0].t;
+  await client.query(`
+    ALTER TABLE session ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+    ALTER TABLE verification ADD COLUMN IF NOT EXISTS device_label text;
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+      servings integer NOT NULL DEFAULT 4 CHECK (servings BETWEEN 1 AND 99),
+      default_group_id integer REFERENCES groups(id) ON DELETE SET NULL,
+      keep_awake boolean NOT NULL DEFAULT true,
+      timer_sound boolean NOT NULL DEFAULT true,
+      invite_emails boolean NOT NULL DEFAULT true,
+      profile_photo bytea,
+      photo_version text
+    );
+  `);
+  // Jen při prvním založení: stávající účty dál zakládají recepty do své skupiny (pořadí jako defaultGroupIdFor).
+  if (nova) await client.query(`
+    INSERT INTO user_settings (user_id, default_group_id)
+    SELECT DISTINCT ON (m.user_id) m.user_id, m.group_id
+    FROM group_members m JOIN groups g ON g.id = m.group_id JOIN "user" u ON u.id = m.user_id
+    ORDER BY m.user_id, (m.group_id = u.last_group_id) IS TRUE DESC, g.legacy_family DESC, m.joined_at, m.group_id`);
 }
 
 export async function migrateCollections(client: PoolClient): Promise<void> {

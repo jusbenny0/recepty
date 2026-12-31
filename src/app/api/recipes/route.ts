@@ -12,6 +12,7 @@ import { parsePokus, zamkniUcet } from "@/lib/recipe-photos";
 import { uklidFotky } from "@/lib/trash";
 import { kontrolaFotky, kontrolaNovehoReceptu, kontrolaTextuReceptu, CHYBA_MISTO, odpovedKvota, vejdeSeDoKvoty } from "@/lib/kvoty";
 import { defaultGroupIdFor, isGroupMember, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
+import { cleanIngredient, ulozeneSuroviny } from "@/lib/suroviny-vstup";
 import { parseIngredientsText, pocetSurovin } from "@/lib/ingredients";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, EMPTY_COOKING } from "@/lib/cooking";
@@ -145,7 +146,8 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const title = (formData.get("title") as string)?.trim();
     const description = (formData.get("description") as string)?.trim() || null;
-    const instructions = (formData.get("instructions") as string)?.trim();
+    const postup = formData.get("instructions");
+    const instructions = typeof postup === "string" ? postup.trim() : "";
     const rawIngredients = formData.get("ingredients");
     const photoFile = formData.get("photo") as File | null;
     const rawTags = formData.get("tags");
@@ -217,6 +219,8 @@ export async function POST(request: Request) {
       }
     }
 
+    if (!ingredients.every(cleanIngredient)) return NextResponse.json({ error: "Neplatná nebo příliš dlouhá surovina" }, { status: 400 });
+    ingredients = ulozeneSuroviny(ingredients);
     if (pocetSurovin(ingredients) === 0) {
       return NextResponse.json(
         { error: "Zadejte alespoň jednu ingredienci" },

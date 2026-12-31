@@ -1,3 +1,4 @@
+import { ulozeneSuroviny } from "./suroviny-vstup";
 /**
  * Vaření a losování obědu pro mobilní appku (plán kap. 5.3, 5.4, 6.1, 6.5).
  *
@@ -183,7 +184,7 @@ export async function getLunchCandidates(
     cook_count: Number(r.cook_count),
     preference: r.preference,
     tags: r.tags ?? [],
-    ingredients: r.ingredients ?? [],
+    ingredients: ulozeneSuroviny(r.ingredients),
   }));
 }
 

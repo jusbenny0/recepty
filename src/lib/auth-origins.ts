@@ -44,7 +44,7 @@ export function resolveAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string
  * (produkce: https://recepty.bmq.cz a http://192.168.10.234:3010), aby strom na serveru zůstal čistý.
  */
 export function resolveTrustedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
-  const list: string[] = [
+  const list: string[] = env.NODE_ENV === "production" ? [] : [
     "http://localhost:3000",
     "http://localhost:3010",
     "http://localhost:3011",
@@ -113,8 +113,9 @@ export function checkTrustedOrigin({
   }
 
   const isLocal = isDev && ["localhost", "127.0.0.1", "::1"].includes(host);
-  const matchesHost = explicitHosts.has(host);
-  const matchesWildcard = wildcards.some((suffix) => host.endsWith(suffix));
+  const matchesHost = isDev ? explicitHosts.has(host) :
+    [baseURL, ...extraOrigins].some(item => !item.startsWith("*.") && normalizeOrigin(item) === normalized);
+  const matchesWildcard = (isDev || normalized === `https://${host}`) && wildcards.some((suffix) => host.endsWith(suffix));
 
   if (isLocal || matchesHost || matchesWildcard) {
     return [origin];

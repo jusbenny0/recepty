@@ -46,7 +46,7 @@ export default function PodminkyPage() {
             Účet si můžete založit sami registrací, nebo vám ho založí správce. Registrací (zaškrtnutím souhlasu) tyto podmínky přijímáte.
           </li>
           <li>Heslo nikomu nesdělujte. Za to, co se z vašeho účtu stane, odpovídáte vy.</li>
-          <li>Když máte podezření, že heslo zná někdo další, změňte ho v Mém účtu a dejte nám vědět.</li>
+          <li>Když máte podezření, že heslo zná někdo další, změňte ho v nastavení a dejte nám vědět.</li>
           <li>Údaje u účtu (jméno, e-mail) mají být pravdivé, aby vás ostatní ve skupině poznali.</li>
           <li>Jeden účet může mít nejvýš 500 receptů a 200 MB fotek. Limity chrání Receptář před zneužitím.</li>
         </ul>
@@ -111,7 +111,7 @@ export default function PodminkyPage() {
 
       <Oddil id="zruseni" nadpis="Zrušení účtu">
         <p>
-          Účet můžete kdykoli smazat v sekci <Link href="/ucet">Můj účet</Link>. Předtím si můžete stáhnout svá data. Co se při smazání
+          Účet můžete kdykoli smazat v sekci <Link href="/nastaveni/data">Soukromí a data</Link>. Předtím si můžete stáhnout svá data. Co se při smazání
           stane, popisuje stránka <Link href="/soukromi#smazani">Ochrana soukromí</Link>. Neaktivní účty sami nemažeme.
         </p>
       </Oddil>

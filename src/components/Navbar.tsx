@@ -1,15 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { CookingPot, Plus, LogOut, Shield, Dices, UserRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { createContext, useContext, useEffect, useState } from "react";
+import { tagLabel } from "@/lib/tag-labels";
+import { CookingPot, Plus, Dices, Tags } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
 import { TabBar } from "@/components/ios/TabBar";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
 import { hasVisibleRecipes } from "@/app/actions/recipes";
-import { odhlasit } from "@/lib/odhlaseni";
+import { NabidkaUctu } from "@/components/nastaveni/NabidkaUctu";
+
+// Na seznamu losujeme jen z receptů pod právě vybraným štítkem.
+export const RecipeTagContext = createContext<[string | null, React.Dispatch<React.SetStateAction<string | null>>] | null>(null);
+
+export function RecipeTagProvider({ children }: { children: React.ReactNode }) {
+  const tag = useState<string | null>(null);
+  return <RecipeTagContext.Provider value={tag}>{children}</RecipeTagContext.Provider>;
+}
 
 export interface NavbarUser {
   username?: string | null;
@@ -35,6 +44,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilterLabel, showRandom = true, authPending = false, phone = "tabs" }: NavbarProps) {
+  const tag = useContext(RecipeTagContext)?.[0];
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Správce: počet žádostí „Zapomněla jste heslo?“ jako značka u odkazu Správa.
   const [resetRequests, setResetRequests] = useState(0);
@@ -79,20 +89,12 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
     setSidebarOpen(true);
   }, [hasContents]);
 
-  const handleSignOut = async () => {
-    try {
-      await odhlasit();
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   const logoClassName =
     "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-semibold text-ink transition-opacity hover:opacity-80 sm:text-xl";
 
   // Malé akce v liště: ikona vždy s textem (N14). Na úzkém mobilu text pod ikonou, jinak vedle.
   const navActionClassName =
-    "flex min-h-[48px] min-w-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-sm px-1.5 text-[13px] font-semibold leading-none text-ink-2 transition-colors hover:bg-paper hover:text-ink sm:flex-row sm:gap-2 sm:px-3 sm:text-base";
+    "flex min-h-[48px] min-w-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-sm px-1.5 text-[13px] font-semibold leading-none text-ink-2 transition-colors hover:bg-paper hover:text-ink sm:flex-row sm:gap-2 sm:px-3 sm:text-base lg:whitespace-nowrap lg:px-1.5 xl:px-3";
 
   const logoMark = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-green">
@@ -110,75 +112,50 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className={cn(logoClassName, "cursor-pointer")}
+              className={cn(logoClassName, "cursor-pointer lg:hidden")}
               aria-label="Otevřít obsah kuchařky"
               title="Obsah kuchařky"
             >
               {logoMark}
               <span className="max-[379px]:sr-only">Receptář</span>
             </button>
-          ) : (
-            <Link href="/recepty" className={logoClassName}>
-              {logoMark}
-              <span className="max-[379px]:sr-only">Receptář</span>
-            </Link>
-          )}
+          ) : null}
+          <Link href="/recepty" className={cn(logoClassName, hasContents && "max-lg:hidden")}>
+            {logoMark}
+            <span className="max-[379px]:sr-only">Receptář</span>
+          </Link>
 
-          <div className={cn("flex items-center gap-1 md:gap-2", user && "max-sm:hidden")}>
+          <div className={cn("flex items-center gap-1 md:gap-2 lg:gap-1 xl:gap-2", user && "max-sm:hidden")}>
             {authPending ? null : user ? (
               <>
-                {showRandom && (
-                  // Obyčejný odkaz, ne <Link>: los dělá route handler přesměrováním, prefetch by ho provedl dopředu
-                  // eslint-disable-next-line @next/next/no-html-link-for-pages -- záměrně celé načtení
-                  <a
-                    href="/recepty/nahodny"
-                    className={cn(navActionClassName, showAddButton && "max-sm:hidden")}
-                    title="Náhodný recept"
-                  >
-                    <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    {/* Plný popis až na širokém displeji, ať se lišta s odkazem Účet vejde i na 640 px. */}
-                    <span className="lg:hidden">Náhodný</span>
-                    <span className="max-lg:hidden">Náhodný recept</span>
-                  </a>
+                {hasContents ? (
+                  <button type="button" className={cn(navActionClassName, "max-lg:hidden")} onClick={() => setSidebarOpen(true)}>
+                    Obsah
+                  </button>
+                ) : (
+                  <Link href="/recepty?obsah" className={cn(navActionClassName, "max-lg:hidden")}>Obsah</Link>
                 )}
+                {/* Losování nesmí spustit prefetch. */}
+                <a
+                  href={tag ? `/recepty/nahodny?stitek=${encodeURIComponent(tag)}` : "/recepty/nahodny"}
+                  className={cn(navActionClassName, !showRandom && "max-lg:hidden", showAddButton && "max-sm:hidden")}
+                  title={tag ? `Náhodný recept se štítkem ${tagLabel(tag)}` : "Náhodný recept"}
+                >
+                  <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {/* Plný popis až na širokém displeji, ať se lišta s odkazem Účet vejde i na 640 px. */}
+                  <span className="lg:hidden">Náhodný</span>
+                  <span className="max-lg:hidden">Náhodný recept</span>
+                </a>
 
-                {user.isAdmin && (
-                  <Link href="/admin" className={cn(navActionClassName, "relative")}>
-                    <Shield className="h-5 w-5 shrink-0" />
-                    <span>Správa</span>
-                    {resetRequests > 0 && (
-                      <span
-                        className="nums absolute right-0 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-sm bg-green px-1 text-[13px] font-semibold leading-none text-white sm:static sm:ml-0.5"
-                        title="Žádosti o nové heslo"
-                      >
-                        {resetRequests}
-                        <span className="sr-only">{resetRequests === 1 ? " žádost" : resetRequests <= 4 ? " žádosti" : " žádostí"} o nové heslo</span>
-                      </span>
-                    )}
-                  </Link>
-                )}
-
-                {showAddButton && (
-                  <Link href="/recepty/novy">
-                    <Button size="default" className="gap-1.5 px-3 sm:px-5">
-                      <Plus className="h-5 w-5 stroke-[2.5]" />
-                      <span className="hidden sm:inline">Přidat recept</span>
-                      <span className="sm:hidden">Přidat</span>
-                    </Button>
-                  </Link>
-                )}
-
-                <Link href="/stitky" className={navActionClassName}>Štítky</Link>
-                <Link href="/ucet" className={navActionClassName} title="Můj účet">
-                  <UserRound className="h-5 w-5 shrink-0" />
-                  <span>Účet</span>
+                <Link href="/recepty/novy" className={cn(buttonVariants(), "gap-1.5 px-3 sm:px-5 lg:px-3 xl:px-5", !showAddButton && "max-lg:hidden")}>
+                  <Plus className="h-5 w-5 stroke-[2.5]" />
+                  <span className="hidden sm:inline">Přidat recept</span>
+                  <span className="sm:hidden">Přidat</span>
                 </Link>
+                <Link href="/skupiny" className={cn(navActionClassName, "max-lg:hidden")}>Skupiny</Link>
 
-                {/* Na úzkém mobilu se do lišty nevejde i Účet; Odhlásit je tam na stránce Můj účet. */}
-                <button type="button" onClick={handleSignOut} className={cn(navActionClassName, "max-sm:hidden")}>
-                  <LogOut className="h-5 w-5 shrink-0" />
-                  <span>Odhlásit</span>
-                </button>
+                <Link href="/stitky" className={navActionClassName}><Tags className="size-5 shrink-0" aria-hidden/>Štítky</Link>
+                <NabidkaUctu user={user} zadosti={resetRequests} />
               </>
             ) : (
               <Link href="/login">

@@ -1,5 +1,4 @@
 import { writeRecipePart } from "@/lib/recipe-photos";
-import { db } from "@/db";
 import { zeSnimku } from "@/lib/recipe-editors";
 import { NextResponse } from "next/server";
 import { asc, eq, sql } from "drizzle-orm";
@@ -9,7 +8,8 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
 import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { EMPTY_VARIATION_CHANGES, parseVariationChanges } from "@/lib/variations";
-import { KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
+import { chybaPostupu } from "@/lib/meze";
+import { CHYBA_MISTO, vejdeSeDoKvoty, KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const recipeId = Number.parseInt((await params).id, 10);
@@ -47,6 +47,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const description = String(form.get("description") ?? "").trim();
     const instructions = String(form.get("instructions_override") ?? "").trim() || null;
     if (!name || !description) return NextResponse.json({ error: "Název a popis změn jsou povinné" }, { status: 400 });
+    const chybaTextu = description.length > KVOTY.popis ? "Popis může mít nejvýš 2000 znaků" : chybaPostupu(instructions);
+    if (chybaTextu) return NextResponse.json({ error: chybaTextu }, { status: 400 });
     if (name.length > 200) return NextResponse.json({ error: "Název může mít nejvýše 200 znaků" }, { status: 400 });
     let changes = EMPTY_VARIATION_CHANGES;
     const rawChanges = form.get("changes");
@@ -58,10 +60,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
     }
     // D7 (kap. 5.3): nejvýš 10 variací na recept; fotka variace = místo a limit 30 / h.
-    const [pocetVariaci] = await db.select({ n: sql<number>`count(*)::int` })
-      .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
-    if ((pocetVariaci?.n ?? 0) >= KVOTY.variaci) return odpovedKvota(`Recept může mít nejvýš ${KVOTY.variaci} variací.`);
-    if (instructions && instructions.length > KVOTY.postup) return NextResponse.json({ error: `Postup může mít nejvýš ${KVOTY.postup} znaků` }, { status: 400 });
     const photo = form.get("photo");
     if (photo instanceof File && photo.size > 0) {
       const zamitnuto = await kontrolaFotky(user.id);
@@ -69,8 +67,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
     const response = await writeRecipePart(recipeId, user, async db => {
-      const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
+      if (photoKey && !(await vejdeSeDoKvoty(db, user.id))) return odpovedKvota(CHYBA_MISTO);
+      const [order] = await db.select({ n: sql<number>`count(*)::int`, value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
         .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
+      if (order.n >= KVOTY.variaci) return odpovedKvota(`Recept může mít nejvýš ${KVOTY.variaci} variací.`);
       const [created] = await db.insert(recipeVariations).values({
         recipe_id: recipeId, name, description, changes, instructions_override: instructions,
         photo_key: photoKey, sort_order: (order?.value ?? -1) + 1, created_by: user.id,

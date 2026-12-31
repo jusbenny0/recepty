@@ -1,3 +1,5 @@
+import { ulozeneSuroviny } from "./suroviny-vstup";
+import { ulozeneVazby } from "./vazby-kroku";
 /**
  * Fotky receptu. Hlavní fotka je `recipes.photo_key`, další jsou v `recipe_photos` v pořadí `sort_order`
  * (hlavní fotka v té tabulce není). Zástupný obrázek (photo_placeholder) se mezi fotky nepočítá.
@@ -114,6 +116,8 @@ export async function seZamkem<T>(
       );
       const recept = r.rows[0];
       if (!recept) return null;
+      recept.ingredients = ulozeneSuroviny(recept.ingredients);
+      recept.step_ingredients = ulozeneVazby(recept.step_ingredients);
       const access = await getRecipeAccess(recept, viewer, c);
       if (!access.canView) return null;
       if (!access.canEdit) return "zakazano" as const;

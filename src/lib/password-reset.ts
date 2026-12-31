@@ -9,7 +9,7 @@ import { and, eq, isNull, lt, or, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
-import { clientIpFromHeaders } from "@/lib/client-ip";
+import { clientIpFromHeaders, sitKlienta } from "@/lib/client-ip";
 
 /**
  * Jediná odpověď na žádost, ať účet existuje, nebo ne, a ať šla e-mailem, nebo správci (D4).
@@ -50,7 +50,8 @@ export function allowRequestFromIp(ip: string, now = Date.now()): boolean {
  * bez důvěryhodné adresy jeden společný koš (jako Better Auth), ne první hodnota X-Forwarded-For od klienta.
  */
 export function rateLimitKeyFromHeaders(headers: Headers): string {
-  return clientIpFromHeaders(headers) ?? "neznámá";
+  const ip = clientIpFromHeaders(headers);
+  return ip ? sitKlienta(ip) : "neznámá";
 }
 
 /**

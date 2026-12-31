@@ -1,3 +1,4 @@
+import { nastaveniUctu } from "@/lib/nastaveni";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
@@ -32,15 +33,14 @@ export default async function NewRecipePage() {
     redirect("/set-password");
   }
 
-  const existingTags = await listTags(session.user);
-  // D2/D5: „Jen já / <skupina>“ podle skupin autora (bez skupiny jen soukromý); výchozí skupina = poslední použitá, jinak Rodina
+  const [existingTags, prefs] = await Promise.all([listTags(session.user), nastaveniUctu(session.user.id)]);
   const myGroups = await groupChoicesFor(session.user.id);
 
   return (
     <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} showRandom={false} phone="none" />
-      <main className="flex-1 w-full px-4 pb-8 sm:px-10 sm:pt-8 md:py-12">
-        <RecipeForm existingTags={existingTags} groups={myGroups} initialGroupId={myGroups[0]?.id ?? null} />
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-8 sm:px-5 sm:pt-8 lg:px-10 md:py-12">
+        <RecipeForm existingTags={existingTags} groups={myGroups} initialGroupId={prefs.group_id} defaultServings={prefs.servings} />
       </main>
     </div>
   );

@@ -135,7 +135,7 @@ export default function SoukromiPage() {
 
       <Oddil id="smazani" nadpis="Co se stane, když účet smažete">
         <p>
-          Účet smažete sami v sekci <Link href="/ucet">Můj účet</Link>. Natrvalo se smažou vaše soukromé recepty (i v Koši) a jejich fotky,
+          Účet smažete sami v sekci <Link href="/nastaveni/data">Soukromí a data</Link>. Natrvalo se smažou vaše soukromé recepty (i v Koši) a jejich fotky,
           oblíbené recepty, záznamy o vaření, členství ve skupinách a všechna přihlášení na všech zařízeních.
         </p>
         <p>
@@ -148,12 +148,11 @@ export default function SoukromiPage() {
       <Oddil id="prava" nadpis="Vaše práva">
         <ul>
           <li>
-            <strong>Vědět, co o vás máme, a dostat kopii:</strong> v Mém účtu tlačítko Stáhnout moje data. Dostanete soubor ZIP se všemi
+            <strong>Vědět, co o vás máme, a dostat kopii:</strong> v nastavení v části Soukromí a data tlačítko Stáhnout moje data. Dostanete soubor ZIP se všemi
             svými údaji ve strojově čitelné podobě (JSON) a s fotkami, můžete je tak přenést i jinam.
           </li>
           <li>
-            <strong>Opravit údaje:</strong> heslo změníte v Mém účtu, recepty přímo u receptu. E-mail si v Mém účtu doplníte nebo změníte,
-            až zapneme posílání e-mailů. Změnu jména a cokoli dalšího vám zařídíme, napište na {mail}.
+            <strong>Opravit údaje:</strong> jméno, profilovou fotku a heslo změníte v nastavení, recepty přímo u receptu. Pokud je zapnuté odesílání e-mailů, můžete si změnit i adresu. S dalšími žádostmi napište na {mail}.
           </li>
           <li>
             <strong>Výmaz:</strong> smazáním účtu, viz výše.

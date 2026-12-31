@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CookingPot, Plus, Shield, UserRound } from "lucide-react";
+import { BookOpen, CookingPot, Plus, Shield, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,7 +56,7 @@ export function TabBar({
         </a>
       )}
       {tab("/recepty/novy", "Přidat", Plus)}
-      {tab("/ucet", "Účet", UserRound)}
+      {tab("/nastaveni", "Nastavení", Settings)}
       {isAdmin &&
         tab(
           "/admin",
