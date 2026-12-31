@@ -433,17 +433,17 @@ export async function recordDecision(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // Souběžné požadavky téhož účtu na tentýž recept se seřadí (dvojí klepnutí na „Vařím“).
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1), $2)`, [userId, recipeId]);
+
     const vis = await client.query(
-      `SELECT 1 FROM recipes r WHERE r.id = $1 AND ${visibleRecipeSql("r", "$2")}`,
+      `SELECT 1 FROM recipes r WHERE r.id = $1 AND ${visibleRecipeSql("r", "$2").replaceAll("now()", "statement_timestamp()")}`,
       [recipeId, userId]
     );
     if ((vis.rowCount ?? 0) === 0) {
       await client.query("ROLLBACK");
       return { kind: "not_found" };
     }
-    // Souběžné požadavky téhož účtu na tentýž recept se seřadí (dvojí klepnutí na „Vařím“).
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1), $2)`, [userId, recipeId]);
-
     if (decision === "cook") {
       const existing = await client.query(
         `SELECT id FROM recipe_decisions
@@ -468,10 +468,15 @@ export async function recordDecision(
 
     const ins = await client.query(
       `INSERT INTO recipe_decisions (user_id, recipe_id, decision, created_at)
-       VALUES ($1, $2, $3, $4::timestamptz) RETURNING id`,
+       SELECT $1, r.id, $3, $4::timestamptz FROM recipes r
+       WHERE r.id=$2 AND ${visibleRecipeSql("r", "$1").replaceAll("now()", "statement_timestamp()")} RETURNING id`,
       [userId, recipeId, decision, now.toISOString()]
     );
 
+    if (!ins.rowCount) {
+      await client.query("ROLLBACK");
+      return { kind: "not_found" };
+    }
     let favoriteAdded = false;
     if (decision === "like") {
       const fav = await client.query(

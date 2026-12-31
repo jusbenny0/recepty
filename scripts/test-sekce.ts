@@ -8,6 +8,7 @@ import { exportZip, sestavitExport } from "../src/lib/ucet-export";
 import { deletePhotoFile, getPhotoBuffer, processAndSavePhoto } from "../src/lib/photos";
 import { visibleSections, type Tag } from "../src/lib/stitky";
 import { acceptCollectionInvite } from "../src/lib/sekce";
+import { recordDecision } from "../src/lib/cooking";
 import { parseTag } from "../src/lib/appka-api";
 import { kontrolaTextuReceptu } from "../src/lib/kvoty";
 import { zeSnimku } from "../src/lib/recipe-editors";
@@ -161,7 +162,7 @@ async function integration() {
     check("počet hostů", (await list()).find(t=>t.id===tag)?.guests===1);
     check("host vidí sekci, cizí ne", (await visibleSections(guest.id)).some(t=>t.id===tag) && !(await visibleSections(c.id)).some(t=>t.id===tag));
     check("odebrání hned skryje recept", (await assign(tag,[],[r.id])).ok && (await host(recipe)).status===404);
-    const oldSave = { visibility:"public", tags:["sekce 1"] };
+    const oldSave = { visibility:"public", tags:["obed","sekce 1"] };
     check("starší klient potřebuje potvrzení nového sdílení", (await owner(recipe,"PATCH",oldSave)).status===409);
     check("neaktuální počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":2}})).status===409);
     check("potvrzený počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":1}})).ok);
@@ -277,7 +278,19 @@ async function integration() {
     check("vaření a historie", !!cook.id && (await (await host("/api/history")).text()).includes(title));
     check("export s přístupem", JSON.stringify((await sestavitExport(guest.id)).data).includes(title));
 
-    await pool.query("UPDATE collection_access SET expires_at = now() WHERE collection_id = $1", [id]);
+    const cookingLock = await pool.connect();
+    try {
+      await cookingLock.query("BEGIN");
+      await cookingLock.query("SELECT pg_advisory_xact_lock(hashtext($1), $2)",[guest.id,r.id]);
+      const pending = recordDecision(guest.id,r.id,"like",new Date());
+      for (let i=0;i<100;i++) {
+        if ((await cookingLock.query("SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))")).rowCount) break;
+        await cookingLock.query("SELECT pg_sleep(0.02)");
+      }
+      await cookingLock.query("UPDATE collection_access SET expires_at = clock_timestamp() WHERE collection_id = $1", [id]);
+      await cookingLock.query("COMMIT");
+      check("po čekání už nelze zapsat vaření", (await pending).kind==="not_found");
+    } finally { await cookingLock.query("ROLLBACK"); cookingLock.release(); }
     await invisible(host);
     check("nelze vrátit vaření", (await host(`/api/decisions/${cook.id}`, "DELETE")).status === 404);
     await pool.query("UPDATE collections SET name='NovyNazevSekce', description='NovyPopisSekce' WHERE id=$1",[id]);
