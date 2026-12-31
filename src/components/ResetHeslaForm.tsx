@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
@@ -8,7 +9,6 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
-const MIN_DELKA_HESLA = 8;
 
 export function ResetHeslaForm({ token }: { token: string }) {
   const [heslo, setHeslo] = useState("");

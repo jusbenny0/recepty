@@ -5,6 +5,7 @@
  * (server ho vyžaduje, src/lib/auth.ts) a tokenem Turnstile, je-li zapnutý. Odpověď na existující adresu je
  * stejná jako na novou (Better Auth), majitel adresy dostane e-mail „Účet už máte“.
  */
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,12 +15,11 @@ import { Label } from "@/components/ui/label";
 import { CheckCircle2, CookingPot, Loader2 } from "lucide-react";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
 
-const MIN_HESLO = 8;
 
 function hlaska(status: number, code: string | undefined): string {
   if (code === "SOUHLAS_CHYBI") return "Zaškrtněte prosím souhlas s podmínkami.";
   if (code === "JMENO_NEPLATNE") return "Jméno musí mít 1 až 60 znaků.";
-  if (code === "PASSWORD_TOO_SHORT") return `Heslo musí mít aspoň ${MIN_HESLO} znaků.`;
+  if (code === "PASSWORD_TOO_SHORT") return `Heslo musí mít aspoň ${MIN_DELKA_HESLA} znaků.`;
   if (code === "PASSWORD_TOO_LONG") return "Heslo je příliš dlouhé.";
   if (code === "INVALID_EMAIL") return "Zkontrolujte prosím e-mailovou adresu.";
   if (status === 403) return "Ověření, že nejste robot, se nepovedlo. Zkuste to prosím znovu.";
@@ -47,7 +47,7 @@ export function RegistraceForm({ turnstileSiteKey }: { turnstileSiteKey: string 
     const cistyEmail = email.trim().toLowerCase();
     if (!cisteJmeno || !cistyEmail || !heslo) return setError("Vyplňte prosím jméno, e-mail a heslo.");
     if (cisteJmeno.length > 60) return setError("Jméno může mít nejvýš 60 znaků.");
-    if (heslo.length < MIN_HESLO) return setError(`Heslo musí mít aspoň ${MIN_HESLO} znaků.`);
+    if (heslo.length < MIN_DELKA_HESLA) return setError(`Heslo musí mít aspoň ${MIN_DELKA_HESLA} znaků.`);
     if (heslo !== heslo2) return setError("Hesla se neshodují.");
     if (!souhlas) return setError("Zaškrtněte prosím souhlas s podmínkami.");
     if (turnstileSiteKey && !captcha) return setError("Potvrďte prosím, že nejste robot (políčko nad tlačítkem).");
@@ -143,7 +143,7 @@ export function RegistraceForm({ turnstileSiteKey }: { turnstileSiteKey: string 
                 disabled={loading}
                 className="bg-paper"
               />
-              <p className="text-[15px] text-ink-3">Aspoň {MIN_HESLO} znaků.</p>
+              <p className="text-[15px] text-ink-3">Aspoň {MIN_DELKA_HESLA} znaků.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="heslo2">Heslo znovu</Label>

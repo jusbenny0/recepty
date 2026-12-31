@@ -4,6 +4,7 @@
  * (členové skupin, editoři, autor originálu u kopie). U cizích receptů (oblíbené, vaření, editor) jen id a název,
  * a název jen tehdy, když recept dnes vidím.
  */
+import { nastaveniUctu } from "@/lib/nastaveni";
 import { pool } from "@/db";
 import { maSkutecnyEmail } from "@/lib/email";
 import { getPhotoBuffer } from "@/lib/photos";
@@ -25,8 +26,9 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
   );
   if (!ucet) throw new Error("Účet nebyl nalezen.");
 
+  const nastaveni = await nastaveniUctu(userId);
   const relace = await q(
-    `SELECT created_at, updated_at, expires_at, ip_address, user_agent FROM session WHERE user_id = $1 ORDER BY created_at`
+    `SELECT created_at, updated_at, last_active_at, expires_at, ip_address, user_agent FROM session WHERE user_id = $1 ORDER BY created_at`
   );
 
   const recepty = await q(
@@ -144,6 +146,11 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
       popis:
         "Všechna data, která Receptář ukládá k vašemu účtu. Fotky jsou ve složce fotky/. Heslo se neukládá v čitelné podobě a v exportu není.",
     },
+    nastaveni: {
+      porce: nastaveni.servings, skupina: nastaveni.group_id, zvuk_minutky: nastaveni.timer_sound,
+      rozsvicena_obrazovka: nastaveni.keep_awake, pozvanky_emailem: nastaveni.invite_emails,
+      profilova_fotka: nastaveni.photo_version ? "fotky/profil.webp" : null,
+    },
     ucet: {
       id: ucet.id,
       jmeno: ucet.name,
@@ -158,6 +165,7 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
     },
     prihlaseni_zarizeni: relace.map((s) => ({
       prihlaseno: s.created_at,
+      naposledy_aktivni: s.last_active_at,
       naposledy_obnoveno: s.updated_at,
       platnost_do: s.expires_at,
       ip_adresa: s.ip_address,
@@ -210,6 +218,8 @@ export async function exportZip(userId: string): Promise<ReadableStream<Uint8Arr
   const { data, fotky } = await sestavitExport(userId);
   async function* polozky(): AsyncGenerator<ZipPolozka> {
     yield { name: "data.json", data: new Uint8Array(Buffer.from(JSON.stringify(data, null, 2), "utf8")) };
+    const { rows } = await pool.query("SELECT profile_photo FROM user_settings WHERE user_id = $1", [userId]);
+    if (rows[0]?.profile_photo) yield { name: "fotky/profil.webp", data: new Uint8Array(rows[0].profile_photo) };
     const chybi: string[] = [];
     for (const key of fotky) {
       const buf = await getPhotoBuffer(key);

@@ -1,3 +1,4 @@
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
@@ -5,6 +6,7 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
@@ -80,7 +82,7 @@ export const auth = betterAuth({
     disableSignUp: !registraceOtevrena(),
     requireEmailVerification: true,
     // Platí pro nová hesla (reset, změna); stávající kratší hesla dál fungují, přihlášení délku nekontroluje.
-    minPasswordLength: 8,
+    minPasswordLength: MIN_DELKA_HESLA,
     autoSignIn: false,
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 60 * 60,
@@ -188,11 +190,30 @@ export const auth = betterAuth({
         }
         return;
       }
+      // Obecná aktualizace profilu nesmí obejít kontrolu jména ani nahrání fotky.
+      if (ctx.path === "/update-user" && ctx.body) {
+        if (["image", "username", "displayUsername"].some(key => key in ctx.body)) {
+          throw new APIError("BAD_REQUEST", { message: "Použijte nastavení profilu." });
+        }
+        if ("name" in ctx.body && !zobrazovaneJmeno(ctx.body.name)) {
+          throw new APIError("BAD_REQUEST", { message: "Zkontrolujte jméno." });
+        }
+      }
       // Změna e-mailu: nejvýš 5 / den / účet (kap. 5.2).
       if (ctx.path === "/change-email") {
         const session = await getSessionFromCtx(ctx);
         if (session && !povolit(`zmenaEmailu:${session.user.id}`, LIMITY.zmenaEmailu)) {
           throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho změn e-mailu, zkuste to zítra." });
+        }
+        if (session) {
+          const password = ctx.body?.currentPassword;
+          const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
+          const hash = accounts.find(a => a.providerId === "credential")?.password;
+          if (!hash || typeof password !== "string" || !password ||
+              password.length > ctx.context.password.config.maxPasswordLength ||
+              !(await ctx.context.password.verify({ hash, password }))) {
+            throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Současné heslo nesedí." });
+          }
         }
       }
     }),

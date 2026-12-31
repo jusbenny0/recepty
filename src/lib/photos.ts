@@ -54,7 +54,7 @@ export async function ensureUploadDir(): Promise<void> {
   await fs.mkdir(THUMB_DIR, { recursive: true });
 }
 
-export async function processAndSavePhoto(buffer: Buffer, owner?: UploadOwner): Promise<string> {
+export async function processPhoto(buffer: Buffer): Promise<Buffer> {
   if (buffer.length > MAX_PHOTO_SIZE_BYTES) {
     throw new Error("Soubor přesahuje maximální povolenou velikost 10 MB");
   }
@@ -71,15 +71,12 @@ export async function processAndSavePhoto(buffer: Buffer, owner?: UploadOwner): 
     throw new Error(`Nepodporovaný formát obrázku (${metadata.format || "neznámý"})`);
   }
 
-  // Ensure upload and thumbnail directories exist
-  await ensureUploadDir();
-
   // Process full image:
   // - auto-orient (.rotate())
   // - resize max 1600px inside
   // - convert to webp quality 80
   // - strip EXIF (default behavior in sharp without .withMetadata())
-  const processedBuffer = await sharp(buffer)
+  return sharp(buffer)
     .rotate()
     .resize(1600, 1600, {
       fit: "inside",
@@ -88,6 +85,11 @@ export async function processAndSavePhoto(buffer: Buffer, owner?: UploadOwner): 
     .webp({ quality: 80 })
     .toBuffer();
 
+}
+
+export async function processAndSavePhoto(buffer: Buffer, owner?: UploadOwner): Promise<string> {
+  const processedBuffer = await processPhoto(buffer);
+  await ensureUploadDir();
   // Process thumbnail (800x600 cover — sharp on Retina displays)
   const thumbBuffer = await sharp(buffer)
     .rotate()

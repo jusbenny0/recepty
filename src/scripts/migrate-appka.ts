@@ -186,11 +186,28 @@ export async function migrateAppka(
 
   await migrateD1Schema(client);
   await migrateCollections(client);
+  await migrateSettings(client);
   const stats = await migrateD1Data(client, opts);
   stats.d2 = await migrateD2(client, opts);
   stats.d5 = await migrateD5(client, opts);
   stats.d6 = await migrateD6(client, opts);
   return stats;
+}
+
+export async function migrateSettings(client: PoolClient): Promise<void> {
+  await client.query(`
+    ALTER TABLE session ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+      servings integer NOT NULL DEFAULT 4 CHECK (servings BETWEEN 1 AND 99),
+      default_group_id integer REFERENCES groups(id) ON DELETE SET NULL,
+      keep_awake boolean NOT NULL DEFAULT true,
+      timer_sound boolean NOT NULL DEFAULT true,
+      invite_emails boolean NOT NULL DEFAULT true,
+      profile_photo bytea,
+      photo_version text
+    );
+  `);
 }
 
 export async function migrateCollections(client: PoolClient): Promise<void> {
