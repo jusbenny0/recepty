@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
-import { CheckCircle2, ChevronRight, Download, Loader2, LogOut, Trash2, Users } from "lucide-react";
+import { CheckCircle2, ChevronRight, Download, Folder, Loader2, LogOut, Trash2, Users } from "lucide-react";
 import { odhlasit } from "@/lib/odhlaseni";
 import { PravniOdkazy } from "@/components/PravniOdkazy";
 
@@ -58,6 +58,15 @@ export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute, skupi
       </section>
 
       <SkupinySekce skupiny={skupiny} />
+      <section className={kartaClass} aria-labelledby="ucet-slozky">
+        <h2 id="ucet-slozky" className={nadpisClass}>Složky</h2>
+        <p className="mt-3 text-ink-2">Sdílejte vybrané recepty jen ke čtení, třeba na měsíc.</p>
+        <Link href="/slozky" className="mt-4 flex min-h-[48px] items-center gap-3 rounded-sm border-[1.5px] border-line bg-paper px-4 font-semibold text-ink hover:border-green">
+          <Folder className="h-5 w-5 shrink-0 text-green" />
+          <span className="min-w-0 flex-1">Moje a sdílené složky</span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" />
+        </Link>
+      </section>
       <EmailSekce email={email} emailyZapnute={emailyZapnute} />
       <HesloSekce />
       <OdhlasitSekce />
