@@ -116,7 +116,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
           </h1>
           <p className="max-w-[28ch] text-base text-ink-2">
             {navrat
-              ? "Přihlaste se a pak pozvánku do skupiny přijmete."
+              ? "Přihlaste se a pak pozvánku přijmete."
               : registrace
                 ? "Rodinná kuchařka."
                 : "Rodinná kuchařka. Účty zakládá správce."}

@@ -110,7 +110,11 @@ export async function proxy(request: NextRequest) {
 
   // Helper to build redirect URL
   const getLoginRedirect = () => {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const login = new URL("/login", request.url);
+    if (bezpecnyNavrat(pathname)) login.searchParams.set("navrat", pathname);
+    const res = NextResponse.redirect(login);
+    if (login.search) res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
   };
 
   // 4. Any API request (/api/* including /api/photos/*, /api/recipes/*, etc.)
@@ -186,7 +190,13 @@ export async function proxy(request: NextRequest) {
     return getLoginRedirect();
   }
 
-  return NextResponse.next();
+  const res = NextResponse.next();
+  if (pathname.startsWith("/slozka-pozvanka/")) {
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return res;
 }
 
 export default proxy;

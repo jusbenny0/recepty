@@ -245,7 +245,7 @@ export async function listActiveInvites(groupId: number): Promise<Pozvanka[]> {
 
 // ───────────────────────── zápisy ─────────────────────────
 
-async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+export async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
