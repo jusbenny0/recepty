@@ -1,3 +1,4 @@
+import { platneJmeno } from "./jmeno";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
@@ -169,10 +170,12 @@ export const auth = betterAuth({
         if (body?.souhlas !== true) {
           throw new APIError("BAD_REQUEST", { code: "SOUHLAS_CHYBI", message: "Je potřeba souhlasit s podmínkami." });
         }
-        // Jméno pro zobrazení 1–60 znaků bez řídicích znaků (kap. 5.3).
-        const jmeno = typeof body.name === "string" ? body.name.trim() : "";
-        if (!jmeno || jmeno.length > 60 || /[\u0000-\u001f\u007f]/.test(jmeno)) {
-          throw new APIError("BAD_REQUEST", { code: "JMENO_NEPLATNE", message: "Jméno musí mít 1 až 60 znaků." });
+      }
+      if (ctx.path === "/sign-up/email" || ctx.path === "/update-user") {
+        const { name, username, displayUsername } = ctx.body ?? {};
+        if ((ctx.path === "/sign-up/email" && !platneJmeno(name)) ||
+            [name, username, displayUsername].some(value => value !== undefined && !platneJmeno(value))) {
+          throw new APIError("BAD_REQUEST", { code: "JMENO_NEPLATNE", message: "Zadejte jméno do 60 znaků bez adres a odkazů." });
         }
         return;
       }

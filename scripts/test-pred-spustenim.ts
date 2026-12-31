@@ -17,3 +17,11 @@ assert.ok(!smiPrihlaseni("eva", "B", 1));
 assert.ok(smiPrihlaseni("eva", "B", 900000));
 zaznamenejUspech("eva", "A");
 assert.ok(smiPrihlaseni("eva", "A", 1));
+import { platneJmeno } from "../src/lib/jmeno";
+import { pozvanka } from "../src/lib/email-sablony";
+assert.ok(platneJmeno("Jiří Novák"));
+for (const kdo of ["a".repeat(61), "Eva\nNová", "https://example.org", "a@b.cz"]) {
+  assert.ok(!platneJmeno(kdo));
+  const mail = pozvanka("a@example.test", "https://example.test/pozvanka", { kdo, skupina: "Doma", platnostDni: 7 });
+  assert.ok(mail.text.includes("Člen Receptáře"));
+}

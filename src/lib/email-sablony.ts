@@ -1,3 +1,4 @@
+import { platneJmeno } from "./jmeno";
 /**
  * Šablony e-mailů (D4, docs/PRODUKCE.md kap. 3.2): česky, vykání, bez emoji, text + jednoduché HTML
  * bez obrázků a sledování. Barvy podle docs/DESIGN.md („Cihlová“). Každý e-mail říká, proč přišel,
@@ -153,7 +154,7 @@ export function pozvanka(to: string, odkaz: string, o: { kdo: string; skupina: s
     subject: `Pozvánka do skupiny ${o.skupina} v Receptáři`,
     nadpis: `Pozvánka do skupiny ${o.skupina}`,
     uvod: [
-      `${o.kdo} vás zve do skupiny „${o.skupina}“ v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
+      `${platneJmeno(o.kdo) ? o.kdo.trim() : "Člen Receptáře"} vás zve do skupiny „${o.skupina}“ v Receptáři. Ve skupině uvidíte recepty, které s ní ostatní sdílejí.`,
       "Pozvánku přijmete po přihlášení účtem s touto e-mailovou adresou. Pokud v Receptáři účet ještě nemáte, ozvěte se tomu, kdo vás pozval.",
     ],
     tlacitko: "Otevřít pozvánku",
