@@ -73,7 +73,7 @@ export function RecipePrintSheet({
         {steps.map((s, idx) => (
           <li key={idx}>
             {s}
-            {stepNotes[idx] ? <div className="print-sheet__note">Přidáme: {stepNotes[idx]}</div> : null}
+            {stepNotes[idx] ? <div className="print-sheet__note">Potřebujeme: {stepNotes[idx]}</div> : null}
           </li>
         ))}
       </ol>

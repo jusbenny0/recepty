@@ -247,7 +247,7 @@ export function PostupEditor({ postup }: { postup: ReturnType<typeof usePostup> 
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <p className="min-w-0 flex-1 basis-52 text-base text-ink break-words [overflow-wrap:anywhere]">
                       {vybrane.length ? (
-                        <><span className="font-semibold text-green">Přidáme:</span> <span className="nums">{vypisSurovin(suroviny, vybrane)}</span></>
+                        <><span className="font-semibold text-green">Potřebujeme:</span> <span className="nums">{vypisSurovin(suroviny, vybrane)}</span></>
                       ) : (
                         <span className="text-ink-3">U tohoto kroku nic nepřidáváme.</span>
                       )}

@@ -379,7 +379,7 @@ export function RecipeDetailView({
     return scaleIngredients(composedIngredients, servings, baseServings);
   }, [composedIngredients, servings, baseServings]);
 
-  // Suroviny u kroku („Přidáme: …“): odhad upravený ruční volbou; indexy nad nepřepočtenými surovinami
+  // Suroviny u kroku („Potřebujeme: …“): odhad upravený ruční volbou; indexy nad nepřepočtenými surovinami
   // (přepočet skloňuje názvy), zobrazují se přepočtené displayIngredients[i].
   const stepIngredientIdx = useMemo(
     () => surovinyProKroky(instructionSteps, composedIngredients,

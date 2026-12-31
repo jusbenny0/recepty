@@ -64,7 +64,7 @@ jqok "API appky vrací volbu" "d.items.find((r) => r.id === $R)?.step_ingredient
 check "sdílení" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$R/share")" 200
 TOKEN=$(J 'd.token ?? d.url.split("/s/")[1]' <"$TMP/out")
 check "veřejná stránka" "$(req "$BASE_URL/s/$TOKEN")" 200
-if sed 's/<!-- -->//g' "$TMP/out" | grep -q 'Přidáme:.\{0,200\}50 g rozpuštěného másla'; then ok "veřejná stránka: Přidáme u kroku"; else bad "veřejná stránka bez „Přidáme“"; fi
+if sed 's/<!-- -->//g' "$TMP/out" | grep -q 'Potřebujeme:.\{0,200\}50 g rozpuštěného másla'; then ok "veřejná stránka: Potřebujeme u kroku"; else bad "veřejná stránka bez „Potřebujeme“"; fi
 check "kopie" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$R/copy")" 201
 K=$(J 'd.id ?? d.recipe.id' <"$TMP/out")
 req "${B[@]}" "$BASE_URL/api/recipes/$K" >/dev/null; jqok "kopie má volbu" "d.step_ingredients.steps[0].add.length === 1"
