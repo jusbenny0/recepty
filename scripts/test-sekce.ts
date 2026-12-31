@@ -115,7 +115,11 @@ async function integration() {
     const {id,tag} = await create(owner);
     const assign = (id:number,add:number[],remove:number[]=[],call=owner) =>
       change({action:"assign",id,add,remove,confirm:true},call);
-    check("vstup do správy", (await (await owner("/stitky")).text()).includes("Přidat recepty"));
+    const overview = await (await owner("/stitky")).text();
+    check("vstup do správy", overview.includes(`/stitky?stitek=${tag}&`) && overview.includes("Na hlavní stránce"));
+    const tagPage = await (await owner(`/stitky?stitek=${tag}`)).text();
+    check("detail štítku", tagPage.includes("Přidat recepty") && tagPage.includes("Přejmenovat") && tagPage.includes("Sdílet sekci"));
+    check("hromadný výběr", (await (await owner("/recepty")).text()).includes("Vybrat"));
     check("nový recept nabízí štítky", (await (await owner("/recepty/novy")).text()).includes("Nový štítek"));
     check("cizí účet nemůže spravovat", (await change({action:"delete",id:tag,owner:a.id,confirm:true},other)).status===404);
     check("alias už existuje", (await change({action:"create",name:"Bez-masa"})).status===409);

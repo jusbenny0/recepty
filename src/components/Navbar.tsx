@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState } from "react";
 import { tagLabel } from "@/lib/tag-labels";
-import { CookingPot, Plus, LogOut, Shield, Dices, UserRound } from "lucide-react";
+import { CookingPot, Plus, LogOut, Shield, Dices, Tags, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
@@ -178,7 +178,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                 </Link>
                 <Link href="/skupiny" className={cn(navActionClassName, "max-lg:hidden")}>Skupiny</Link>
 
-                <Link href="/stitky" className={navActionClassName}>Štítky</Link>
+                <Link href="/stitky" className={navActionClassName}><Tags className="size-5 shrink-0" aria-hidden/>Štítky</Link>
                 <Link href="/ucet" className={navActionClassName} title="Můj účet">
                   <UserRound className="h-5 w-5 shrink-0" />
                   <span>Účet</span>
