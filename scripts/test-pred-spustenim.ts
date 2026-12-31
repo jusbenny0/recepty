@@ -46,6 +46,11 @@ for (const kdo of ["a".repeat(61), "Eva\nNová", "https://example.org", "a@b.cz"
 }
 for (let i = 0; i < MAX_KLICU; i++) zaznamenejChybu("x".repeat(500) + i, "D", 5);
 assert.ok(pocetKlicu() <= MAX_KLICU);
+assert.ok(platneJmeno("Eva \u{1F469}\u200D\u{1F373}"));
+assert.ok(!platneJmeno("Eva\u202E"));
+const podvrzena = pozvanka("a@example.test", "https://example.test/pozvanka", { kdo: "Eva", skupina: "Vyhra na www.example.org", platnostDni: 7 });
+assert.ok(!(podvrzena.subject + podvrzena.text + podvrzena.html).includes("example.org"));
+assert.ok(pozvanka("a@example.test", "https://example.test/p", { kdo: "Eva", skupina: "Doma", platnostDni: 7 }).subject.includes("do skupiny Doma"));
 import manifest from "../package.json";
 assert.match(manifest.scripts.start, /-H 127\.0\.0\.1$/);
 import { checkTrustedOrigin } from "../src/lib/auth-origins";
