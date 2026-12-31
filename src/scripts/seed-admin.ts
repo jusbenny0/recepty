@@ -61,7 +61,7 @@ async function seedAdmin() {
     console.log("==================================================");
     console.log(`[SEED] Admin user created successfully!`);
     console.log(`[SEED] Username: ${username}`);
-    console.log(`[SEED] Password: ${rawPassword}`);
+    if (!process.env.ADMIN_INITIAL_PASSWORD?.trim() && process.stdout.isTTY) console.log(`[SEED] Password: ${rawPassword}`);
     console.log("==================================================");
   }
 

@@ -27,3 +27,9 @@ for (const kdo of ["a".repeat(61), "Eva\nNová", "https://example.org", "a@b.cz"
 }
 import manifest from "../package.json";
 assert.match(manifest.scripts.start, /-H 127\.0\.0\.1$/);
+import { checkTrustedOrigin } from "../src/lib/auth-origins";
+const baseURL = "https://example.test";
+for (const origin of ["http://localhost:3000", "http://example.test", "https://example.test:3010"]) {
+  assert.deepEqual(checkTrustedOrigin({ origin, baseURL }), []);
+}
+assert.deepEqual(checkTrustedOrigin({ origin: baseURL, baseURL }), [baseURL]);

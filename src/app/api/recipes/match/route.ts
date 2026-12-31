@@ -38,7 +38,6 @@ export async function GET(request: Request) {
     const index = indexRecipes(candidates);
     const terms = parseHave(haveItems);
     const match = terms.length > 0 ? matchRecipes<LunchCandidate>(terms, index) : null;
-    if (match) for (const t of match.terms) if (!t.known) console.info(`[doma] bez shody: "${t.input}"`);
 
     const matching = match?.matching ?? [];
     const nearestMatches = match?.nearest?.recipes ?? [];

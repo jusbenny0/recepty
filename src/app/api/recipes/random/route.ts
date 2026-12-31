@@ -68,7 +68,6 @@ export async function GET(request: Request) {
       const terms = parseHave(haveItems);
       const match = matchRecipes(terms, candidates);
       const termsOut = match.terms.map((t) => ({ input: t.input, key: t.key, label: t.label, known: t.known }));
-      for (const t of match.terms) if (!t.known) console.info(`[doma] bez shody: "${t.input}"`);
       const pool = match.matching.length > 0 ? match.matching : (match.nearest?.recipes ?? []);
       if (pool.length === 0) {
         return apiError(404, "no_match", "S tím, co máte doma, žádný recept nemáme.", { have: { terms: termsOut } });
