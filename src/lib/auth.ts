@@ -197,6 +197,23 @@ export const auth = betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
+      // Při zapnutí a vypnutí plugin vymění aktuální relaci. Přihlášení kódem
+      // nemá původní relaci, opakované vypnutí nemění stav.
+      const pred = ctx.context.session?.user;
+      const po = ctx.context.newSession?.user;
+      if ((ctx.path === "/two-factor/verify-totp" || ctx.path === "/two-factor/disable") &&
+          pred && po && pred.id === po.id && pred.twoFactorEnabled !== po.twoFactorEnabled && !isAPIError(ctx.context.returned)) {
+        if (!po.twoFactorEnabled) {
+          // Po novém zapnutí nesmí platit dřívější důvěra či nedokončené přihlášení.
+          for (const prefix of ["trust-device-", "2fa-"]) {
+            await ctx.context.adapter.deleteMany({
+              model: "verification",
+              where: [{ field: "value", value: po.id }, { field: "identifier", operator: "starts_with", value: prefix }],
+            });
+          }
+        }
+        await posliEmail(sablony.dvoufazove(po.email, po.twoFactorEnabled ? "zapnuto" : "vypnuto"), { userId: po.id });
+      }
       if ((!PRIHLASENI.has(ctx.path) && !OVERENI_KODU.has(ctx.path)) || !ctx.request) return;
       const ident = identifikatorPrihlaseni(ctx.body);
       const vysledek = ctx.context.returned;
@@ -226,23 +243,6 @@ export const auth = betterAuth({
       },
     },
     user: {
-      update: {
-        // Při běžném přihlášení kódem plugin uživatele nemění.
-        after: async (user, ctx) => {
-          if (ctx?.path !== "/two-factor/verify-totp" && ctx?.path !== "/two-factor/disable") return;
-          const zapnuto = ctx.path === "/two-factor/verify-totp";
-          if (!zapnuto) {
-            // Ani po novém zapnutí nesmí platit dřívější důvěra či nedokončené přihlášení.
-            for (const prefix of ["trust-device-", "2fa-"]) {
-              await ctx.context.adapter.deleteMany({
-                model: "verification",
-                where: [{ field: "value", value: user.id }, { field: "identifier", operator: "starts_with", value: prefix }],
-              });
-            }
-          }
-          await posliEmail(sablony.dvoufazove(user.email, zapnuto ? "zapnuto" : "vypnuto"), { userId: user.id });
-        },
-      },
       create: {
         // Účet z registrace: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno,
         // přihlašuje se e-mailem; autor receptu a člen skupiny se ukazuje podle display_username).
