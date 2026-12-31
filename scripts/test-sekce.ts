@@ -339,6 +339,8 @@ async function integration() {
     const until = await expiry();
     check("opakování neprodlouží přístup", (await repeated.accept(host)).ok && await expiry()===until);
     check("jedno použití na účet", (await pool.query("SELECT uses FROM collection_invites WHERE id=$1",[repeated.id])).rows[0].uses===1);
+    await pool.query("DELETE FROM collection_access WHERE collection_id=$1 AND user_id=$2",[another.id,guest.id]);
+    check("použitý odkaz po odebrání nehlásí úspěch", await acceptCollectionInvite(repeated.token,guest.id).then(() => false, err => err.code==="invalid") && (await host(recipe)).status===404);
     const single = await link(10, 1, second);
     const results = await Promise.all([single.accept(member), single.accept(other)]);
     check("souběh jednorázového odkazu", results.filter(res => res.ok).length === 1);
