@@ -27,10 +27,16 @@ interface Viewer {
   isOwner: boolean;
 }
 
+// Stejná práva jako canShare. Autor odkazu i členství se hodnotí při každém čtení.
+const platny = `s.revoked_at IS NULL AND r.deleted_at IS NULL AND r.visibility IN ('group','public')
+  AND EXISTS (SELECT 1 FROM "user" u WHERE u.id = s.created_by AND
+    (u.is_admin OR u.id = r.user_id OR EXISTS (
+      SELECT 1 FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = u.id)))`;
+
 /** Platný odkaz receptu, nebo null. */
 export async function getActiveShare(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<{ id: number; token: string; created_by: string | null } | null> {
   const res = await client.query(
-    `SELECT id, token, created_by FROM recipe_shares WHERE recipe_id = $1 AND revoked_at IS NULL LIMIT 1`,
+    `SELECT s.id, s.token, s.created_by FROM recipe_shares s JOIN recipes r ON r.id = s.recipe_id WHERE s.recipe_id = $1 AND ${platny} LIMIT 1`,
     [recipeId]
   );
   return res.rows[0] ?? null;
@@ -53,6 +59,8 @@ export async function getShareInfo(recipeId: number, viewer: Viewer, client: Pic
 export async function createShare(recipeId: number, userId: string): Promise<{ token: string; created: boolean }> {
   const existing = await getActiveShare(recipeId);
   if (existing) return { token: existing.token, created: false };
+  await pool.query(`UPDATE recipe_shares s SET revoked_at = now() FROM recipes r
+    WHERE s.recipe_id = $1 AND r.id = s.recipe_id AND s.revoked_at IS NULL AND NOT (${platny})`, [recipeId]);
   const token = newShareToken();
   const ins = await pool.query(
     `INSERT INTO recipe_shares (recipe_id, token, created_by) VALUES ($1, $2, $3)
@@ -82,7 +90,7 @@ export async function getSharedRecipe(token: string) {
             r.photo_key, r.photo_placeholder, r.photo_source, r.photo_credit, r.visibility, r.tags
      FROM recipe_shares s
      JOIN recipes r ON r.id = s.recipe_id
-     WHERE s.token = $1 AND s.revoked_at IS NULL AND r.deleted_at IS NULL
+     WHERE s.token = $1 AND ${platny}
      LIMIT 1`,
     [token]
   );

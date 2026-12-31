@@ -128,7 +128,7 @@ export function computeRecipeAccess(
     canManageEditors: manage,
     canSeeEditors: canEdit,
     canCopy: manage || isGroupMember,
-    canShare: manage || isGroupMember,
+    canShare: recipe.visibility !== "private" && (manage || isGroupMember),
     isDeleted: false,
     canRestore: false,
   };

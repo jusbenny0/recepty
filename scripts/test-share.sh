@@ -96,11 +96,7 @@ echo "== Soukromý recept a zástupná fotka"
 check "A nesdílí cizí soukromý recept" "$(req -X POST "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B/share")" 404
 jqok "code not_found" '.code=="not_found"'
 check "A neruší odkaz cizího soukromého" "$(req -X DELETE "${A[@]}" "$BASE_URL/api/recipes/$PRIV_B/share")" 404
-check "B sdílí svůj soukromý recept" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$PRIV_B/share")" 200
-TP=$(token_of)
-check "soukromý: stránka /s/<token>" "$(anon "/s/$TP")" 200
-grep -q "/s/$TP/foto" "$TMP/out" && bad "soukromý recept má na stránce fotku" || ok "soukromý recept bez fotky na stránce"
-check "soukromý: /s/<token>/foto" "$(anon "/s/$TP/foto")" 404
+check "soukromý recept nelze sdílet" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$PRIV_B/share")" 403
 curl -s -o "$TMP/out" -w '' "${A[@]}" -F 'title=Test: bez fotky sdílený' -F 'instructions=Uvařit.' -F 'ingredients=1 ks cibule' -F 'visibility=public' -F 'tags=obed' "$BASE_URL/api/recipes"
 PH=$(jq -r .id "$TMP/out")
 jqok "recept se zástupnou fotkou založen (D2: public → group)" '.photo_placeholder==true and .visibility=="group"'
@@ -109,6 +105,8 @@ TPH=$(token_of)
 check "zástupná fotka: /s/<token>/foto" "$(anon "/s/$TPH/foto")" 404
 check "zástupná fotka: stránka" "$(anon "/s/$TPH")" 200
 grep -q "/s/$TPH/foto" "$TMP/out" && bad "stránka ukazuje zástupnou fotku" || ok "stránka bez zástupné fotky"
+check "přepnutí na soukromý" "$(req -X PATCH "${A[@]}" -H 'Content-Type: application/json' -d '{"visibility":"private"}' "$BASE_URL/api/recipes/$PH")" 200
+check "odkaz po přepnutí" "$(anon "/s/$TPH")" 404
 check "B (člen skupiny) sdílí skupinový recept A" "$(req -X POST "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 check "B ruší odkaz, který vytvořil" "$(req -X DELETE "${B[@]}" "$BASE_URL/api/recipes/$GULAS/share")" 200
 

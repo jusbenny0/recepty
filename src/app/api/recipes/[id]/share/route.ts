@@ -24,7 +24,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     // cizí soukromý recept: 404 (u správce povoleno)
     if (!loaded || !loaded.access.canView) return notFound();
     if (!loaded.access.canShare) {
-      return apiError(403, "forbidden", "Soukromý recept může sdílet jen jeho vlastník.");
+      return apiError(403, "forbidden", "Tento recept nelze sdílet odkazem.");
     }
     const { token, created } = await createShare(id, user.id);
     const url = shareUrl(token);
