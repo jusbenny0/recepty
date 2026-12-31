@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Search, X, Heart, Dices, CookingPot, Check, ChevronDown } from "lucide-react";
+import { RecipeTagContext } from "@/components/Navbar";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,8 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
   const [expanded,setExpanded] = useState<number[]>([]);
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const localTag = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = React.useContext(RecipeTagContext) ?? localTag;
   const [onlyFavorites, setOnlyFavorites] = useState(false);
 
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
@@ -65,7 +67,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
     } catch {
       // sessionStorage nedostupné (soukromý režim apod.) — tiše ignorovat.
     }
-  }, []);
+  }, [setSelectedTag]);
 
   // Uložit filtry při každé změně.
   useEffect(() => {
@@ -210,7 +212,7 @@ export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[]
       {recipes.length > 0 && (
         <a
           href={randomHref}
-          className="inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] border-line bg-wash px-3.5 text-base font-semibold text-ink transition-colors hover:bg-rule-strong sm:px-5"
+          className="lg:hidden inline-flex h-12 min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-sm border-[1.5px] border-line bg-wash px-3.5 text-base font-semibold text-ink transition-colors hover:bg-rule-strong sm:px-5"
           title={selectedTag ? `Náhodný recept se štítkem ${tagLabel(selectedTag)}` : "Náhodný recept"}
         >
           <Dices className="h-5 w-5 shrink-0" aria-hidden="true" />
