@@ -57,6 +57,7 @@ export async function getUsers() {
       username: userTable.username,
       displayUsername: userTable.displayUsername,
       isAdmin: userTable.isAdmin,
+      twoFactorEnabled: userTable.twoFactorEnabled,
       mustChangePassword: userTable.mustChangePassword,
       passwordResetRequestedAt: userTable.passwordResetRequestedAt,
       createdAt: userTable.createdAt,
