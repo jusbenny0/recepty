@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { NO_STORE, apiError, jsonBody, notFound, parseId, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
+import { NO_STORE, apiError, notFound, parseId, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
 import { createCollectionInvite, manageCollection } from "@/lib/sekce";
 import { resolveAuthBaseUrl } from "@/lib/auth-origins";
 import { LIMITY, povolit, zbyva } from "@/lib/limit";
@@ -14,7 +14,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const key = `pozvanka:${auth.user.id}`;
   if (!zbyva(key, LIMITY.pozvanka)) return apiError(429, "limit", "Další pozvánku můžete vytvořit zítra.");
   try {
-    const body = await jsonBody(request);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return apiError(400, "bad_request", "Pozvánka vyžaduje platný objekt JSON.");
+    }
     const inv = await manageCollection(auth.user, id, c => createCollectionInvite(c, id, auth.user.id, body));
     povolit(key, LIMITY.pozvanka);
     const odkaz = `${resolveAuthBaseUrl()}/sekce-pozvanka/${inv.token}`;

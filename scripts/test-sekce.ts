@@ -140,6 +140,8 @@ async function integration() {
     check("odebrání", (await assign(tag,[],[gulas.id])).ok);
     check("bez potvrzení se sdílený štítek nepřidá", (await change({action:"assign",id:tag,add:[gulas.id],remove:[]})).status===409);
     check("správa cizí sekce", (await patch({ name: "Jiné" }, other)).status === 404 && (await other(folder, "DELETE")).status === 404);
+    check("prázdný dokument není pozvánka", (await owner(folder + "/pozvanky", "POST")).status===400);
+    check("pole není pozvánka", (await owner(folder + "/pozvanky", "POST", [])).status===400);
     check("neplatná délka", (await owner(folder + "/pozvanky", "POST", { accessDays: -1 })).status === 400);
     const invite = await link(30);
     const stored = (await pool.query("SELECT * FROM collection_invites WHERE id = $1", [invite.id])).rows[0];
