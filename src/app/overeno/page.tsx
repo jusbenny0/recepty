@@ -37,7 +37,7 @@ export default async function OverenoPage({
             <p className="text-base text-ink">
               {CHYBY[error] ?? "Odkaz se nepodařilo použít."}{" "}
               {zmena
-                ? "E-mail u účtu zůstal původní. Novou adresu můžete zadat znovu v Mém účtu."
+                ? "E-mail u účtu zůstal původní. Novou adresu můžete zadat znovu v nastavení."
                 : "Požádejte o nový odkaz."}
             </p>
           </div>

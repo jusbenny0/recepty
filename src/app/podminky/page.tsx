@@ -46,7 +46,7 @@ export default function PodminkyPage() {
             Účet si můžete založit sami registrací, nebo vám ho založí správce. Registrací (zaškrtnutím souhlasu) tyto podmínky přijímáte.
           </li>
           <li>Heslo nikomu nesdělujte. Za to, co se z vašeho účtu stane, odpovídáte vy.</li>
-          <li>Když máte podezření, že heslo zná někdo další, změňte ho v Mém účtu a dejte nám vědět.</li>
+          <li>Když máte podezření, že heslo zná někdo další, změňte ho v nastavení a dejte nám vědět.</li>
           <li>Údaje u účtu (jméno, e-mail) mají být pravdivé, aby vás ostatní ve skupině poznali.</li>
           <li>Jeden účet může mít nejvýš 500 receptů a 200 MB fotek. Limity chrání Receptář před zneužitím.</li>
         </ul>

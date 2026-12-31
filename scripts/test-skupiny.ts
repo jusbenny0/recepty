@@ -490,7 +490,9 @@ async function testApi() {
   pg = await page(ca, "/skupiny");
   check("/skupiny 200 s Novou skupinou", pg.status === 200 && pg.text.includes("Nová skupina"));
   pg = await page(ca, "/ucet");
-  check("/ucet má odkaz na Skupiny", pg.status === 200 && pg.text.includes('href="/skupiny"') && pg.text.includes("Moje skupiny a pozvánky"));
+  check("/ucet vede do nastavení", pg.status === 307 && pg.headers.get("location")?.endsWith("/nastaveni") === true);
+  pg = await page(ca, "/nastaveni/sdileni");
+  check("Nastavení má odkaz na Skupiny", pg.status === 200 && pg.text.includes('href="/skupiny"') && pg.text.includes("Moje skupiny a pozvánky"));
   r = await api(lenka, "GET", "/api/skupiny");
   const tRod = (r.json?.skupiny as { id: number }[]).find((g) => g.id === rod.id);
   check("Lenka je dál vlastníkem T5 Rodiny", Boolean(tRod));

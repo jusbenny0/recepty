@@ -154,7 +154,7 @@ export async function acceptCollectionInvite(token: string, userId: string) {
     const inv = (await c.query(`${inviteQuery} FOR UPDATE OF i`, [hashToken(token)])).rows[0];
     if (!inv) throw unavailable();
     const u = await c.query('SELECT email_verified FROM "user" WHERE id = $1', [userId]);
-    if (!u.rows[0]?.email_verified) throw new SkupinaChyba(403, "email", "Nejdřív potvrďte e-mail v Mém účtu.");
+    if (!u.rows[0]?.email_verified) throw new SkupinaChyba(403, "email", "Nejdřív potvrďte e-mail v nastavení.");
     // NULL je bez konce. I souběžné přijetí různých pozvánek smí přístup jen prodloužit.
     const grant = await c.query(
       `INSERT INTO collection_access (collection_id, user_id, added_by, expires_at)
