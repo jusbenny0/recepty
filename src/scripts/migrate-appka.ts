@@ -234,16 +234,20 @@ export async function migrateCollections(client: PoolClient): Promise<void> {
     "SELECT id, user_id, tags FROM recipes WHERE user_id IS NOT NULL AND cardinality(tags)>0 ORDER BY id FOR UPDATE");
   const invalid = rows.rows.filter(row => row.tags.some(tag => !validTag(tag)));
   if (invalid.length) throw new Error("Neplatné štítky u receptů " + invalid.map(row => row.id).join(", "));
-  const seen = new Set<string>();
-  for (const row of rows.rows) {
-    const keys = tagKeys(row.tags);
+  const pairs = new Map<string, {owner: string; key: string; name: string}>();
+  const normalized = rows.rows.map(row => ({ ...row, keys: tagKeys(row.tags) }));
+  for (const {user_id, keys} of normalized) {
     for (const key of keys) {
-      const pair = JSON.stringify([row.user_id, key]);
-      if (seen.has(pair)) continue;
-      seen.add(pair);
-      await client.query(`INSERT INTO tags(owner_id, key, name) VALUES ($1,$2,$3)
-        ON CONFLICT (owner_id,key) DO NOTHING`, [row.user_id, key, tagLabel(key)]);
+      pairs.set(JSON.stringify([user_id,key]), { owner: user_id, key, name: tagLabel(key) });
     }
+  }
+  if (pairs.size) {
+    await client.query(`INSERT INTO tags(owner_id, key, name)
+      SELECT owner, key, name FROM jsonb_to_recordset($1::jsonb) AS x(owner text, key text, name text)
+      ON CONFLICT (owner_id,key) DO NOTHING`, [JSON.stringify([...pairs.values()])]);
+  }
+  for (const row of normalized) {
+    const keys = row.keys;
     if (JSON.stringify(keys) !== JSON.stringify(row.tags)) {
       const changed = await client.query(
         `SELECT 1 FROM tags t JOIN collections c ON c.tag_id=t.id

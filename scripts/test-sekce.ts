@@ -378,6 +378,17 @@ async function integration() {
 
 async function main() {
   permissions();
+  const synthetic = Array.from({length:156}, (_, id) => ({id, user_id:"owner",tags:["obed","vlastní "+id]}));
+  let batches = 0;
+  const fake = { query: async (sql: string, values: string[]) => {
+    if (sql.startsWith("INSERT INTO tags")) {
+      batches++;
+      check("157 různých klíčů", JSON.parse(values[0]).length===157);
+    }
+    return { rows: sql.startsWith("SELECT id, user_id, tags") ? synthetic : [] };
+  }};
+  await migrateCollections(fake as unknown as import("pg").PoolClient);
+  check("katalog 156 receptů jediným zápisem", batches===1);
   if (!process.argv.includes("--bez-db")) {
     try { await integration(); } finally { fixture("cleanup"); }
   }
