@@ -86,7 +86,7 @@ export default async function EditRecipePage({
   return (
     <div className="min-h-screen flex flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} showRandom={false} phone="none" />
-      <main className="flex-1 w-full px-4 pb-8 sm:px-10 sm:pt-8 md:py-12">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-8 sm:px-5 sm:pt-8 lg:px-10 md:py-12">
         <RecipeForm
           initialData={{ ...recipe, is_favorite: Boolean(favorite), photos: await listPhotos(id) }}
           existingTags={existingTags}
