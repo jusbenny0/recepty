@@ -2,13 +2,13 @@
 
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { db } from "@/db";
-import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { hashPassword } from "@better-auth/utils/password";
 import { requireAdmin, requireAuthorizedSession } from "@/lib/auth-access";
 import { applyTemporaryPassword, countPasswordResetRequests } from "@/lib/password-reset";
+import { ulozPocatecniHeslo } from "@/lib/pocatecni-heslo";
 import { addToFamilySql } from "@/lib/rodina";
 import { deleteAccountWithRecipes } from "@/lib/ucet-smazani";
 
@@ -246,29 +246,7 @@ export async function setUserPassword(newPassword: string, confirmPassword: stri
     throw new Error("Hesla se neshodují.");
   }
 
-  const hash = await hashPassword(newPassword);
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    const updated = await tx
-      .update(accountTable)
-      .set({ password: hash, updatedAt: now })
-      .where(and(eq(accountTable.userId, session.user.id), eq(accountTable.providerId, "credential")))
-      .returning({ id: accountTable.id });
-
-    if (updated.length === 0) {
-      throw new Error("Credential účet nenalezen.");
-    }
-
-    await tx
-      .update(userTable)
-      .set({
-        mustChangePassword: false,
-        updatedAt: now,
-      })
-      .where(eq(userTable.id, session.user.id));
-    await zrusDuveruAVyzvy(session.user.id, tx);
-  });
+  await ulozPocatecniHeslo(session.user.id, session.session.id, await hashPassword(newPassword));
 
   return { success: true };
 }

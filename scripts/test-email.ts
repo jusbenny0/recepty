@@ -21,6 +21,7 @@ import { pool } from "../src/db";
 import { auth } from "../src/lib/auth";
 import { posliEmail, jeLokalniAdresa, emailyZapnute, nastavOdposlechProTesty } from "../src/lib/email";
 import * as sablony from "../src/lib/email-sablony";
+import { ulozPocatecniHeslo } from "../src/lib/pocatecni-heslo";
 import type { EmailZprava } from "../src/lib/email-sablony";
 
 const BASE = process.env.TEST_BASE_URL || `http://localhost:${process.env.TEST_PORT || 3011}`;
@@ -451,6 +452,20 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   nastavOdposlechProTesty(null);
 }
 
+async function testVynucenaZmena(u: FixUser) {
+  console.log("== vynucená změna hesla odhlásí ostatní relace");
+  await signIn("username", { username: u.username, password: u.password });
+  await signIn("username", { username: u.username, password: u.password });
+  const { id } = await one<{ id: string }>(`SELECT id FROM session WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
+  await pool.query(`UPDATE "user" SET must_change_password = true WHERE id = $1`, [u.id]);
+  const nove = `vynucene-${RUN}`;
+  await ulozPocatecniHeslo(u.id, id, await hashPassword(nove));
+  eq("zůstala jen aktuální relace", (await pool.query(`SELECT id FROM session WHERE user_id = $1`, [u.id])).rows, [{ id }]);
+  eq("příznak vynulovaný", (await one<{ m: boolean }>(`SELECT must_change_password m FROM "user" WHERE id = $1`, [u.id])).m, false);
+  eq("platí nové heslo", (await signIn("username", { username: u.username, password: nove })).status, 200);
+  u.password = nove;
+}
+
 async function main() {
   let ids: string[] = [];
   try {
@@ -461,6 +476,7 @@ async function main() {
     ids = Object.values(fix.users).map((u) => u.id);
     const { EMAIL_A } = await testHttp(a, b, c);
     await testZmenaEmailu(a, c, EMAIL_A);
+    await testVynucenaZmena(b);
   } finally {
     try {
       if (ids.length) await pool.query(`DELETE FROM verification WHERE value = ANY($1::text[])`, [ids]);
