@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { pool } from "../src/db";
 import { computeRecipeAccess, loadRecipeAccess } from "../src/lib/recipe-access";
 import { deleteAccountWithRecipes } from "../src/lib/ucet-smazani";
-import { sestavitExport } from "../src/lib/ucet-export";
+import { exportZip, sestavitExport } from "../src/lib/ucet-export";
 import { deletePhotoFile, getPhotoBuffer, processAndSavePhoto } from "../src/lib/photos";
 import { visibleSections, type Tag } from "../src/lib/stitky";
 import { hashToken } from "../src/lib/skupiny";
@@ -242,6 +242,9 @@ async function integration() {
     check("nelze vrátit vaření", (await host(`/api/decisions/${cook.id}`, "DELETE")).status === 404);
     const expired = await (await host(`/sekce/${id}`)).text();
     check("vypršení bez receptů", expired.includes("Přístup do této sekce skončil.") && !expired.includes(title));
+    await pool.query("UPDATE recipe_variations SET created_by=$1, instructions_override='NovyPostupVlastnika' WHERE recipe_id=$2 AND photo_key=$3", [guest.id, r.id, variation]);
+    const zip = Buffer.from(await new Response(await exportZip(guest.id)).arrayBuffer());
+    check("ZIP bez pozdějšího postupu a fotky cizí variace", zip.includes("data.json") && !zip.includes("NovyPostupVlastnika") && !zip.includes(variation));
     const exported = await sestavitExport(guest.id);
     check("export po vypršení", !JSON.stringify(exported).includes(title) && !exported.fotky.includes(r.photo_key));
     check("obnovení přístupu správcem", (await patch({ userId: guest.id, expires_at: null })).ok);

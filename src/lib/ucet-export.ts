@@ -66,10 +66,10 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
     : [];
 
   const verzeJinde = await q(
-    `SELECT v.recipe_id, CASE WHEN ${vidim} THEN r.title END AS nazev_receptu, v.description, v.changes,
+    `SELECT v.recipe_id, r.title AS nazev_receptu, v.description, v.changes,
             v.instructions_override, v.photo_key, v.created_at, v.updated_at
      FROM recipe_variations v JOIN recipes r ON r.id = v.recipe_id
-     WHERE v.created_by = $1 AND (r.user_id IS DISTINCT FROM $1) ORDER BY v.created_at, v.id`
+     WHERE v.created_by = $1 AND (r.user_id IS DISTINCT FROM $1) AND ${vidim} ORDER BY v.created_at, v.id`
   );
   const oblibene = await q(
     `SELECT f.recipe_id, r.title AS nazev_receptu, f.created_at
