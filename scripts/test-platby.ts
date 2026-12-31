@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import Stripe from "stripe";
 import { pool } from "../src/db";
+import { zpracovatWebhook } from "../src/lib/platby";
 import { platbyRezim } from "../src/lib/platby-config";
 import { computeRecipeAccess } from "../src/lib/recipe-access";
 import { migratePlatby } from "../src/scripts/migrate-appka";
@@ -93,6 +94,10 @@ async function vypnuto() {
     check("předplatné zdarma je v Nastavení i bez plateb", (await stav(clen("/nastaveni/predplatne"))) === 200
       && (await text(clen("/nastaveni/predplatne"))).includes("Předplatné je aktivní")
       && (await text(clen("/nastaveni"))).includes("/nastaveni/predplatne"));
+    await q("INSERT INTO platby_zakaznici (user_id, zkusebni, stripe_customer) VALUES ($1,false,'cus_bez_naroku')", [f.users.b.id]);
+    check("bez klíčů se před smazáním ověří i ostrý zákazník bez nároku",
+      (await stav(clen("/api/ucet/smazat", "POST", { heslo: f.users.b.password }))) === 409
+      && (await q('SELECT 1 FROM "user" WHERE id=$1', [f.users.b.id])).length === 1);
     check("předplatné zdarma jednoho účtu nevidí druhý", (await stav(admin("/nastaveni/predplatne"))) === 404);
   } finally {
     fixture("cleanup");
@@ -174,6 +179,15 @@ async function zapnuto() {
     check("před koupí recept nevidí", !(await vidi()));
     check("pokladna vrátí adresu brány", (await (await kup(mesic)).json()).url === "https://pokladna.test/x");
     const posledni = () => [...s.sessions.values()].at(-1)!;
+    const prvniPokladna = posledni();
+    await kup(sezona);
+    const jednorazova = posledni();
+    const soubezne = await Promise.all([kup(mesic), kup(mesic)]);
+    check("souběžné pokladny ponechají jen poslední předplatné a jednorázovou koupi",
+      soubezne.every(r => r.ok) && prvniPokladna.status === "expired" && jednorazova.status === "open"
+      && [...s.sessions.values()].filter(x => x.mode === "subscription" && x.status === "open").length === 1);
+    const smazSekci = () => admin(`/api/sekce/${sekce}`, "DELETE");
+    check("objednanou sekci nelze smazat ani před webhookem", await stav(smazSekci()) === 409);
     const pokladna = posledni();
     const cena = pokladna.line_items["0"].price_data;
     check("cena, měna, období a zkušební doba z nabídky", cena.unit_amount === "10000" && cena.currency === "czk"
@@ -194,7 +208,7 @@ async function zapnuto() {
 
     // ── Webhook: podpis ──
     let sub = predplatne();
-    Object.assign(pokladna, { subscription: sub.id, payment_status: "paid" });
+    Object.assign(pokladna, { status: "complete", subscription: sub.id, payment_status: "paid" });
     check("bez podpisu ani s cizím podpisem nic",
       (await stav(posli("checkout.session.completed", { id: pokladna.id }, { podpis: null }))) === 400
       && (await stav(posli("checkout.session.completed", { id: pokladna.id }, { secret: "whsec_cizi" }))) === 400
@@ -204,6 +218,13 @@ async function zapnuto() {
 
     // ── Nárok a host ──
     check("ověřený webhook přijat", (await stav(posli("checkout.session.completed", { id: pokladna.id }))) === 200);
+    const uprav = (zmena: Obj) => admin(`/api/admin/nabidky/${mesic}`, "PUT",
+      { ...zaklad, nazev: "Test měsíc", obdobi: "mesic", zkusebni_dny: 7, ...zmena });
+    for (const zmena of [{ cena_kc: 200 }, { obdobi: "rok" }, { sekce: [], zapnuto: false }, { psani: true }]) {
+      const odpoved = await uprav(zmena);
+      check(`objednaná nabídka chrání ${Object.keys(zmena)[0]}`, odpoved.status === 409 && (await odpoved.text()).includes("založte novou"));
+    }
+    check("popis objednané nabídky lze upravit", await stav(uprav({ popis: "Nový popis" })) === 200);
     check("předplatitel recept vidí v detailu, seznamu i sekci", (await vidi())
       && (await text(kupec("/api/recipes"))).includes("Testovací recept") && (await text(kupec(`/api/sekce/${sekce}`))).includes("Test sekce"));
     const uprava = () => { const d = new FormData(); d.set("title", "Upraveno"); return d; };
@@ -237,6 +258,22 @@ async function zapnuto() {
     Object.assign(sub, { cancel_at_period_end: false, status: "past_due" });
     sub.items.data[0] = { current_period_start: ted() - DEN, current_period_end: ted() + 29 * DEN };
     const faktura = { id: sub.latest_invoice, parent: { subscription_details: { subscription: sub.id } } };
+    const payload = JSON.stringify({ type: "invoice.payment_failed", livemode: false, data: { object: faktura } });
+    const podpis = podpisy.generateTestHeaderString({ payload, secret: "whsec_nahrada" });
+    const puvodniFetch = globalThis.fetch;
+    const klic = process.env.RESEND_API_KEY;
+    let pokusy = 0;
+    try {
+      process.env.RESEND_API_KEY = "nahrada";
+      globalThis.fetch = async () => { pokusy++; return new Response(null, { status: 503 }); };
+      const chyba = await zpracovatWebhook(payload, podpis).then(() => false, () => true);
+      check("selhání e-mailu vyžádá opakování a neoznačí fakturu",
+        chyba && pokusy === 1 && (await radky(sub.id))[0].stav === "past_due" && !(await radky(sub.id))[0].upozorneno);
+    } finally {
+      globalThis.fetch = puvodniFetch;
+      if (klic === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = klic;
+    }
     await posli("invoice.payment_failed", faktura);
     await posli("invoice.payment_failed", faktura);
     [radek] = await radky(sub.id);
@@ -272,6 +309,12 @@ async function zapnuto() {
     await posli("charge.refunded", { id: platba(brana.id("in_stara")).id });
     check("vrácení starší faktury nárok nechá", await vidi());
     const vraceni = platba(sub.latest_invoice);
+    s.chybaZruseni = true;
+    sub.status = "trialing";
+    check("ověření faktury a zrušení proběhnou v jedné transakci",
+      await stav(posli("charge.refunded", { id: vraceni.id })) === 500 && (await radky(sub.id))[0].stav === "active");
+    s.chybaZruseni = false;
+    sub.status = "active";
     check("vrácení přijato", (await stav(posli("charge.refunded", { id: vraceni.id }))) === 200);
     check("vrácení platby ukončí nárok i předplatné", !(await vidi()) && s.subscriptions.get(sub.id)!.status === "canceled");
     Object.assign(s.subscriptions.get(sub.id)!, { status: "active", ended_at: null });
@@ -285,6 +328,9 @@ async function zapnuto() {
       await q('UPDATE "user" SET predplatne_zdarma=true WHERE id=$1', [cizi.id]);
       check("předplatné zdarma neotevře sekci mimo zapnutou nabídku", !(await vidi()));
       await q("UPDATE nabidky SET zapnuto=true WHERE id=ANY($1)", [zapnute]);
+      const strankaZdarma = await text(kupec("/nabidka"));
+      check("účet zdarma nemá placené předplatné na stránce ani v pokladně",
+        !strankaZdarma.includes("Test měsíc") && strankaZdarma.includes("Test sezóna") && await stav(kup(mesic)) === 409);
       check("předplatné zdarma otevře sekci ze zapnuté nabídky", await vidi());
       await q('UPDATE "user" SET predplatne_zdarma=false WHERE id=$1', [cizi.id]);
       check("po odebrání předplatného zdarma přístup skončí", !(await vidi()));
@@ -311,9 +357,14 @@ async function zapnuto() {
     await posli("checkout.session.completed", { id: k.session.id });
     check("nezaplacená pokladna nárok nedá", !(await vidi()));
     k.session.payment_status = "paid";
+    k.session.metadata.sekce = `${sekce},2147483647`;
+    check("neúplný zápis sekcí webhook nepotvrdí", await stav(posli("checkout.session.completed", { id: k.session.id })) === 500
+      && !(await radky(k.session.id)).length);
+    k.session.metadata.sekce = String(sekce);
     await posli("checkout.session.async_payment_succeeded", { id: k.session.id });
     await posli("checkout.session.completed", { id: k.session.id });
     check("zaplacená sekce je dostupná, jeden nárok", (await vidi()) && (await radky(k.session.id)).length === 1);
+    check("prodanou sekci nelze smazat a nárok zůstane", await stav(smazSekci()) === 409 && await vidi());
     await q("UPDATE collections SET available_until=now() - interval '1 day' WHERE id=$1", [sekce]);
     await q("UPDATE nabidky SET prodej_do='2020-01-01' WHERE id=$1", [sezona]);
     check("po sezóně zůstane kupujícímu natrvalo", (await vidi()) && (await text(kupec(`/api/sekce/${sekce}`))).includes("Testovací recept"));
@@ -331,6 +382,10 @@ async function zapnuto() {
     check("volná sekce je pro každého přihlášeného, jen ke čtení", (await vidi())
       && (await stav(kupec(`/api/recipes/${gulas}`, "PATCH", uprava()))) === 403);
     check("volnou nabídku koupit nejde", (await stav(kup(zdarma))) === 404);
+    await q("UPDATE nabidky SET prodej_od=current_date+2 WHERE id=$1", [zdarma]);
+    check("budoucí volná nabídka nedá přístup", !(await vidi()));
+    await q("UPDATE nabidky SET prodej_od=NULL, prodej_do=current_date-2 WHERE id=$1", [zdarma]);
+    check("skončená volná nabídka nedá přístup", !(await vidi()));
     await q("UPDATE nabidky SET zapnuto=false WHERE id=$1", [zdarma]);
     check("vypnutá volná sekce zmizí", !(await vidi()));
 
@@ -339,9 +394,16 @@ async function zapnuto() {
     const zalozi = () => stav(kupec("/api/recipes", "POST", recept()));
     check("bez nabídky s psaním píše každý", (await zalozi()) === 201);
     const [{ id: muj }] = await q<{ id: number }>("SELECT id FROM recipes WHERE user_id=$1 AND title='Můj'", [cizi.id]);
+    await nova({ nazev: "Test budoucí", obdobi: "mesic", psani: true, prodej_od: "2099-01-01" });
+    await nova({ nazev: "Test minulá", obdobi: "rok", psani: true, prodej_do: "2020-01-01" });
+    check("mimo prodej nezačne omezení psaní", !(await q("SELECT 1 FROM platby_start")).length);
     const psani = await nova({ nazev: "Test psaní", obdobi: "mesic", psani: true });
     check("dosavadní účet píše dál", (await zalozi()) === 201);
     await q('UPDATE "user" SET created_at=now() + interval \'1 minute\' WHERE id=$1', [cizi.id]);
+    await q("UPDATE nabidky SET prodej_do=current_date-2 WHERE id=$1", [psani]);
+    check("po skončení prodeje smí psát i nový účet", await zalozi() === 201);
+    await q("UPDATE nabidky SET prodej_do=NULL WHERE id=$1", [psani]);
+    await q("UPDATE nabidky SET zapnuto=true, psani=true WHERE id=$1", [zdarma]);
     check("nový účet bez nároku nezaloží", (await zalozi()) === 403 && (await text(kupec("/recepty/novy"))).includes("jen s předplatným"));
     check("vlastní čte, exportuje, neupravuje", (await stav(kupec(`/api/recipes/${muj}`))) === 200
       && (await stav(kupec("/api/ucet/export"))) === 200 && (await stav(kupec(`/api/recipes/${muj}`, "PATCH", uprava()))) === 403);
@@ -363,7 +425,11 @@ async function zapnuto() {
     check("když předplatné nejde ukončit, účet zůstane", (await stav(smaz())) === 409
       && (await q('SELECT 1 FROM "user" WHERE id=$1', [cizi.id])).length === 1);
     s.vypadek = false;
+    s.chybaUkonceni = true;
+    check("při chybě ukončení pokladny účet zůstane", await stav(smaz()) === 409 && jednorazova.status === "open");
+    s.chybaUkonceni = false;
     check("smazání účtu ukončí předplatné", (await stav(smaz())) === 200 && s.subscriptions.get(sub.id)!.status === "canceled");
+    check("smazání ukončí všechny otevřené pokladny", ![...s.sessions.values()].some(x => x.status === "open"));
     check("událost po smazání účtu nic nezapíše", (await stav(posli("customer.subscription.deleted", { id: sub.id }))) === 200
       && !(await radky(sub.id)).length);
   } finally {

@@ -7,7 +7,7 @@ import { Koupit } from "@/components/platby/Tlacitka";
 import { cena, den, ZkusebniRezim } from "@/components/platby/Spolecne";
 import { getSessionAccess } from "@/lib/auth-access";
 import { platbyRezim } from "@/lib/platby-config";
-import { listOffers, mojeNaroky } from "@/lib/platby";
+import { listOffers, maPredplatneZdarma, mojeNaroky } from "@/lib/platby";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Nabídka" };
@@ -17,8 +17,10 @@ export default async function NabidkaPage() {
   if (!rezim) notFound();
   const { session } = await getSessionAccess();
   if (!session) redirect("/login");
-  const [vsechny, { naroky }] = await Promise.all([listOffers(), mojeNaroky(session.user.id)]);
-  const nabidky = vsechny.filter((n) => n.prodejna);
+  const [vsechny, { naroky }, zdarma] = await Promise.all([
+    listOffers(), mojeNaroky(session.user.id), maPredplatneZdarma(session.user.id),
+  ]);
+  const nabidky = vsechny.filter((n) => n.prodejna && !(zdarma && (n.obdobi === "mesic" || n.obdobi === "rok")));
   const maPredplatne = naroky.some((n) => n.zdroj === "predplatne" && n.aktivni);
   return (
     <div className="min-h-screen flex flex-col bg-paper">

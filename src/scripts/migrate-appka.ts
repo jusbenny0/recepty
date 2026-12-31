@@ -356,6 +356,17 @@ export async function migratePlatby(client: PoolClient): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_naroky_user ON naroky (user_id);
     CREATE UNIQUE INDEX IF NOT EXISTS naroky_predplatne_key ON naroky (stripe_id) WHERE collection_id IS NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS naroky_sekce_key ON naroky (stripe_id, collection_id) WHERE collection_id IS NOT NULL;
+    -- Sekce objednaných nabídek nesmí zmizet ani při smazání štítku či vlastníka.
+    -- NULL zastupuje nabídku pouze s psaním.
+    CREATE TABLE IF NOT EXISTS objednane_sekce (
+      nabidka_id integer NOT NULL REFERENCES nabidky(id) ON DELETE CASCADE,
+      collection_id integer REFERENCES collections(id) ON DELETE RESTRICT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS objednane_sekce_key ON objednane_sekce (nabidka_id, coalesce(collection_id, 0));
+    INSERT INTO objednane_sekce (nabidka_id, collection_id)
+      SELECT n.nabidka_id, coalesce(n.collection_id, ns.collection_id)
+      FROM naroky n LEFT JOIN nabidka_sekce ns ON ns.nabidka_id=n.nabidka_id
+      ON CONFLICT DO NOTHING;
     CREATE TABLE IF NOT EXISTS platby_zakaznici (
       user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
       zkusebni boolean NOT NULL,
