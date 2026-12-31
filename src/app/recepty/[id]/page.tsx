@@ -217,6 +217,7 @@ export default async function RecipeDetailPage({
       cooking={cookingMap.get(id) ?? null}
       todayDecisionId={todayRes.rows[0]?.id ?? null}
       share={share}
+      viaCollectionOnly={access.viaCollectionOnly}
       canCopy={access.canCopy}
       canShare={access.canShare}
       groupName={access.viaCollectionOnly ? "Ze složky" : recipe.visibility !== "private" ? await groupName(recipe.group_id) : null}

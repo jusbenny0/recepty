@@ -4,6 +4,7 @@ import { TopBar, topBarButtonClassName } from "@/components/ios/TopBar";
 import { Segmented } from "@/components/ios/Segmented";
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import { flushSync } from "react-dom";
 import { PhotoCredit } from "./PhotoCredit";
 import { PhotoGallery } from "./PhotoGallery";
 import Link from "next/link";
@@ -111,6 +112,7 @@ interface RecipeDetailViewProps {
   todayDecisionId?: number | null;
   /** Sdílecí odkaz (plán 5.8): null = žádný; canShare = smí vytvořit */
   share?: ShareState | null;
+  viaCollectionOnly?: boolean;
   canCopy?: boolean;
   canShare?: boolean;
   /** D2: název skupiny receptu (u skupinového receptu), např. „Rodina“ */
@@ -153,6 +155,7 @@ export function RecipeDetailView({
   cooking = null,
   todayDecisionId = null,
   share = null,
+  viaCollectionOnly = false,
   canCopy = false,
   canShare = false,
   groupName = null,
@@ -160,6 +163,7 @@ export function RecipeDetailView({
   siteHost = "recepty.bmq.cz",
 }: RecipeDetailViewProps) {
   const router = useRouter();
+  const [printReady, setPrintReady] = useState(false);
   const [isFavorite, setIsFavorite] = useState(Boolean(recipe.is_favorite));
   const [isUpdatingFav, setIsUpdatingFav] = useState(false);
   const [isPopping, setIsPopping] = useState(false);
@@ -912,6 +916,21 @@ export function RecipeDetailView({
   const showCopy = isLoggedIn && !isOwner && (canCopy || Boolean(myCopyId));
   const showShare = Boolean(share) || canShare;
 
+  // Otevřený detail mohl mezitím ztratit přístup. Tiskový list hosta vznikne až po nové kontrole.
+  async function printRecipe() {
+    if (viaCollectionOnly) {
+      const res = await fetch(`/api/recipes/${recipe.id}`, { cache: "no-store" }).catch(() => null);
+      if (!res?.ok) {
+        if (res?.status === 404) router.refresh();
+        else showToast("Přístup se nepodařilo ověřit. Zkuste to znovu.");
+        return;
+      }
+      flushSync(() => setPrintReady(true));
+      window.addEventListener("afterprint", () => setPrintReady(false), { once: true });
+    }
+    window.print();
+  }
+
   return (
     <>
     <div className="print-hide flex min-h-screen flex-col bg-paper">
@@ -1228,7 +1247,7 @@ export function RecipeDetailView({
                   servings={servings}
                 />
                 {showShare && <ShareRecipeButton recipeId={recipe.id} initialShare={share} canShare={canShare} />}
-                <ActionRow onClick={() => window.print()}>
+                <ActionRow onClick={printRecipe}>
                   <Printer />
                   <span>Vytisknout</span>
                 </ActionRow>
@@ -1294,7 +1313,7 @@ export function RecipeDetailView({
       </div>
       {toastView}
     </div>
-    <RecipePrintSheet
+    {(!viaCollectionOnly || printReady) && <RecipePrintSheet
       title={selectedVariation ? `${recipe.title} (${selectedVariation.name})` : recipe.title}
       servings={servings}
       prepMinutes={recipe.prep_minutes ?? null}
@@ -1305,7 +1324,7 @@ export function RecipeDetailView({
       shareUrl={share?.url ?? null}
       qrSvg={share?.qr_svg ?? null}
       siteHost={siteHost}
-    />
+    />}
     </>
   );
 }

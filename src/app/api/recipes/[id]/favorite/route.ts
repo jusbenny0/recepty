@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { recipes, userFavorites } from "@/db/schema";
+import { userFavorites } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireAuthorizedSession } from "@/lib/auth-access";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { loadRecipeAccess } from "@/lib/recipe-access";
 
 export async function POST(
   request: Request,
@@ -25,26 +25,9 @@ export async function POST(
   }
 
   try {
-    const [recipe] = await db
-      .select({
-        id: recipes.id,
-        user_id: recipes.user_id,
-        visibility: recipes.visibility,
-        group_id: recipes.group_id,
-        deleted_at: recipes.deleted_at,
-      })
-      .from(recipes)
-      .where(eq(recipes.id, id));
-
-    if (!recipe) {
+    if (!(await loadRecipeAccess(id, user))?.access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     }
-
-    // A user can only favorite recipes visible to them (own, edited, or group recipe of a member)
-    if (!(await getRecipeAccess(recipe, user)).canView) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
     const [existing] = await db
       .select()
       .from(userFavorites)
@@ -115,6 +98,9 @@ export async function DELETE(
   }
 
   try {
+    if (!(await loadRecipeAccess(id, user))?.access.canView) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
     await db
       .delete(userFavorites)
       .where(and(eq(userFavorites.userId, user.id), eq(userFavorites.recipeId, id)));
@@ -152,6 +138,9 @@ export async function GET(
   }
 
   try {
+    if (!(await loadRecipeAccess(id, user))?.access.canView) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
     const [existing] = await db
       .select({ id: userFavorites.id })
       .from(userFavorites)
