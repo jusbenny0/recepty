@@ -7,6 +7,12 @@ import { cleanIngredient, ulozeneSuroviny } from "../src/lib/suroviny-vstup";
 import { ulozeneVazby } from "../src/lib/vazby-kroku";
 assert.equal(cleanIngredient({ name: "sůl", unit: [] }), null);
 assert.deepEqual(ulozeneSuroviny([null, { name: 7 }, { name: "sůl" }]), [{ name: "sůl", amount: "", unit: "" }]);
+for (const [vstup, text] of [[2, "2"], [0, "0"], [1.5, "1.5"], [null, ""]] as const) {
+  const radek = { name: "mouka", amount: text, unit: text };
+  assert.deepEqual(cleanIngredient({ name: "mouka", amount: vstup, unit: vstup }), radek);
+  assert.deepEqual(ulozeneSuroviny([{ name: "mouka", amount: vstup, unit: vstup }]), [radek]);
+}
+assert.equal(cleanIngredient({ name: "mouka", amount: NaN }), null);
 assert.equal(ulozeneVazby({ version: 1, steps: [null] }), null);
 import { chceCaptchu, smiPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "../src/lib/prihlaseni-limit";
 import { MAX_KLICU, pocetKlicu } from "../src/lib/limit";
