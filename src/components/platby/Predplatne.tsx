@@ -20,7 +20,7 @@ function Zdarma() {
         <p>Bez platby a bez časového omezení. Kartu nepotřebujete.</p>
       </Radek>
       <Radek nazev="Co máte k dispozici">
-        <p>Psaní a úpravy vlastních receptů a všechny sekce z nabídky.</p>
+        <p>Psaní a úpravy vlastních receptů. Placené sekce se vám otevřou samy, až nějaké přibudou.</p>
       </Radek>
     </Blok>
   );
