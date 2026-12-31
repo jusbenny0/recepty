@@ -415,6 +415,39 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
   });
   eq("bez přihlášení 401", bezPrihlaseni.status, 401);
 
+  console.log("== bearer token: stejná pravidla jako s cookie");
+  const prihlaseni = await fetch(`${BASE}/api/auth/sign-in/username`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: BASE, "CF-Connecting-IP": ip() },
+    body: JSON.stringify({ username: c.username, password: c.password }),
+  });
+  const token = prihlaseni.headers.get("set-auth-token") ?? "";
+  check("přihlášení vydalo token", token.length > 0);
+  const tokenem = async (cesta: string, body: object, t = token) => {
+    const r = await fetch(`${BASE}/api/auth${cesta}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE, Authorization: `Bearer ${t}` },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, code: ((await r.json().catch(() => null)) as { code?: string } | null)?.code, token: r.headers.get("set-auth-token") };
+  };
+  const cil = `t-email-c4-${RUN}@example.test`;
+  const t1 = await tokenem("/change-email", { newEmail: cil });
+  eq("bearer bez hesla", [t1.status, t1.code], [400, "CURRENT_PASSWORD_REQUIRED"]);
+  const t2 = await tokenem("/change-email", { newEmail: cil, currentPassword: "chybne-heslo" });
+  eq("bearer se špatným heslem", [t2.status, t2.code], [400, "INVALID_PASSWORD"]);
+  eq("neplatný token 401", (await tokenem("/change-email", { newEmail: cil }, "neplatny.token")).status, 401);
+  eq("bearer se správným heslem", (await tokenem("/change-email", { newEmail: cil, currentPassword: c.password })).status, 200);
+  // Ostatní hooky čtou relaci až po endpointu: změna hesla s tokenem zruší důvěru zařízení i ostatní relace.
+  await pool.query(`INSERT INTO verification (id, identifier, value, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`,
+    [`duvera-${RUN}`, `trust-device-${RUN}`, c.id]);
+  const nove = `bearer-${RUN}`;
+  const zmena = await tokenem("/change-password", { currentPassword: c.password, newPassword: nove });
+  eq("bearer: změna hesla", [zmena.status, Boolean(zmena.token)], [200, true]);
+  c.password = nove;
+  eq("zůstala jedna relace", await n(`SELECT count(*) n FROM session WHERE user_id = $1`, [c.id]), 1);
+  eq("důvěra zařízení zrušena", await n(`SELECT count(*) n FROM verification WHERE id = $1`, [`duvera-${RUN}`]), 0);
+
   nastavOdposlechProTesty(null);
 }
 

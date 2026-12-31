@@ -6,7 +6,7 @@ import { username } from "better-auth/plugins/username";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
-import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { zarizeni, zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
@@ -46,6 +46,14 @@ function druhOverovacihoTokenu(token: string): "zmena" | "overeni" {
   } catch {
     return "overeni";
   }
+}
+
+/**
+ * Relace požadavku v `hooks.before`. Ten běží dřív než hooky pluginů, takže `getSessionFromCtx` tam ještě nezná
+ * token z hlavičky Authorization. Volání přes API projde i plugin bearer. Návratový typ drží TypeScript mimo kruh.
+ */
+async function relacePozadavku(headers: Headers | undefined): Promise<{ user: { id: string } } | null> {
+  return headers ? auth.api.getSession({ headers, query: { disableRefresh: true } }) : null;
 }
 
 /**
@@ -211,8 +219,8 @@ export const auth = betterAuth({
       }
       // Změna e-mailu: nejvýš 5 / den / účet (kap. 5.2).
       if (ctx.path === "/change-email") {
-        const session = await getSessionFromCtx(ctx);
-        if (!session) return;
+        const session = await relacePozadavku(ctx.headers);
+        if (!session) throw new APIError("UNAUTHORIZED");
         const password = ctx.body?.currentPassword;
         if (typeof password !== "string" || !password || password.length > ctx.context.password.config.maxPasswordLength) {
           throw new APIError("BAD_REQUEST", { code: "CURRENT_PASSWORD_REQUIRED", message: "Pro změnu e-mailu zadejte současné heslo." });

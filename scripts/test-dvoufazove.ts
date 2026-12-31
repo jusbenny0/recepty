@@ -197,6 +197,30 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
   over((await post(cesta, { userId: id }, admin)).status === 400 && await zapnuto(), "Správce musí změnu potvrdit");
   over((await post(cesta, { userId: id, potvrzeno: true }, admin)).ok && !await zapnuto()
     && !await sql("SELECT id FROM two_factor WHERE user_id=$1") && relace(await prihlas()), "Správce vypne 2FA, klíč je pryč a stačí heslo");
+
+  // Appka: tytéž hooky s tokenem v hlavičce Authorization, bez cookie.
+  let token = bearer(await prihlas())!;
+  const appka = async (cesta: string, data: object) => {
+    const r = await auth.handler(new Request(base + "/api/auth/two-factor/" + cesta, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base, Authorization: "Bearer " + token },
+      body: JSON.stringify(data),
+    }));
+    token = bearer(r) ?? token;
+    return r;
+  };
+  const duveraBearer = () => pool.query(`INSERT INTO verification (id, identifier, value, expires_at)
+    VALUES ($1, $1, $2, now() + interval '1 day')`, [`trust-device-${randomUUID()}`, id]);
+  const pocetDuver = async () => Number((await sql("SELECT count(*) AS n FROM verification WHERE value=$1 AND identifier LIKE 'trust-device-%'")).n);
+  const { totpURI } = await (await appka("enable", { password })).json() as { totpURI: string };
+  const otpAppky = createOTP(base32.decode(new URL(totpURI).searchParams.get("secret")!));
+  await duveraBearer();
+  const predZapnutim = zpravy.length;
+  over((await appka("verify-totp", { code: await otpAppky.totp() })).ok && await zapnuto()
+    && zpravy.length === predZapnutim + 1 && await pocetDuver() === 0, "Token: zapnutí pošle oznámení a zruší důvěru");
+  await duveraBearer();
+  over((await appka("disable", { password })).ok && !await zapnuto()
+    && zpravy.length === predZapnutim + 2 && await pocetDuver() === 0, "Token: vypnutí pošle oznámení a zruší důvěru");
 }
 
 async function main() {
