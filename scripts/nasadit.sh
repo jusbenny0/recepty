@@ -63,7 +63,7 @@ VOLNO=$(df -Pm "$APP" | awk 'NR==2{print $4}')
 echo "volné místo: ${VOLNO} MB"
 [ "$VOLNO" -gt 1500 ] || chyba "málo místa na disku pro build (<1500 MB)"
 echo "commity k nasazení:"
-git log --oneline HEAD..origin/master | head -30
+git log --oneline -30 HEAD..origin/master
 git diff --stat HEAD origin/master -- package.json package-lock.json src/db src/scripts/migrate-appka.ts | tail -5
 
 if [ $SUCHY = 1 ]; then
@@ -92,7 +92,8 @@ krok "5. Migrace (aditivní)"
 node --env-file=.env --import tsx src/scripts/migrate-appka.ts 2>&1 | tail -3
 
 krok "6. Build do .next-new (provoz běží dál)"
-rm -rf .next-new
+# Typy předchozího buildu odkazují i na zrušené stránky a shodily by kontrolu typů; běžící verze je nepotřebuje.
+rm -rf .next-new .next/types
 NEXT_DIST_DIR=.next-new npm run build > /tmp/recepty-build.log 2>&1 || { tail -25 /tmp/recepty-build.log; chyba "build selhal, nic se nerestartovalo"; }
 grep -E "Compiled successfully" /tmp/recepty-build.log || true
 
