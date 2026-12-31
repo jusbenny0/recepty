@@ -190,11 +190,23 @@ export const auth = betterAuth({
         }
         return;
       }
+      if (ctx.path === "/change-password") {
+        return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+      }
       // Změna e-mailu: nejvýš 5 / den / účet (kap. 5.2).
       if (ctx.path === "/change-email") {
         const session = await getSessionFromCtx(ctx);
-        if (session && !povolit(`zmenaEmailu:${session.user.id}`, LIMITY.zmenaEmailu)) {
+        if (!session) return;
+        const password = ctx.body?.currentPassword;
+        if (typeof password !== "string" || !password || password.length > ctx.context.password.config.maxPasswordLength) {
+          throw new APIError("BAD_REQUEST", { code: "CURRENT_PASSWORD_REQUIRED", message: "Pro změnu e-mailu zadejte současné heslo." });
+        }
+        if (!povolit(`zmenaEmailu:${session.user.id}`, LIMITY.zmenaEmailu)) {
           throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho změn e-mailu, zkuste to zítra." });
+        }
+        const account = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
+        if (!account?.password || !(await ctx.context.password.verify({ hash: account.password, password }))) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Současné heslo nesedí." });
         }
       }
     }),

@@ -80,6 +80,7 @@ export function UcetForm({ dvoufazove, jmeno, prihlasovaciJmeno, email, emailyZa
 }
 
 function EmailSekce({ email, emailyZapnute }: { email: string | null; emailyZapnute: boolean }) {
+  const [hesloEmail, setHesloEmail] = useState("");
   const [novy, setNovy] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,17 +104,19 @@ function EmailSekce({ email, emailyZapnute }: { email: string | null; emailyZapn
     }
     setLoading(true);
     try {
-      const res = await authClient.changeEmail({ newEmail: adresa, callbackURL: "/overeno?co=email" });
+      const body = { newEmail: adresa, currentPassword: hesloEmail, callbackURL: "/overeno?co=email" };
+      const res = await authClient.changeEmail(body);
       if (res?.error) {
         setError(
           res.error.status === 429
             ? "Příliš mnoho pokusů. Zkuste to prosím za chvíli znovu."
             : res.error.status === 401
               ? "Přihlášení vypršelo. Obnovte stránku a přihlaste se znovu."
-              : "E-mail se nepodařilo změnit. Zkontrolujte adresu a zkuste to znovu."
+              : res.error.message || "E-mail se nepodařilo změnit. Zkontrolujte adresu a zkuste to znovu."
         );
         return;
       }
+      setHesloEmail("");
       setOdeslano(adresa);
       setNovy("");
     } catch {
@@ -148,6 +151,11 @@ function EmailSekce({ email, emailyZapnute }: { email: string | null; emailyZapn
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="hesloEmail">Současné heslo</Label>
+            <Input id="hesloEmail" type="password" autoComplete="current-password" required
+              value={hesloEmail} onChange={(e) => setHesloEmail(e.target.value)} disabled={loading} />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="novyEmail">{email ? "Nový e-mail" : "Váš e-mail"}</Label>
             <Input
@@ -211,7 +219,7 @@ function HesloSekce() {
     }
     setLoading(true);
     try {
-      const res = await authClient.changePassword({ currentPassword: soucasne, newPassword: nove });
+      const res = await authClient.changePassword({ currentPassword: soucasne, newPassword: nove, revokeOtherSessions: true });
       if (res?.error) {
         const code = res.error.code;
         setError(
@@ -291,7 +299,7 @@ function HesloSekce() {
             <span>Změnit heslo</span>
           )}
         </Button>
-        {hotovo && <Hlaska text="Heslo je změněné. Na ostatních zařízeních zůstáváte přihlášeni." />}
+        {hotovo && <Hlaska text="Heslo je změněné. Ostatní zařízení jsme odhlásili." />}
         {error && (
           <p className="text-base text-danger" role="alert">
             {error}

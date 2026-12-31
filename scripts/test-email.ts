@@ -318,6 +318,7 @@ async function testHttp(a: FixUser, b: FixUser, c: FixUser) {
   eq("špatné současné heslo", (await ch({ currentPassword: "spatne-heslo", newPassword: `dalsi-${RUN}` })).status, 400);
   eq("nové heslo o 7 znacích", (await ch({ currentPassword: a.password, newPassword: "krat7ke" })).status, 400);
   eq("změna hesla", (await ch({ currentPassword: a.password, newPassword: `dalsi-${RUN}` })).status, 200);
+  eq("zůstala jen aktuální relace", await n(`SELECT count(*) n FROM session WHERE user_id = $1`, [a.id]), 1);
   a.password = `dalsi-${RUN}`;
   eq("přihlášení změněným heslem", (await signIn("username", { username: a.username, password: a.password })).status, 200);
 
@@ -332,8 +333,9 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
 
   const zmen = async (u: FixUser, newEmail: string) => {
     const { cookie } = await signIn("username", { username: u.username, password: u.password });
+    const body = { newEmail, currentPassword: u.password, callbackURL: "/overeno?co=email" };
     return auth.api.changeEmail({
-      body: { newEmail, callbackURL: "/overeno?co=email" },
+      body,
       headers: new Headers({ cookie, origin: BASE }),
     });
   };
@@ -382,10 +384,15 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
 
   console.log("== změna e-mailu přes HTTP (cookie z webu)");
   const { cookie } = await signIn("username", { username: c.username, password: c.password });
+  const bezHesla = await fetch(`${BASE}/api/auth/change-email`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
+    body: JSON.stringify({ newEmail: NOVY_A }),
+  });
+  eq("chybí heslo", (await bezHesla.json()).code, "CURRENT_PASSWORD_REQUIRED");
   const http = await fetch(`${BASE}/api/auth/change-email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
-    body: JSON.stringify({ newEmail: `t-email-c3-${RUN}@example.test`, callbackURL: "/overeno?co=email" }),
+    body: JSON.stringify({ currentPassword: c.password, newEmail: `t-email-c3-${RUN}@example.test`, callbackURL: "/overeno?co=email" }),
   });
   eq("POST /api/auth/change-email", http.status, 200);
   eq("e-mail se bez kliknutí nezměnil", (await one<{ e: string }>(`SELECT email e FROM "user" WHERE id = $1`, [c.id])).e, NOVY_C);
