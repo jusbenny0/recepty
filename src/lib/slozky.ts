@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/db";
-import { activeCollectionSql, visibleRecipeSql, type AccessViewer } from "@/lib/recipe-access";
+import { activeCollectionSql, canCollectRecipeSql, collectionCardSql, type AccessViewer } from "@/lib/recipe-access";
 import { hashToken, isTokenShape, inTx, POZVANKA_PLATNOST_DNI, POZVANKA_MAX_POUZITI, SkupinaChyba } from "@/lib/skupiny";
 import type { RecipeCardItem } from "@/components/recipe/RecipeCard";
 
@@ -53,7 +53,7 @@ export async function collectionDetail(viewer: AccessViewer, id: number) {
      LEFT JOIN user_favorites f ON f.recipe_id = r.id AND f.user_id = $1
      LEFT JOIN "user" u ON u.id = r.user_id
      WHERE c.id = $3 AND (${managerSql} OR (${activeCollectionSql}))
-       AND (${visibleRecipeSql("r", "$1")} OR ($2::boolean AND r.deleted_at IS NULL))
+       AND ${collectionCardSql("r", "$1", "$2")}
      ORDER BY cr.sort_order, cr.recipe_id`, [viewer.id, !!viewer.isAdmin, id]
   );
   if (!folder.manager) return { folder, recipes: cards.rows, management: null };
@@ -61,7 +61,7 @@ export async function collectionDetail(viewer: AccessViewer, id: number) {
   const [choices, people, invites, items] = await Promise.all([
     pool.query<{ id: number; title: string }>(
       `SELECT r.id, r.title FROM recipes r
-       WHERE (r.user_id = $1 OR $2::boolean) AND r.deleted_at IS NULL
+       WHERE ${canCollectRecipeSql("r", "$1", "$2")}
          AND NOT EXISTS (SELECT 1 FROM collection_recipes cr WHERE cr.collection_id = $3 AND cr.recipe_id = r.id)
        ORDER BY lower(r.title), r.id`, [viewer.id, !!viewer.isAdmin, id]),
     pool.query<{ id: string; name: string; expires_at: Date | null }>(
@@ -93,6 +93,7 @@ function dateValue(value: unknown) {
 function fields(body: Input) {
   const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
+  if (name.includes("\0") || description.includes("\0")) throw invalid("Odstraňte neplatné znaky.");
   if (!name || name.length > 80) throw invalid("Napište název složky do 80 znaků.");
   if (description.length > 500) throw invalid("Zkraťte popis na 500 znaků.");
   const from = dateValue(body.available_from ?? null);
@@ -135,7 +136,7 @@ export async function changeRecipe(c: PoolClient, id: number, viewer: AccessView
     const res = await c.query(
       `INSERT INTO collection_recipes (collection_id, recipe_id, sort_order)
        SELECT $1, r.id, (SELECT coalesce(max(sort_order), 0) + 1 FROM collection_recipes WHERE collection_id = $1)
-       FROM recipes r WHERE r.id = $2 AND (r.user_id = $3 OR $4::boolean) AND r.deleted_at IS NULL
+       FROM recipes r WHERE r.id = $2 AND ${canCollectRecipeSql("r", "$3", "$4")}
        ON CONFLICT (collection_id, recipe_id) DO NOTHING`, [id, recipeId, viewer.id, !!viewer.isAdmin]);
     if (!res.rowCount) throw new SkupinaChyba(404, "not_found", "Recept nelze přidat.");
     return;

@@ -42,7 +42,7 @@ export async function GET(
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    // D2: fotku vidí každý, kdo vidí recept (vlastník, editor, člen skupiny, admin; recept-access.ts).
+    // Fotka přebírá přístup rodičovského receptu včetně časového omezení složky.
     // Fotku receptu v Koši vidí jen vlastník a admin (náhled v Koši), jinak 404.
     const access = await getRecipeAccess(recipe, await viewerFromUserId(session.user.id));
     if (!access.canView && !access.canRestore) {

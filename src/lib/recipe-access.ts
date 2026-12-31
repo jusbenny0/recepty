@@ -2,10 +2,10 @@
  * Oprávnění k receptu na jednom místě (vlastník, editor, člen skupiny, admin aplikace, ostatní).
  * D2 (docs/PRODUKCE.md kap. 2.3):
  *
- * - vidí:            vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
+ * - vidí:            host platné složky, vlastník, editor, člen skupiny receptu (visibility 'group'), admin aplikace (i cizí soukromé, O3)
  * - upravuje:        vlastník, editor, admin/owner skupiny u skupinového receptu, admin aplikace
  * - maže, mění viditelnost a editory: vlastník a admin aplikace
- * - kopíruje:        kdo vidí skupinový recept; soukromý jen vlastník a admin aplikace (editor ne)
+ * - kopíruje:        vlastník, admin aplikace a u skupinového receptu člen jeho skupiny
  * - sdílí odkazem:   vlastník a admin aplikace; u skupinového receptu i jeho členové (jako dřív „veřejný“)
  *
  * Hodnota 'public' (před D2 „všichni přihlášení“) se čte jako 'group': vidí ji jen členové skupiny group_id,
@@ -30,6 +30,7 @@ export interface RecipeAccess {
   groupRole: GroupRole | null;
   /** O3: divák recept vidí jen proto, že je admin aplikace (UI ukáže štítek „Soukromé“ u soukromého) */
   viaAdminOnly: boolean;
+  /** Přístup ke čtení a vaření bez dalších práv, včetně skupinového receptu. */
   viaCollectionOnly: boolean;
   canView: boolean;
   canEdit: boolean;
@@ -220,7 +221,17 @@ export function visibleRecipeSql(alias: string, userParam: string): string {
     + ` OR (${alias}.visibility IN ('group', 'public') AND EXISTS (SELECT 1 FROM group_members gm_vis WHERE gm_vis.group_id = ${alias}.group_id AND gm_vis.user_id = ${userParam}))))`;
 }
 
-/** Totéž pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
+/** Nabídka a vložení do složky mají přísnější podmínku než běžné čtení. */
+export function canCollectRecipeSql(alias: string, userParam: string, adminParam: string): string {
+  return `(${alias}.deleted_at IS NULL AND (${alias}.user_id = ${userParam} OR ${adminParam}::boolean))`;
+}
+
+/** Karty ve správě složky zahrnují i recepty, které admin vidí jen v detailu. */
+export function collectionCardSql(alias: string, userParam: string, adminParam: string): string {
+  return `(${visibleRecipeSql(alias, userParam)} OR (${adminParam}::boolean AND ${alias}.deleted_at IS NULL))`;
+}
+
+/** visibleRecipeSql pro Drizzle dotazy nad tabulkou `recipes` (bez aliasu). */
 export function visibleRecipeCondition(userId: string): SQL {
   return sql`(${recipes.deleted_at} IS NULL AND (${recipes.user_id} = ${userId}
     OR EXISTS (SELECT 1 FROM ${sql.raw(collectionSource)}

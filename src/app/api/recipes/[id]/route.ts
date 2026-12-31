@@ -105,7 +105,6 @@ export async function GET(
     const access = await getRecipeAccess(recipe, viewer);
     const { isOwner, isAdmin } = access;
 
-    // Private recipe: only author, editor or admin can view; everyone else gets 404.
     // Recept v Koši: 404 pro všechny (appka Koš nemá; vlastník a admin ho najdou na /kos).
     if (!access.canView) {
       return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });

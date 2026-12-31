@@ -133,7 +133,7 @@ export default async function RecipeDetailPage({
     isFavorite = Boolean(fav);
   }
 
-  // Private recipe: only owner, editor or admin can view; everyone else gets 404
+  // Před načtením obsahu, editorů a tisku ověřit i časově omezený přístup.
   if (!access.canView) {
     notFound();
   }

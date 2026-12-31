@@ -16,16 +16,18 @@ function useRequest() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
   function send(method: string, url: string, body?: unknown, success?: (data: { id: number; odkaz: string }) => void) {
     setError("");
+    setSaved(false);
     start(async () => {
       const result = await volejApi<{ id: number; odkaz: string }>(method, url, body);
       if (!result.ok) return setError(result.error);
       if (success) success(result.data);
-      else router.refresh();
+      else { setSaved(true); router.refresh(); }
     });
   }
-  const alert = error && <p role="alert" className="text-danger">{error}</p>;
+  const alert = error ? <p role="alert" className="text-danger">{error}</p> : saved && <p role="status" className="text-green">Uloženo</p>;
   return { send, pending, alert, router };
 }
 
