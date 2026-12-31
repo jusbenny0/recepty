@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { TopBar } from "@/components/ios/TopBar";
 import { Sprava } from "@/components/sekce/Formulare";
 import { getSessionAccess } from "@/lib/auth-access";
 import { viewerFromUserId } from "@/lib/recipe-access";
@@ -10,6 +12,7 @@ import { POZVANKA_PLATNOST_DNI } from "@/lib/skupiny";
 import { pool } from "@/db";
 import { platnost } from "../sekce/platnost";
 import { TagList, TagDetail } from "./TagManager";
+import { AutoOdeslat } from "./AutoOdeslat";
 
 export const metadata = { title: "Štítky" };
 
@@ -29,17 +32,22 @@ export default async function TagsPage({ searchParams }: {searchParams: Promise<
       <Navbar phone={selected ? "none" : "bar"} showAddButton={false} user={session.user} />
       <main className="mx-auto w-full max-w-[1200px] space-y-5 px-4 py-6 sm:px-5 lg:px-10 lg:py-10">
         {selected ? <>
-          <Link className="inline-flex min-h-11 items-center font-semibold text-green" href={`/stitky?owner=${encodeURIComponent(owner)}`}>Zpět na štítky</Link>
+          <TopBar title={selected.name} left={
+            <Link className="inline-flex min-h-11 items-center font-semibold text-green" href={`/stitky?owner=${encodeURIComponent(owner)}`}><ChevronLeft className="size-5" />Štítky</Link>} />
+          <Link className="inline-flex min-h-11 items-center font-semibold text-green max-sm:hidden" href={`/stitky?owner=${encodeURIComponent(owner)}`}>Zpět na štítky</Link>
           <TagDetail key={selected.id} owner={owner} tag={selected} recipes={recipes} tags={tags}/>
         </> : <>
-          <Link className="inline-flex min-h-11 items-center font-semibold text-green" href="/recepty">Zpět na recepty</Link>
+          <TopBar title="Štítky" left={
+            <Link className="inline-flex min-h-11 items-center font-semibold text-green" href="/recepty"><ChevronLeft className="size-5" />Recepty</Link>} />
+          <Link className="inline-flex min-h-11 items-center font-semibold text-green max-sm:hidden" href="/recepty">Zpět na recepty</Link>
           <h1 className="font-heading text-[28px] font-semibold">Štítky</h1>
-          {viewer.isAdmin && <form className="flex flex-wrap gap-2">
-            <select aria-label="Vlastník receptů" className="min-h-12 max-w-full rounded-sm border border-line bg-wash px-3" name="owner" defaultValue={owner}>
+          {viewer.isAdmin && <AutoOdeslat>
+            <label htmlFor="vlastnik-stitku" className="flex w-full flex-col gap-1 text-base font-semibold text-ink">Čí štítky</label>
+            <select id="vlastnik-stitku" className="min-h-12 max-w-full rounded-sm border border-line bg-wash px-3 font-normal" name="owner" defaultValue={owner}>
               {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
-            <button className="min-h-12 font-semibold text-green">Zobrazit štítky</button>
-          </form>}
+            <noscript><button className="min-h-12 font-semibold text-green">Zobrazit štítky</button></noscript>
+          </AutoOdeslat>}
           <TagList key={owner} tags={tags} owner={owner}/>
           <h2 className="font-heading text-xl font-semibold">Mám přístup</h2>
           {sections.filter(s => !s.manager).map(s => <Link className="block rounded-sm bg-wash p-4" key={s.id} href={`/sekce/${s.id}`}>
