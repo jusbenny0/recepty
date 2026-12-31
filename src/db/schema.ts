@@ -326,6 +326,57 @@ export const groupInvites = pgTable('group_invites', {
   index('idx_group_invites_group').on(table.group_id),
 ]);
 
+export const tags = pgTable('tags', {
+  id: serial('id').primaryKey(),
+  owner_id: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  key: text('key').notNull(),
+  sort_order: integer('sort_order').notNull().default(0),
+  je_sekce: boolean('je_sekce').notNull().default(false),
+}, t => [uniqueIndex('tags_owner_key').on(t.owner_id, t.key)]);
+
+/** Sekce zpřístupňuje recepty ke čtení bez změny jejich skupiny. */
+export const collections = pgTable('collections', {
+  tag_id: integer('tag_id').notNull().unique().references(() => tags.id, { onDelete: 'cascade' }),
+  id: serial('id').primaryKey(),
+  owner_id: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  available_from: timestamp('available_from', { withTimezone: true }),
+  available_until: timestamp('available_until', { withTimezone: true }),
+}, (t) => [
+  index('idx_collections_owner').on(t.owner_id),
+  check('collections_name_check', sql`char_length(${t.name}) BETWEEN 1 AND 80`),
+  check('collections_description_check', sql`char_length(${t.description}) <= 500`),
+  check('collections_range_check', sql`${t.available_from} < ${t.available_until}`),
+]);
+
+export const collectionAccess = pgTable('collection_access', {
+  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+  user_id: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  expires_at: timestamp('expires_at', { withTimezone: true }),
+  added_by: text('added_by').references(() => user.id, { onDelete: 'set null' }),
+}, (t) => [
+  primaryKey({ columns: [t.collection_id, t.user_id] }),
+  index('idx_collection_access_user').on(t.user_id),
+]);
+
+export const collectionInvites = pgTable('collection_invites', {
+  id: serial('id').primaryKey(),
+  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+  token_hash: text('token_hash').notNull().unique(),
+  created_by: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  max_uses: integer('max_uses').notNull().default(1),
+  uses: integer('uses').notNull().default(0),
+  revoked_at: timestamp('revoked_at', { withTimezone: true }),
+  access_days: integer('access_days'),
+}, (t) => [
+  index('idx_collection_invites_collection').on(t.collection_id),
+  check('collection_invites_max_uses_check', sql`${t.max_uses} BETWEEN 1 AND 20`),
+  check('collection_invites_days_check', sql`${t.access_days} BETWEEN 1 AND 36500`),
+]);
+
 /** Nahrané fotky s vlastníkem a velikostí (kvóty, export, smazání účtu). key = photo_key (<uuid>.webp). */
 export const uploads = pgTable('uploads', {
   key: text('key').primaryKey(),

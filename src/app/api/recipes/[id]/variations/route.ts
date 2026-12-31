@@ -1,6 +1,9 @@
+import { writeRecipePart } from "@/lib/recipe-photos";
+import { db } from "@/db";
+import { zeSnimku } from "@/lib/recipe-editors";
 import { NextResponse } from "next/server";
 import { asc, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { recipeVariations } from "@/db/schema";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
@@ -8,22 +11,21 @@ import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { EMPTY_VARIATION_CHANGES, parseVariationChanges } from "@/lib/variations";
 import { KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
 
-async function visibleRecipe(recipeId: number) {
-  const { session } = await getSessionAccess();
-  if (!session?.user) return null;
-  const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id));
-  return loaded && loaded.access.canView ? loaded.recipe : null;
-}
-
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const recipeId = Number.parseInt((await params).id, 10);
   if (!Number.isInteger(recipeId)) return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
   try {
-    if (!(await visibleRecipe(recipeId))) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    const variations = await db.select().from(recipeVariations)
-      .where(eq(recipeVariations.recipe_id, recipeId))
-      .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
-    return NextResponse.json(variations);
+    const { session } = await getSessionAccess();
+    if (!session?.user) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    return await zeSnimku(async client => {
+      const db = drizzle(client);
+      const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id, client), client);
+      if (!loaded?.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      const variations = await db.select().from(recipeVariations)
+        .where(eq(recipeVariations.recipe_id, recipeId))
+        .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+      return NextResponse.json(variations);
+    });
   } catch (error) {
     console.error("GET variations error", error);
     return NextResponse.json({ error: "Variace se nepodařilo načíst" }, { status: 500 });
@@ -66,13 +68,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (zamitnuto) return zamitnuto;
     }
     if (photo instanceof File && photo.size > 0) photoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
-    const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
-      .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
-    const [created] = await db.insert(recipeVariations).values({
-      recipe_id: recipeId, name, description, changes, instructions_override: instructions,
-      photo_key: photoKey, sort_order: (order?.value ?? -1) + 1, created_by: user.id,
-    }).returning();
-    return NextResponse.json(created, { status: 201 });
+    const response = await writeRecipePart(recipeId, user, async db => {
+      const [order] = await db.select({ value: sql<number>`coalesce(max(${recipeVariations.sort_order}), -1)::int` })
+        .from(recipeVariations).where(eq(recipeVariations.recipe_id, recipeId));
+      const [created] = await db.insert(recipeVariations).values({
+        recipe_id: recipeId, name, description, changes, instructions_override: instructions,
+        photo_key: photoKey, sort_order: (order?.value ?? -1) + 1, created_by: user.id,
+      }).returning();
+      return NextResponse.json(created, { status: 201 });
+    });
+    if (!response.ok && photoKey) await deletePhotoFile(photoKey);
+    return response;
   } catch (error) {
     if (photoKey) await deletePhotoFile(photoKey);
     const message = error instanceof Error ? error.message : "";

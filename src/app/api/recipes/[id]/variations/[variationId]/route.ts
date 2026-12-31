@@ -1,6 +1,6 @@
+import { writeRecipePart } from "@/lib/recipe-photos";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
 import { recipeVariations } from "@/db/schema";
 import { requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess } from "@/lib/recipe-access";
@@ -24,33 +24,40 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const loaded = await loadRecipeAccess(ids.recipeId, user);
     if (!loaded || !loaded.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění upravit variaci" }, { status: 403 });
-    const [existing] = await db.select().from(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).limit(1);
-    if (!existing) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
-
     const form = await request.formData();
-    const name = String(form.get("name") ?? existing.name).trim();
-    const description = String(form.get("description") ?? existing.description).trim();
-    const instructions = form.has("instructions_override") ? String(form.get("instructions_override") ?? "").trim() || null : existing.instructions_override;
-    if (!name || !description) return NextResponse.json({ error: "Název a popis změn jsou povinné" }, { status: 400 });
-    if (name.length > 200) return NextResponse.json({ error: "Název může mít nejvýše 200 znaků" }, { status: 400 });
-    let changes = existing.changes;
-    const rawChanges = form.get("changes");
-    if (typeof rawChanges === "string") {
-      try {
-        const parsed = parseVariationChanges(JSON.parse(rawChanges));
-        if (!parsed) return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 });
-        changes = parsed;
-      } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
-    }
-    const removePhoto = form.get("remove_photo") === "true";
     const photo = form.get("photo");
     if (photo instanceof File && photo.size > 0) newPhotoKey = await processAndSavePhoto(Buffer.from(await photo.arrayBuffer()), { userId: user.id });
-    const photoKey = newPhotoKey ?? (removePhoto ? null : existing.photo_key);
-    const [updated] = await db.update(recipeVariations).set({
-      name, description, changes, instructions_override: instructions, photo_key: photoKey, updated_at: new Date(),
-    }).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).returning();
-    if (existing.photo_key && existing.photo_key !== photoKey) await deletePhotoFile(existing.photo_key);
-    return NextResponse.json(updated);
+    let oldPhoto: string | null = null;
+    const response = await writeRecipePart(ids.recipeId, user, async db => {
+      const [existing] = await db.select().from(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).limit(1);
+      if (!existing) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
+
+      const name = String(form.get("name") ?? existing.name).trim();
+      const description = String(form.get("description") ?? existing.description).trim();
+      const instructions = form.has("instructions_override") ? String(form.get("instructions_override") ?? "").trim() || null : existing.instructions_override;
+      if (!name || !description) return NextResponse.json({ error: "Název a popis změn jsou povinné" }, { status: 400 });
+      if (name.length > 200) return NextResponse.json({ error: "Název může mít nejvýše 200 znaků" }, { status: 400 });
+      let changes = existing.changes;
+      const rawChanges = form.get("changes");
+      if (typeof rawChanges === "string") {
+        try {
+          const parsed = parseVariationChanges(JSON.parse(rawChanges));
+          if (!parsed) return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 });
+          changes = parsed;
+        } catch { return NextResponse.json({ error: "Neplatné strukturované změny" }, { status: 400 }); }
+      }
+      const removePhoto = form.get("remove_photo") === "true";
+      const photoKey = newPhotoKey ?? (removePhoto ? null : existing.photo_key);
+      const [updated] = await db.update(recipeVariations).set({
+        name, description, changes, instructions_override: instructions, photo_key: photoKey, updated_at: new Date(),
+      }).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).returning();
+      if (existing.photo_key !== photoKey) oldPhoto = existing.photo_key;
+      return NextResponse.json(updated);
+    });
+    if (!response.ok && newPhotoKey) await deletePhotoFile(newPhotoKey);
+    newPhotoKey = null;
+    if (oldPhoto) await deletePhotoFile(oldPhoto);
+    return response;
   } catch (error) {
     if (newPhotoKey) await deletePhotoFile(newPhotoKey);
     const message = error instanceof Error ? error.message : "";
@@ -69,10 +76,15 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const loaded = await loadRecipeAccess(ids.recipeId, user);
     if (!loaded || !loaded.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
     if (!loaded.access.canEdit) return NextResponse.json({ error: "Nemáte oprávnění smazat variaci" }, { status: 403 });
-    const [deleted] = await db.delete(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).returning({ photo_key: recipeVariations.photo_key });
-    if (!deleted) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
-    if (deleted.photo_key) await deletePhotoFile(deleted.photo_key);
-    return NextResponse.json({ success: true });
+    let oldPhoto: string | null = null;
+    const response = await writeRecipePart(ids.recipeId, user, async db => {
+      const [deleted] = await db.delete(recipeVariations).where(and(eq(recipeVariations.id, ids.variationId), eq(recipeVariations.recipe_id, ids.recipeId))).returning({ photo_key: recipeVariations.photo_key });
+      if (!deleted) return NextResponse.json({ error: "Variace nebyla nalezena" }, { status: 404 });
+      oldPhoto = deleted.photo_key;
+      return NextResponse.json({ success: true });
+    });
+    if (oldPhoto) await deletePhotoFile(oldPhoto);
+    return response;
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "Unauthorized" || message.includes("Nejprve")) return NextResponse.json({ error: message }, { status: 401 });

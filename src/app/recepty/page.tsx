@@ -6,11 +6,12 @@ import { db } from "@/db";
 import { recipes, recipeVariations, stickyNotes, userFavorites, user as userTable } from "@/db/schema";
 import { eq, sql, desc, and } from "drizzle-orm";
 import { getSessionAccess } from "@/lib/auth-access";
-import { visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
+import { notesCondition, visibleRecipeCondition, viewerFromUserId } from "@/lib/recipe-access";
 import { groupChoicesFor } from "@/lib/skupiny";
 import { countTrash } from "@/lib/trash";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
+import { visibleSections, listTags, tagChoices } from "@/lib/stitky";
 import { getCookingInfo } from "@/lib/cooking";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function RecipesPage() {
       owner_name: sql<string | null>`coalesce(${userTable.displayUsername}, ${userTable.username}, ${recipes.author_name})`,
     })
     .from(recipes)
-    .leftJoin(stickyNotes, eq(recipes.id, stickyNotes.recipe_id))
+    .leftJoin(stickyNotes, and(eq(recipes.id, stickyNotes.recipe_id), notesCondition(session.user.id)))
     .leftJoin(userFavorites, userFavJoinCondition)
     .leftJoin(userTable, eq(recipes.user_id, userTable.id))
     .where(visibilityCondition)
@@ -76,6 +77,9 @@ export default async function RecipesPage() {
   // D5: filtr „ze skupin“ nese název jediné skupiny (Rodina), při víc skupinách obecně „Skupiny“
   const myGroups = await groupChoicesFor(session.user.id);
   const groupFilterLabel = myGroups.length === 1 ? myGroups[0].name : "Skupiny";
+  const [sections, tags, choices] = await Promise.all([
+    visibleSections(session.user.id), listTags(session.user), tagChoices(session.user),
+  ]);
   const sidebarRecipes = recipeList.map((r) => ({
     id: r.id,
     title: r.title,
@@ -90,6 +94,9 @@ export default async function RecipesPage() {
       <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} groupFilterLabel={groupFilterLabel} showRandom={false} phone="bar" />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-6 pt-0 sm:px-5 sm:py-6 lg:px-10 lg:py-10">
         <RecipeGrid
+          sections={sections}
+          tags={tags}
+          choices={choices}
           initialRecipes={listWithCooking}
           currentUserId={session.user.id}
           heading={

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ActionNote, ActionRow } from "@/components/ui/action-list";
 
 export interface ShareState {
-  url: string;
+  url: string | null;
   can_revoke: boolean;
   qr_svg?: string | null;
 }
@@ -58,7 +58,7 @@ export function ShareRecipeButton({
   };
 
   const copy = async () => {
-    if (!share) return;
+    if (!share?.url) return;
     try {
       await navigator.clipboard.writeText(share.url);
       setCopied(true);
@@ -89,13 +89,20 @@ export function ShareRecipeButton({
     }
   };
 
+  if (!canShare) return share?.can_revoke ? (
+    <>
+      <ActionRow onClick={revoke} disabled={busy}><X /><span>Zrušit sdílení</span></ActionRow>
+      {error && <ActionNote tone="danger">{error}</ActionNote>}
+    </>
+  ) : null;
+
   return (
     <>
       <ActionRow onClick={openPanel} disabled={busy} aria-expanded={open}>
         <Share2 />
         <span>Sdílet recept</span>
       </ActionRow>
-      {open && share && (
+      {open && share?.url && (
         <div className="flex w-full flex-col gap-3 bg-paper p-4">
           <p className="flex items-start gap-2 text-base text-ink-2">
             <Link2 className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" />

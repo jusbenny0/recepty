@@ -1,5 +1,5 @@
+import { writeRecipePart } from "@/lib/recipe-photos";
 import { NextResponse } from "next/server";
-import { db } from "@/db";
 import { stickyNotes, PASTEL_COLORS, PastelColor } from "@/db/schema";
 import { eq, and, lt, gt, desc, asc } from "drizzle-orm";
 import { requireAuthorizedSession } from "@/lib/auth-access";
@@ -40,134 +40,136 @@ export async function PATCH(
       );
     }
 
-    const [existingNote] = await db
-      .select()
-      .from(stickyNotes)
-      .where(and(eq(stickyNotes.id, noteId), eq(stickyNotes.recipe_id, recipeId)));
-
-    if (!existingNote) {
-      return NextResponse.json(
-        { error: "Lísteček nebyl nalezen pro tento recept" },
-        { status: 404 }
-      );
-    }
-
     let body: { action?: unknown; text?: unknown; color?: unknown; sort_order?: unknown };
     try {
       body = await request.json();
     } catch {
       return NextResponse.json({ error: "Neplatný formát dat" }, { status: 400 });
     }
-    const action = body.action; // 'move_up' | 'move_down'
-
-    if (action === "move_up") {
-      const [prevNote] = await db
+    return await writeRecipePart(recipeId, currentUser, async db => {
+      const [existingNote] = await db
         .select()
         .from(stickyNotes)
-        .where(
-          and(
-            eq(stickyNotes.recipe_id, recipeId),
-            lt(stickyNotes.sort_order, existingNote.sort_order)
-          )
-        )
-        .orderBy(desc(stickyNotes.sort_order), desc(stickyNotes.id))
-        .limit(1);
+        .where(and(eq(stickyNotes.id, noteId), eq(stickyNotes.recipe_id, recipeId)));
 
-      if (prevNote) {
-        await db.transaction(async (tx) => {
-          await tx
-            .update(stickyNotes)
-            .set({ sort_order: prevNote.sort_order })
-            .where(eq(stickyNotes.id, existingNote.id));
-
-          await tx
-            .update(stickyNotes)
-            .set({ sort_order: existingNote.sort_order })
-            .where(eq(stickyNotes.id, prevNote.id));
-        });
-      }
-
-      const [refreshed] = await db
-        .select()
-        .from(stickyNotes)
-        .where(eq(stickyNotes.id, noteId));
-
-      return NextResponse.json(refreshed);
-    }
-
-    if (action === "move_down") {
-      const [nextNote] = await db
-        .select()
-        .from(stickyNotes)
-        .where(
-          and(
-            eq(stickyNotes.recipe_id, recipeId),
-            gt(stickyNotes.sort_order, existingNote.sort_order)
-          )
-        )
-        .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id))
-        .limit(1);
-
-      if (nextNote) {
-        await db.transaction(async (tx) => {
-          await tx
-            .update(stickyNotes)
-            .set({ sort_order: nextNote.sort_order })
-            .where(eq(stickyNotes.id, existingNote.id));
-
-          await tx
-            .update(stickyNotes)
-            .set({ sort_order: existingNote.sort_order })
-            .where(eq(stickyNotes.id, nextNote.id));
-        });
-      }
-
-      const [refreshed] = await db
-        .select()
-        .from(stickyNotes)
-        .where(eq(stickyNotes.id, noteId));
-
-      return NextResponse.json(refreshed);
-    }
-
-    // Normal edit (text and/or color)
-    const updateData: Partial<typeof stickyNotes.$inferInsert> = {};
-
-    if (body.text !== undefined) {
-      const text = String(body.text).trim();
-      if (!text) {
+      if (!existingNote) {
         return NextResponse.json(
-          { error: "Text lístečku nemůže být prázdný" },
-          { status: 400 }
+          { error: "Lísteček nebyl nalezen pro tento recept" },
+          { status: 404 }
         );
       }
-      updateData.text = text;
-    }
 
-    if (body.color !== undefined) {
-      const color = String(body.color) as PastelColor;
-      if (!PASTEL_COLORS.includes(color)) {
-        return NextResponse.json(
+      const action = body.action; // 'move_up' | 'move_down'
+
+      if (action === "move_up") {
+        const [prevNote] = await db
+          .select()
+          .from(stickyNotes)
+          .where(
+            and(
+              eq(stickyNotes.recipe_id, recipeId),
+              lt(stickyNotes.sort_order, existingNote.sort_order)
+            )
+          )
+          .orderBy(desc(stickyNotes.sort_order), desc(stickyNotes.id))
+          .limit(1);
+
+        if (prevNote) {
           {
-            error: `Neplatná barva. Povolené jsou: ${PASTEL_COLORS.join(", ")}`,
-          },
-          { status: 400 }
-        );
+            await db
+              .update(stickyNotes)
+              .set({ sort_order: prevNote.sort_order })
+              .where(eq(stickyNotes.id, existingNote.id));
+
+            await db
+              .update(stickyNotes)
+              .set({ sort_order: existingNote.sort_order })
+              .where(eq(stickyNotes.id, prevNote.id));
+          }
+        }
+
+        const [refreshed] = await db
+          .select()
+          .from(stickyNotes)
+          .where(eq(stickyNotes.id, noteId));
+
+        return NextResponse.json(refreshed);
       }
-      updateData.color = color;
-    }
 
-    if (typeof body.sort_order === "number") {
-      updateData.sort_order = body.sort_order;
-    }
+      if (action === "move_down") {
+        const [nextNote] = await db
+          .select()
+          .from(stickyNotes)
+          .where(
+            and(
+              eq(stickyNotes.recipe_id, recipeId),
+              gt(stickyNotes.sort_order, existingNote.sort_order)
+            )
+          )
+          .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id))
+          .limit(1);
 
-    const [updated] = await db
-      .update(stickyNotes)
-      .set(updateData)
-      .where(eq(stickyNotes.id, noteId))
-      .returning();
+        if (nextNote) {
+          {
+            await db
+              .update(stickyNotes)
+              .set({ sort_order: nextNote.sort_order })
+              .where(eq(stickyNotes.id, existingNote.id));
 
-    return NextResponse.json(updated);
+            await db
+              .update(stickyNotes)
+              .set({ sort_order: existingNote.sort_order })
+              .where(eq(stickyNotes.id, nextNote.id));
+          }
+        }
+
+        const [refreshed] = await db
+          .select()
+          .from(stickyNotes)
+          .where(eq(stickyNotes.id, noteId));
+
+        return NextResponse.json(refreshed);
+      }
+
+      // Normal edit (text and/or color)
+      const updateData: Partial<typeof stickyNotes.$inferInsert> = {};
+
+      if (body.text !== undefined) {
+        const text = String(body.text).trim();
+        if (!text) {
+          return NextResponse.json(
+            { error: "Text lístečku nemůže být prázdný" },
+            { status: 400 }
+          );
+        }
+        updateData.text = text;
+      }
+
+      if (body.color !== undefined) {
+        const color = String(body.color) as PastelColor;
+        if (!PASTEL_COLORS.includes(color)) {
+          return NextResponse.json(
+            {
+              error: `Neplatná barva. Povolené jsou: ${PASTEL_COLORS.join(", ")}`,
+            },
+            { status: 400 }
+          );
+        }
+        updateData.color = color;
+      }
+
+      if (typeof body.sort_order === "number") {
+        updateData.sort_order = body.sort_order;
+      }
+
+      const [updated] = await db
+        .update(stickyNotes)
+        .set(updateData)
+        .where(eq(stickyNotes.id, noteId))
+        .returning();
+
+      return NextResponse.json(updated);
+    });
   } catch (err: unknown) {
     console.error("PATCH /api/recipes/[id]/notes/[noteId] error:", err);
     return NextResponse.json(
@@ -212,23 +214,25 @@ export async function DELETE(
       );
     }
 
-    const [existingNote] = await db
-      .select({ id: stickyNotes.id })
-      .from(stickyNotes)
-      .where(and(eq(stickyNotes.id, noteId), eq(stickyNotes.recipe_id, recipeId)));
+    return await writeRecipePart(recipeId, currentUser, async db => {
+      const [existingNote] = await db
+        .select({ id: stickyNotes.id })
+        .from(stickyNotes)
+        .where(and(eq(stickyNotes.id, noteId), eq(stickyNotes.recipe_id, recipeId)));
 
-    if (!existingNote) {
-      return NextResponse.json(
-        { error: "Lísteček nebyl nalezen pro tento recept" },
-        { status: 404 }
-      );
-    }
+      if (!existingNote) {
+        return NextResponse.json(
+          { error: "Lísteček nebyl nalezen pro tento recept" },
+          { status: 404 }
+        );
+      }
 
-    await db.delete(stickyNotes).where(eq(stickyNotes.id, noteId));
+      await db.delete(stickyNotes).where(eq(stickyNotes.id, noteId));
 
-    return NextResponse.json({
-      success: true,
-      message: "Lísteček byl smazán",
+      return NextResponse.json({
+        success: true,
+        message: "Lísteček byl smazán",
+      });
     });
   } catch (err) {
     console.error("DELETE /api/recipes/[id]/notes/[noteId] error:", err);

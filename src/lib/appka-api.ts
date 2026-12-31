@@ -1,3 +1,4 @@
+import { validTag } from "@/lib/tag-labels";
 /**
  * Společné kousky nových API rout pro mobilní appku (plán kap. 6.1):
  * chyby `{ error, code }`, přihlášení, kontrola parametrů a tvar receptu (6.4 „recipe“).
@@ -81,7 +82,7 @@ export function parseHaveParam(sp: URLSearchParams): string[] | null {
 
 export function parseTag(sp: URLSearchParams, fallback: string): string | null {
   const tag = (sp.get("tag") ?? "").trim() || fallback;
-  return tag.length <= 50 ? tag : null;
+  return validTag(tag) ? tag : null;
 }
 
 /** Celé číslo v rozsahu, chybějící → výchozí, neplatné → null. */

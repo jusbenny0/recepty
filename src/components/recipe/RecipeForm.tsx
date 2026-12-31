@@ -16,7 +16,7 @@ import { PostupEditor, usePostup } from "@/components/recipe/PostupEditor";
 import type { VazbyKroku } from "@/lib/vazby-kroku";
 import { PhotosField, type PhotoItem } from "@/components/recipe/PhotosField";
 import { chybaZOdpovedi, pripravitFotku } from "@/lib/pripravit-fotku";
-import { tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
+import { sharingNotice, tagKey, tagKeys, tagLabel } from "@/lib/tag-labels";
 import { cn, normalizeText } from "@/lib/utils";
 
 interface RecipeFormProps {
@@ -35,8 +35,8 @@ interface RecipeFormProps {
     is_favorite?: boolean;
     visibility?: string;
   };
-  /** Existující štítky viditelné uživateli (vlastní + skupinové recepty), pro návrhy pod polem štítků. */
-  existingTags?: string[];
+  /** Štítky vlastníka, včetně dosud nepoužitých. */
+  existingTags?: { key:string; name:string; guests:number }[];
   /** false = editor receptu: viditelnost mění jen vlastník, přepínač se neukazuje a neposílá */
   canChangeVisibility?: boolean;
   /**
@@ -110,6 +110,8 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const [groupId, setGroupId] = useState<number | null>(
     groups.find((g) => g.id === initialGroupId)?.id ?? groups[0]?.id ?? null
   );
+  const warnings = existingTags.filter(t => visibility === "group" && t.guests && tags.includes(t.key)
+    && (initialData?.visibility === "private" || !tagKeys(initialData?.tags).includes(t.key)));
   const multiGroup = groups.length > 1;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? groups[0]?.name ?? null;
   const [photos, setPhotos] = useState<PhotoItem[]>(() => (initialData?.photos ?? []).map((f) => ulozenaFotka(f.photo_key)));
@@ -162,10 +164,10 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
     setTags((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const tagSuggestions = existingTags
+  const label = (key:string) => existingTags.find(t => t.key === key)?.name ?? tagLabel(key);
+  const tagSuggestions = existingTags.map(t => t.key)
     .filter((t) => !tags.includes(t))
-    .filter((t) => (tagInput.trim() ? normalizeText(t).includes(normalizeText(tagInput)) : true))
-    .slice(0, 8);
+    .filter((t) => (tagInput.trim() ? normalizeText(label(t)).includes(normalizeText(tagInput)) : true));
 
   const addPhotos = async (files: File[]) => {
     setErrorMessage(null);
@@ -344,11 +346,16 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         formData.append("step_ingredients", postup.vazby ? JSON.stringify(postup.vazby) : "");
         vazbyOdeslany.current = true;
       }
-      formData.append("tags", JSON.stringify(tags));
+      if (canChangeVisibility && (!isEditing || JSON.stringify(tags) !== JSON.stringify(tagKeys(initialData?.tags)))) {
+        formData.append("tags", JSON.stringify(tags));
+      }
+      if (warnings.length) formData.append("confirmedGuests", JSON.stringify(Object.fromEntries(warnings.map(t => [t.key, t.guests]))));
       formData.append("servings", String(servings));
       formData.append("is_favorite", String(isFavorite));
       // bez skupiny se viditelnost neposílá: server ji nemění (a soukromý recept zůstane soukromý)
-      if (canChangeVisibility && groupName) {
+      if (canChangeVisibility && groupName && (!isEditing ||
+          visibility !== (initialData?.visibility === "public" ? "group" : initialData?.visibility)
+          || (multiGroup && visibility === "group" && groupId !== initialGroupId))) {
         formData.append("visibility", visibility);
         if (multiGroup && visibility === "group" && groupId !== null) formData.append("group_id", String(groupId));
       }
@@ -609,6 +616,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
         <SectionHeading>Štítky a sdílení</SectionHeading>
 
         <div className="space-y-2">
+          {canChangeVisibility && <>
           <div className="flex items-baseline justify-between gap-2">
             <Label htmlFor="tag-input">Štítky</Label>
             <span className="text-base text-ink-3">Enter nebo čárka pro vložení</span>
@@ -621,12 +629,12 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                   key={idx}
                   className="inline-flex items-center gap-1 rounded-sm border-[1.5px] border-line bg-paper px-3 py-1 text-base text-ink-2"
                 >
-                  {tagLabel(tag)}
+                  {label(tag)}
                   <button
                     type="button"
                     onClick={() => removeTag(idx)}
                     className="-my-2 flex min-h-[44px] min-w-[44px] items-center justify-center text-ink-3 transition-colors hover:text-danger"
-                    aria-label={`Odebrat štítek ${tagLabel(tag)}`}
+                    aria-label={`Odebrat štítek ${label(tag)}`}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -652,14 +660,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
               className="shrink-0"
               disabled={!tagInput.trim()}
             >
-              Přidat
+              + Nový štítek
             </Button>
           </div>
 
           {tagSuggestions.length > 0 && (
             <div className="space-y-1.5 pt-1">
               <p className="text-base text-ink-3">
-                {tagInput.trim() ? "Podobné štítky už existují" : "Použité štítky"}
+                {tagInput.trim() ? "Podobné štítky už existují" : "Moje štítky"}
               </p>
               <div className="flex flex-wrap gap-2">
                 {tagSuggestions.map((tag) => (
@@ -669,12 +677,15 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
                     onClick={() => addTag(tag)}
                     className="inline-flex min-h-[44px] items-center rounded-sm border-[1.5px] border-line bg-paper px-3 text-base text-ink-2 transition-colors hover:border-green hover:text-green"
                   >
-                    {tagLabel(tag)}
+                    {label(tag)}
                   </button>
                 ))}
               </div>
             </div>
           )}
+          {warnings
+            .map(t => <p role="status" key={t.key} className="bg-note p-3">{sharingNotice(t)}</p>)}
+          </>}
         </div>
 
         {canChangeVisibility && groupName && !multiGroup && (

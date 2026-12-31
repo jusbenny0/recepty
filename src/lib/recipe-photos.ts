@@ -6,7 +6,7 @@
 import type { VazbyKroku } from "@/lib/vazby-kroku";
 import type { Ingredient } from "@/db/schema";
 import type { PoolClient } from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { pool } from "@/db";
 import { vejdeSeDoKvoty } from "@/lib/kvoty";
 import { MAX_FOTEK, type RecipePhoto } from "@/lib/photo-utils";
@@ -14,6 +14,15 @@ import { processAndSavePhoto } from "@/lib/photos";
 import { placeholderIndex, placeholderLabel, placeholderPhoto } from "@/lib/placeholder-photo";
 import { getRecipeAccess, type AccessViewer, type RecipeAccess } from "@/lib/recipe-access";
 import { uklidFotky } from "@/lib/trash";
+
+/** Zápisy pod receptem se řadí se změnami editorů. */
+export async function writeRecipePart(id: number, viewer: AccessViewer,
+  write: (db: NodePgDatabase) => Promise<Response>): Promise<Response> {
+  const result = await seZamkem(id, viewer, c => write(drizzle(c)));
+  if (!result) return Response.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+  if (result === "zakazano") return Response.json({ error: "Nemáte oprávnění upravit recept" }, { status: 403 });
+  return result;
+}
 
 export const CHYBA_PLNO = `Recept může mít nejvýš ${MAX_FOTEK} fotek.`;
 export const CHYBA_CIZI_FOTKA = "Některá z fotek k tomuto receptu nepatří. Načtěte prosím stránku znovu.";
@@ -47,10 +56,10 @@ function vsechny(recept: Omit<Radek, "id" | "title" | "tags" | "user_id">, dalsi
 }
 
 /** Fotky více receptů najednou, hlavní první. Recept jen se zástupným obrázkem má prázdný seznam. */
-export async function listPhotosFor(ids: number[]): Promise<Map<number, RecipePhoto[]>> {
+export async function listPhotosFor(ids: number[], client: Pick<typeof pool, "query"> = pool): Promise<Map<number, RecipePhoto[]>> {
   const out = new Map<number, RecipePhoto[]>();
   if (ids.length === 0) return out;
-  const r = await pool.query<RecipePhoto & { recipe_id: number }>(
+  const r = await client.query<RecipePhoto & { recipe_id: number }>(
     `SELECT recipe_id, photo_key, photo_source, photo_credit FROM (
        SELECT id AS recipe_id, photo_key, photo_source, photo_credit, 0 AS skupina, 0 AS sort_order, 0 AS radek
        FROM recipes WHERE id = ANY($1::int[]) AND NOT photo_placeholder AND photo_key <> ''
@@ -68,8 +77,8 @@ export async function listPhotosFor(ids: number[]): Promise<Map<number, RecipePh
   return out;
 }
 
-export async function listPhotos(recipeId: number): Promise<RecipePhoto[]> {
-  return (await listPhotosFor([recipeId])).get(recipeId) ?? [];
+export async function listPhotos(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<RecipePhoto[]> {
+  return (await listPhotosFor([recipeId], client)).get(recipeId) ?? [];
 }
 
 type Zamceny = Radek & { visibility: string; group_id: number | null; deleted_at: Date | null; ingredients: Ingredient[]; instructions: string; step_ingredients: VazbyKroku | null };

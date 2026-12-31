@@ -46,6 +46,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   try {
     const loaded = await loadRecipeAccess(id, user);
     if (!loaded || !loaded.access.canView) return notFound();
+    if (loaded.access.viaCollectionOnly) return apiError(403, "forbidden", "Odkaz nemůžete zrušit.");
     const isOwner = loaded.access.isOwner;
     const active = await getActiveShare(id);
     if (!active) return NextResponse.json({ ok: true }, { headers: NO_STORE }); // opakované volání

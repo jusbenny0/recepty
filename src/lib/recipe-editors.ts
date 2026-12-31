@@ -30,8 +30,8 @@ export interface CopiedFromInfo {
   owner: string | null;
 }
 
-export async function listEditors(recipeId: number): Promise<RecipeEditorInfo[]> {
-  const res = await pool.query(
+export async function listEditors(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<RecipeEditorInfo[]> {
+  const res = await client.query(
     `SELECT u.id, u.username, u.display_username, e.created_at
      FROM recipe_editors e JOIN "user" u ON u.id = e.user_id
      WHERE e.recipe_id = $1
@@ -71,7 +71,8 @@ export async function addEditor(recipeId: number, ownerId: string | null, userId
 
 /** true = účet byl editorem a už není */
 export async function removeEditor(recipeId: number, userId: string): Promise<boolean> {
-  const res = await pool.query(`DELETE FROM recipe_editors WHERE recipe_id = $1 AND user_id = $2`, [recipeId, userId]);
+  const res = await pool.query(`WITH locked AS (SELECT id FROM recipes WHERE id=$1 FOR UPDATE)
+    DELETE FROM recipe_editors USING locked WHERE recipe_id=locked.id AND user_id=$2`, [recipeId, userId]);
   return (res.rowCount ?? 0) > 0;
 }
 
@@ -86,10 +87,11 @@ function ownerLabel(u: { username: string | null; display_username?: string | nu
  */
 export async function getCopiedFrom(
   recipe: { copied_from: number | null; copied_from_title: string | null; copied_from_owner: string | null },
-  viewer: AccessViewer
+  viewer: AccessViewer,
+  client: Pick<typeof pool, "query"> = pool
 ): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
-    const res = await pool.query(
+    const res = await client.query(
       `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.username, u.display_username
        FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
       [recipe.copied_from]
@@ -98,7 +100,7 @@ export async function getCopiedFrom(
     if (orig) {
       const access = await getRecipeAccess(
         { id: orig.id, user_id: orig.user_id, visibility: orig.visibility, group_id: orig.group_id, deleted_at: orig.deleted_at },
-        viewer
+        viewer, client
       );
       if (access.canView) return { id: orig.id, title: orig.title, owner: ownerLabel(orig) ?? orig.author_name ?? null };
     }
@@ -111,8 +113,8 @@ export async function getCopiedFrom(
  * Kopie receptu, kterou si divák už uložil (E3: místo „Uložit kopii“ odkaz „Vaše kopie“).
  * Víc kopií → nejnovější. null = žádná. Kopie v Koši se nepočítá.
  */
-export async function getMyCopyId(recipeId: number, viewerId: string): Promise<number | null> {
-  const res = await pool.query(
+export async function getMyCopyId(recipeId: number, viewerId: string, client: Pick<typeof pool, "query"> = pool): Promise<number | null> {
+  const res = await client.query(
     `SELECT id FROM recipes WHERE copied_from = $1 AND user_id = $2 AND deleted_at IS NULL
      ORDER BY created_at DESC, id DESC LIMIT 1`,
     [recipeId, viewerId]
@@ -120,7 +122,7 @@ export async function getMyCopyId(recipeId: number, viewerId: string): Promise<n
   return res.rows[0]?.id ?? null;
 }
 
-async function zeSnimku<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+export async function zeSnimku<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");

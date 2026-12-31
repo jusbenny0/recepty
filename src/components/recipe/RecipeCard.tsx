@@ -87,11 +87,11 @@ export function RecipeCard({
   if (cookedRecently) metaItems.push(<span>vařeno nedávno</span>);
   const shownOnPhone = metaItems.length; // štítky na telefonu kartu jen zahlcují, jsou v listu „Štítky“
   for (const tag of tags)
-    metaItems.push(
-      <button type="button" onClick={() => onTagClick?.(tag)} className={linkClass}>
+    metaItems.push(onTagClick ? (
+      <button type="button" onClick={() => onTagClick(tag)} className={linkClass}>
         {tagLabel(tag)}
       </button>
-    );
+    ) : <span>{tagLabel(tag)}</span>);
 
   const handleFavoriteClick = async () => {
     if (isUpdatingFav) return;

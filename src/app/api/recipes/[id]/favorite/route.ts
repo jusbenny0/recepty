@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { recipes, userFavorites } from "@/db/schema";
+import { db, pool } from "@/db";
+import { userFavorites } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireAuthorizedSession } from "@/lib/auth-access";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { loadRecipeAccess, visibleRecipeSql } from "@/lib/recipe-access";
+
+async function setFavorite(id: number, user: { id: string; isAdmin?: boolean }, wanted: boolean | null) {
+  const result = await pool.query(`WITH visible AS (
+    SELECT r.id FROM recipes r WHERE r.id=$1 AND (${visibleRecipeSql("r","$2")}
+      OR ($3::boolean AND r.deleted_at IS NULL))
+  ), choice AS (
+    SELECT id, coalesce($4::boolean, NOT EXISTS (
+      SELECT 1 FROM user_favorites WHERE user_id=$2 AND recipe_id=$1)) AS wanted FROM visible
+  ), added AS (
+    INSERT INTO user_favorites(user_id,recipe_id) SELECT $2,id FROM choice WHERE wanted ON CONFLICT DO NOTHING
+  ), removed AS (
+    DELETE FROM user_favorites f USING choice c WHERE f.recipe_id=c.id AND f.user_id=$2 AND NOT c.wanted
+  ) SELECT wanted FROM choice`, [id,user.id,!!user.isAdmin,wanted]);
+  if (!result.rowCount) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+  const value = result.rows[0].wanted;
+  return NextResponse.json({ is_favorite: value, isFavorite: value });
+}
 
 export async function POST(
   request: Request,
@@ -25,67 +42,10 @@ export async function POST(
   }
 
   try {
-    const [recipe] = await db
-      .select({
-        id: recipes.id,
-        user_id: recipes.user_id,
-        visibility: recipes.visibility,
-        group_id: recipes.group_id,
-        deleted_at: recipes.deleted_at,
-      })
-      .from(recipes)
-      .where(eq(recipes.id, id));
-
-    if (!recipe) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
-    // A user can only favorite recipes visible to them (own, edited, or group recipe of a member)
-    if (!(await getRecipeAccess(recipe, user)).canView) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
-    const [existing] = await db
-      .select()
-      .from(userFavorites)
-      .where(and(eq(userFavorites.userId, user.id), eq(userFavorites.recipeId, id)));
-
-    let shouldFavorite: boolean;
-    try {
-      const body = await request.json().catch(() => null);
-      if (body && typeof body.is_favorite === "boolean") {
-        shouldFavorite = body.is_favorite;
-      } else if (body && typeof body.favorite === "boolean") {
-        shouldFavorite = body.favorite;
-      } else {
-        shouldFavorite = !existing;
-      }
-    } catch {
-      shouldFavorite = !existing;
-    }
-
-    if (shouldFavorite) {
-      if (!existing) {
-        await db
-          .insert(userFavorites)
-          .values({
-            userId: user.id,
-            recipeId: id,
-          })
-          .onConflictDoNothing();
-      }
-    } else {
-      if (existing) {
-        await db
-          .delete(userFavorites)
-          .where(and(eq(userFavorites.userId, user.id), eq(userFavorites.recipeId, id)));
-      }
-    }
-
-    return NextResponse.json({
-      is_favorite: shouldFavorite,
-      isFavorite: shouldFavorite,
-    });
+    const body = await request.json().catch(() => null);
+    const wanted = typeof body?.is_favorite === "boolean" ? body.is_favorite
+      : typeof body?.favorite === "boolean" ? body.favorite : null;
+    return await setFavorite(id,user,wanted);
   } catch (err) {
     console.error("POST /api/recipes/[id]/favorite error:", err);
     return NextResponse.json(
@@ -115,14 +75,7 @@ export async function DELETE(
   }
 
   try {
-    await db
-      .delete(userFavorites)
-      .where(and(eq(userFavorites.userId, user.id), eq(userFavorites.recipeId, id)));
-
-    return NextResponse.json({
-      is_favorite: false,
-      isFavorite: false,
-    });
+    return await setFavorite(id,user,false);
   } catch (err) {
     console.error("DELETE /api/recipes/[id]/favorite error:", err);
     return NextResponse.json(
@@ -152,6 +105,9 @@ export async function GET(
   }
 
   try {
+    if (!(await loadRecipeAccess(id, user))?.access.canView) {
+      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    }
     const [existing] = await db
       .select({ id: userFavorites.id })
       .from(userFavorites)

@@ -20,7 +20,7 @@ import { TurnstileWidget } from "@/components/TurnstileWidget";
  * server chce captchu (403 CAPTCHA_REQUIRED), formulář pak ukáže widget a token pošle v `x-captcha-response`.
  */
 export function LoginForm({ registrace = false, turnstileSiteKey = null }: { registrace?: boolean; turnstileSiteKey?: string | null }) {
-  // D5: z pozvánky do skupiny se po přihlášení vrací na /pozvanka/<token> (jen tento tvar, src/lib/navrat.ts)
+  // Po přihlášení je návrat možný pouze na pozvánku do skupiny nebo sekce.
   const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
   const redirectUrl = navrat ?? "/recepty";
   // D6: po smazání účtu přesměrování sem s ?smazano=1
@@ -136,7 +136,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
           </h1>
           <p className="max-w-[28ch] text-base text-ink-2">
             {navrat
-              ? "Přihlaste se a pak pozvánku do skupiny přijmete."
+              ? "Přihlaste se a pak pozvánku přijmete."
               : registrace
                 ? "Rodinná kuchařka."
                 : "Rodinná kuchařka. Účty zakládá správce."}

@@ -1,3 +1,6 @@
+import { canReadNotes } from "@/lib/recipe-access";
+import { zeSnimku } from "@/lib/recipe-editors";
+import { confirmedSharing, sharingConflict } from "@/lib/stitky";
 import { NextResponse } from "next/server";
 import { overVazby, prectiVazby, premapujVazby, srovnejSKroky } from "@/lib/vazby-kroku";
 import { parseInstructionSteps } from "@/lib/steps";
@@ -14,7 +17,7 @@ import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { getCookingInfo, getPreferences, EMPTY_COOKING } from "@/lib/cooking";
 import { normalizeTags, parsePrepMinutes } from "@/lib/recipe-input";
 import { getShareInfo } from "@/lib/shares";
-import { getRecipeAccess } from "@/lib/recipe-access";
+import { canEditRecipeTags, getRecipeAccess } from "@/lib/recipe-access";
 import { getCopiedFrom, getMyCopyId, listEditors } from "@/lib/recipe-editors";
 import { groupIdForRecipe, isGroupMember, normalizeStoredVisibility, parseGroupIdInput, parseVisibilityInput, rememberLastGroup } from "@/lib/skupiny";
 
@@ -80,15 +83,6 @@ export async function GET(
   }
 
   try {
-    const [recipe] = await db
-      .select()
-      .from(recipes)
-      .where(eq(recipes.id, id));
-
-    if (!recipe) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
     const { session } = await getSessionAccess();
     if (!session?.user) {
       return NextResponse.json(
@@ -96,68 +90,79 @@ export async function GET(
         { status: 401 }
       );
     }
-    const [u] = await db
-      .select({ id: userTable.id, isAdmin: userTable.isAdmin })
-      .from(userTable)
-      .where(eq(userTable.id, session.user.id))
-      .limit(1);
-    const viewer = { id: session.user.id, isAdmin: Boolean(u?.isAdmin) };
-    const access = await getRecipeAccess(recipe, viewer);
-    const { isOwner, isAdmin } = access;
-
-    // Private recipe: only author, editor or admin can view; everyone else gets 404.
-    // Recept v Koši: 404 pro všechny (appka Koš nemá; vlastník a admin ho najdou na /kos).
-    if (!access.canView) {
-      return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    }
-
-    // Sticky notes: only those who may edit the recipe (owner, editor, admin) can view notes
-    let notes: (typeof stickyNotes.$inferSelect)[] = [];
-    if (access.canEdit) {
-      notes = await db
+    return await zeSnimku(async client => {
+      const db = drizzle(client);
+      const [recipe] = await db
         .select()
-        .from(stickyNotes)
-        .where(eq(stickyNotes.recipe_id, id))
-        .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id));
-    }
+        .from(recipes)
+        .where(eq(recipes.id, id));
 
-    let isFavorite = false;
-    if (session?.user) {
-      const [fav] = await db
-        .select({ id: userFavorites.id })
-        .from(userFavorites)
-        .where(and(eq(userFavorites.userId, session.user.id), eq(userFavorites.recipeId, id)))
+      if (!recipe) {
+        return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      }
+
+      const [u] = await db
+        .select({ id: userTable.id, isAdmin: userTable.isAdmin })
+        .from(userTable)
+        .where(eq(userTable.id, session.user.id))
         .limit(1);
-      isFavorite = Boolean(fav);
-    }
+      const viewer = { id: session.user.id, isAdmin: Boolean(u?.isAdmin) };
+      const access = await getRecipeAccess(recipe, viewer, client);
+      const { isOwner, isAdmin } = access;
 
-    // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
-    const now = new Date();
-    const [cooking, prefs, share, editors, copiedFrom, myCopyId] = await Promise.all([
-      getCookingInfo([id], session.user.id, now),
-      getPreferences([id], session.user.id),
-      getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }),
-      access.canSeeEditors ? listEditors(id) : Promise.resolve([]),
-      getCopiedFrom(recipe, viewer),
-      getMyCopyId(id, session.user.id),
-    ]);
+      // Recept v Koši: 404 pro všechny (appka Koš nemá; vlastník a admin ho najdou na /kos).
+      if (!access.canView) {
+        return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      }
 
-    return NextResponse.json({
-      ...recipe,
-      /** všechny fotky, hlavní první; recept se zástupným obrázkem má prázdný seznam */
-      photos: await listPhotos(id),
-      is_favorite: isFavorite,
-      sticky_notes: notes,
-      cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
-      my_preference: prefs.get(id) ?? null,
-      share,
-      can_edit: access.canEdit,
-      can_delete: access.canDelete,
-      can_manage_editors: access.canManageEditors,
-      editors,
-      copied_from: copiedFrom,
-      /** id mé kopie tohoto receptu (nejnovější), null = žádná */
-      my_copy_id: myCopyId,
+      let notes: (typeof stickyNotes.$inferSelect)[] = [];
+      if (canReadNotes(access)) {
+        notes = await db
+          .select()
+          .from(stickyNotes)
+          .where(eq(stickyNotes.recipe_id, id))
+          .orderBy(asc(stickyNotes.sort_order), asc(stickyNotes.id));
+      }
+
+      let isFavorite = false;
+      if (session?.user) {
+        const [fav] = await db
+          .select({ id: userFavorites.id })
+          .from(userFavorites)
+          .where(and(eq(userFavorites.userId, session.user.id), eq(userFavorites.recipeId, id)))
+          .limit(1);
+        isFavorite = Boolean(fav);
+      }
+
+      // mobilní appka (plán 6.10): údaje o vaření, moje volba Líbí se, sdílecí odkaz
+      const now = new Date();
+      const [cooking, prefs, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
+        getCookingInfo([id], session.user.id, now, undefined, client),
+        getPreferences([id], session.user.id, client),
+        access.viaCollectionOnly ? null : getShareInfo(id, { userId: session.user.id, isAdmin, isOwner }, client),
+        access.canSeeEditors ? listEditors(id, client) : Promise.resolve([]),
+        getCopiedFrom(recipe, viewer, client),
+        getMyCopyId(id, session.user.id, client),
+      ]);
+
+      return NextResponse.json({
+        ...recipe,
+        /** všechny fotky, hlavní první; recept se zástupným obrázkem má prázdný seznam */
+        photos: await listPhotos(id, client),
+        is_favorite: isFavorite,
+        sticky_notes: notes,
+        cooking: cooking.get(id) ?? { ...EMPTY_COOKING },
+        my_preference: prefs.get(id) ?? null,
+        share: access.canShare ? shareInfo : null,
+        can_revoke_share: !!shareInfo?.can_revoke,
+        can_edit: access.canEdit,
+        can_delete: access.canDelete,
+        can_manage_editors: access.canManageEditors,
+        editors,
+        copied_from: copiedFrom,
+        /** id mé kopie tohoto receptu (nejnovější), null = žádná */
+        my_copy_id: myCopyId,
+      });
     });
   } catch (err) {
     console.error("GET /api/recipes/[id] error:", err);
@@ -219,11 +224,13 @@ export async function PATCH(
 
     let favToUpdate: boolean | null = null;
     let rawVazby: unknown;
+    let confirmedGuests: unknown;
     let rawPhotos: unknown;
     let rawRemovePhotos: unknown;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
+      confirmedGuests = formData.get("confirmedGuests");
       const title = formData.get("title");
       const description = formData.get("description");
       const instructions = formData.get("instructions");
@@ -340,6 +347,7 @@ export async function PATCH(
     } else {
       // JSON body
       const body = await request.json();
+      confirmedGuests = body.confirmedGuests;
       rawVazby = body.step_ingredients;
       rawPhotos = body.photos;
       rawRemovePhotos = body.remove_photos;
@@ -464,6 +472,13 @@ export async function PATCH(
       }
       const zapsano = await seZamkem(id, currentUser, async (c, recept, ted) => {
         if (("visibility" in updateData || "group_id" in updateData) && !ted.canChangeVisibility) return "zakazano" as const;
+        if (!ted.canChangeVisibility && updateData.tags !== undefined &&
+            !await canEditRecipeTags(c, recept.user_id, recept.tags ?? [], updateData.tags)) {
+          return "zakazano" as const;
+        }
+        if (!await confirmedSharing(c, recept.user_id, { ...recept, ...updateData }, confirmedGuests, recept)) {
+          throw new Odmitnuto(NextResponse.json({ error: sharingConflict }, { status: 409 }));
+        }
         const tx = drizzle(c);
         if (newPhotoKey) {
           if (!(await vejdeSeDoKvoty(tx, currentUser.id, [recept.photo_key]))) throw new Odmitnuto(odpovedKvota(CHYBA_MISTO));

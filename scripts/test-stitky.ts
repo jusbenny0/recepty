@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-stitky.ts
  */
-import { tagKey, tagKeys, tagLabel } from "../src/lib/tag-labels";
+import { sharingNotice, tagKey, tagKeys, tagLabel } from "../src/lib/tag-labels";
 import { normalizeTags } from "../src/lib/recipe-input";
 import { placeholderLabel } from "../src/lib/placeholder-photo";
 
@@ -17,6 +17,12 @@ function eq<T>(got: T, expected: T, msg: string) {
     console.log(`✗ ${msg}\n  očekáváno: ${e}\n  dostali:   ${a}`);
   } else console.log(`✓ ${msg}`);
 }
+
+eq(sharingNotice({name:"Vánoce",guests:3}), "Uvidí ho i 3 lidé se sekcí Vánoce.", "varování před sdílením");
+eq(sharingNotice({name:"Vánoce",guests:0}), "", "bez hostů");
+
+eq(tagKeys(["# #Vánoce"]), ["vanoce"], "střídání mřížek a mezer");
+eq(tagKeys(tagKeys(["# #Vánoce"])), tagKeys(["# #Vánoce"]), "opakovaný průchod");
 
 // ── bez masa ve všech zápisech ──
 for (const t of ["bezmasa", "Bez masa", "bez-masa", "Bez-masa", "BEZ MASA", "bezmase", "Bezmasé", "bez masé", " #bezmasa ", "bez_masa", "bez – masa"])

@@ -1,3 +1,4 @@
+import { validTag } from "@/lib/tag-labels";
 /**
  * Kvóty a délky vstupů (D7, docs/PRODUKCE.md kap. 5.3) a limity požadavků na účet (kap. 5.2, src/lib/limit.ts).
  * Platí pro všechny účty včetně rodinných; hodnoty jsou nad dnešními maximy na produkci
@@ -101,6 +102,7 @@ export function kontrolaTextuReceptu(r: {
   if (r.description && r.description.length > KVOTY.popis) return `Popis může mít nejvýš ${KVOTY.popis} znaků`;
   if (r.instructions && r.instructions.length > KVOTY.postup) return `Postup může mít nejvýš ${KVOTY.postup} znaků`;
   if (r.ingredients && r.ingredients.length > KVOTY.surovin) return `Recept může mít nejvýš ${KVOTY.surovin} surovin`;
+  if (r.tags?.some(tag => !validTag(tag))) return "Štítek musí mít 1 až 80 znaků";
   if (r.tags && r.tags.length > KVOTY.stitku) return `Recept může mít nejvýš ${KVOTY.stitku} štítků`;
   return null;
 }

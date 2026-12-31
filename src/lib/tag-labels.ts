@@ -4,6 +4,13 @@
  * Uložená hodnota, filtry i API pracují s klíčem bez diakritiky; popisek je jen zobrazení.
  * Bez závislostí na serveru, používá se i v klientských komponentách.
  */
+export const MAX_TAG_LENGTH = 80;
+export function validTag(value: unknown): value is string {
+  if (typeof value !== "string" || value.includes("\0")) return false;
+  const key = tagKey(value);
+  return !!key && key.length <= MAX_TAG_LENGTH;
+}
+
 const STITKY: Record<string, string> = {
   obed: "Oběd",
   polevka: "Polévka",
@@ -44,11 +51,11 @@ function squash(value: string): string {
  * vlastní neznámý štítek jen ořízne a převede na malá písmena („Grilování “ → „grilování“).
  */
 export function tagKey(tag: string): string {
-  const t = tag.trim().replace(/^#+/, "").trim();
+  const t = tag.replace(/^[#\s]+/, "").trimEnd();
   if (!t) return "";
   const s = squash(t);
-  if (s in STITKY) return s;
-  if (s in ALIASY) return ALIASY[s];
+  if (Object.hasOwn(STITKY, s)) return s;
+  if (Object.hasOwn(ALIASY, s)) return ALIASY[s];
   return t.toLocaleLowerCase("cs");
 }
 
@@ -65,7 +72,12 @@ export function tagKeys(tags: readonly string[] | null | undefined): string[] {
 /** „obed“ → „Oběd“, „bez-masa“ → „Bez masa“; vlastní štítek („grilování“) jen s velkým písmenem na začátku, bez mřížky. */
 export function tagLabel(tag: string): string {
   const k = tagKey(tag);
-  const known = STITKY[k];
+  const known = Object.hasOwn(STITKY, k) ? STITKY[k] : undefined;
   if (known) return known;
   return k ? k.charAt(0).toLocaleUpperCase("cs") + k.slice(1) : k;
+}
+
+export function sharingNotice({ guests, name }: { guests: number; name: string }) {
+  const people = guests === 1 ? "1 člověk" : guests < 5 ? `${guests} lidé` : `${guests} lidí`;
+  return guests ? `Uvidí ho i ${people} se sekcí ${name}.` : "";
 }
