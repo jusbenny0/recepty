@@ -1,6 +1,7 @@
-import { and, eq, like, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { twoFactor, user, verification } from "@/db/schema";
+import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
+import { twoFactor, user } from "@/db/schema";
 import { apiError, badRequest, jsonBody, NO_STORE, requireApiUser } from "@/lib/appka-api";
 import { posliEmail } from "@/lib/email";
 import { dvoufazove } from "@/lib/email-sablony";
@@ -20,10 +21,7 @@ export async function POST(request: Request) {
       .returning({ id: user.id, email: user.email });
     if (!cil) return null;
     await tx.delete(twoFactor).where(eq(twoFactor.userId, cil.id));
-    await tx.delete(verification).where(and(
-      eq(verification.value, cil.id),
-      or(like(verification.identifier, "trust-device-%"), like(verification.identifier, "2fa-%")),
-    ));
+    await zrusDuveruAVyzvy(cil.id, tx);
     return cil;
   });
   if (!ucet) return apiError(409, "vypnuto", "Účet nemá zapnuté dvoufázové přihlášení.");

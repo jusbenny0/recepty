@@ -6,6 +6,7 @@ import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { db } from "@/db";
+import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
 import { CLIENT_IP_HEADERS } from "@/lib/client-ip";
@@ -93,6 +94,7 @@ export const auth = betterAuth({
     },
     // Po resetu odkazem: žádná vynucená změna hesla a žádost správci (pokud byla) je vyřízená.
     onPasswordReset: async ({ user }) => {
+      await zrusDuveruAVyzvy(user.id);
       await db
         .update(schema.user)
         .set({ mustChangePassword: false, passwordResetRequestedAt: null, updatedAt: new Date() })
@@ -197,21 +199,16 @@ export const auth = betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/change-password" && ctx.context.session && ctx.context.returned && !isAPIError(ctx.context.returned)) {
+        await zrusDuveruAVyzvy(ctx.context.session.user.id);
+      }
       // Při zapnutí a vypnutí plugin vymění aktuální relaci. Přihlášení kódem
       // nemá původní relaci, opakované vypnutí nemění stav.
       const pred = ctx.context.session?.user;
       const po = ctx.context.newSession?.user;
       if ((ctx.path === "/two-factor/verify-totp" || ctx.path === "/two-factor/disable") &&
           pred && po && pred.id === po.id && pred.twoFactorEnabled !== po.twoFactorEnabled && !isAPIError(ctx.context.returned)) {
-        if (!po.twoFactorEnabled) {
-          // Po novém zapnutí nesmí platit dřívější důvěra či nedokončené přihlášení.
-          for (const prefix of ["trust-device-", "2fa-"]) {
-            await ctx.context.adapter.deleteMany({
-              model: "verification",
-              where: [{ field: "value", value: po.id }, { field: "identifier", operator: "starts_with", value: prefix }],
-            });
-          }
-        }
+        await zrusDuveruAVyzvy(po.id);
         await posliEmail(sablony.dvoufazove(po.email, po.twoFactorEnabled ? "zapnuto" : "vypnuto"), { userId: po.id });
       }
       if ((!PRIHLASENI.has(ctx.path) && !OVERENI_KODU.has(ctx.path)) || !ctx.request) return;

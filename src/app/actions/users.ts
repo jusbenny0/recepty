@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/db";
+import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -265,6 +266,7 @@ export async function setUserPassword(newPassword: string, confirmPassword: stri
         updatedAt: now,
       })
       .where(eq(userTable.id, session.user.id));
+    await zrusDuveruAVyzvy(session.user.id, tx);
   });
 
   return { success: true };

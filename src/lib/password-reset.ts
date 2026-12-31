@@ -7,6 +7,7 @@
  */
 import { and, eq, isNull, lt, or, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 
@@ -106,6 +107,7 @@ export async function applyTemporaryPassword(userId: string, passwordHash: strin
       .set({ mustChangePassword: true, passwordResetRequestedAt: null, updatedAt: now })
       .where(eq(userTable.id, userId));
 
+    await zrusDuveruAVyzvy(userId, tx);
     // Revoke all existing sessions for this user
     await tx.delete(sessionTable).where(eq(sessionTable.userId, userId));
   });

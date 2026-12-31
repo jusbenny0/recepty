@@ -65,9 +65,9 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
   const prihlas = (mailem = false, duvera = "") => mailem
     ? post("/api/auth/sign-in/email", { email, password }, duvera, false, true)
     : post("/api/auth/sign-in/username", { username, password }, duvera);
-  async function vyzva(mailem = false) {
+  async function vyzva(mailem = false, duvera = "") {
     const pred = await pocetRelaci();
-    const r = await prihlas(mailem);
+    const r = await prihlas(mailem, duvera);
     const data = await r.json();
     const druhy = cookie(r, "two_factor");
     over(r.status === 200 && data.twoFactorRedirect === true && data.twoFactorMethods?.join() === "totp"
@@ -152,18 +152,38 @@ async function test(a: Ucet, spravce: Ucet, uzivatel: Ucet) {
   over(zpravy.length === 2, "Opakované vypnutí neposílá další oznámení");
   web = relace(await prihlas());
   over(web, "Po vypnutí stačí heslo");
-  await nastav();
+  const druhe = await nastav();
   const poObnove = await prihlas(false, obnovenaDuvera);
   const druhaVyzva = cookie(poObnove, "two_factor");
   over(obnovenaDuvera && druhaVyzva && bezRelace(poObnove), "Po novém zapnutí stará důvěra neplatí");
   pokusy.add("2fa-attempts-" + druhaVyzva.split("=")[1].split(".")[0]);
 
-  await post("/api/auth/request-password-reset", { email, redirectTo: "/reset-hesla" });
+  async function zapamatuj(vyzva: string) {
+    const r = await faktor("verify-totp", { code: await druhe.otp.totp(), trustDevice: true }, vyzva);
+    const duvera = cookie(r, "trust_device");
+    over(relace(r) && duvera, "Ověření vydalo důvěru zařízení");
+    return duvera;
+  }
+  const predZmenou = await zapamatuj(druhaVyzva);
+  const newPassword = randomUUID();
+  const zmen = (currentPassword: string) => post("/api/auth/change-password", { currentPassword, newPassword }, web);
+  over((await zmen(spatne.password)).status === 400, "Nesprávné současné heslo změnu zamítne");
+  const poChybe = await prihlas(true, predZmenou);
+  const poChybeDuvera = cookie(poChybe, "trust_device");
+  over(relace(poChybe) && poChybeDuvera, "Po neúspěšné změně hesla důvěra zůstává");
+  const rozpracovana = await vyzva();
+  over((await zmen(password)).ok, "Změna hesla v Účtu prošla");
+  password = newPassword;
+  over(!(await faktor("verify-totp", { code: await druhe.otp.totp() }, rozpracovana)).ok, "Změna hesla zrušila rozpracovanou výzvu");
+  const poZmene = await vyzva(true, poChybeDuvera);
+  const predObnovou = await zapamatuj(poZmene);
+
+  await post("/api/auth/request-password-reset", { email, redirectTo: "/reset-hesla" }, "", false, true);
   const reset = await sql("SELECT identifier FROM verification WHERE value=$1 AND identifier LIKE 'reset-password:%'");
   password = randomUUID();
-  const r = await post("/api/auth/reset-password", { token: reset.identifier.slice("reset-password:".length), newPassword: password });
+  const r = await post("/api/auth/reset-password", { token: reset.identifier.slice("reset-password:".length), newPassword: password }, "", false, true);
   over(r.ok && await zapnuto() && bezRelace(r), "Obnova hesla e-mailem nevypne 2FA ani nepřihlásí");
-  const poResetu = await vyzva(true);
+  const poResetu = await vyzva(true, predObnovou);
   for (let i = 0; i < 5; i++) {
     const pokus = await faktor("verify-totp", { code: "x" }, poResetu);
     over(pokus.status === 401, "Neúspěšný pokus se započítá");
