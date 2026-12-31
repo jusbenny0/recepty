@@ -202,8 +202,9 @@ export async function viewerFromUserId(userId: string, client: Pick<typeof pool,
 /** Načte recept (id, user_id, visibility, group_id, deleted_at) a oprávnění diváka; null = recept neexistuje. Recept v Koši má canView false. */
 export async function loadRecipeAccess(
   recipeId: number,
-  viewer: AccessViewer
-, client: Pick<typeof pool, "query"> = pool): Promise<{ recipe: AccessRecipe; access: RecipeAccess } | null> {
+  viewer: AccessViewer,
+  client: Pick<typeof pool, "query"> = pool
+): Promise<{ recipe: AccessRecipe; access: RecipeAccess } | null> {
   const res = await client.query(
     `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at,
             EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor,

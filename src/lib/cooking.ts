@@ -296,8 +296,9 @@ export async function getCookingInfo(
   recipeIds: number[],
   userId: string,
   now: Date,
-  opts?: CookingOptions
-, client: Pick<typeof pool, "query"> = pool): Promise<Map<number, CookingInfo>> {
+  opts?: CookingOptions,
+  client: Pick<typeof pool, "query"> = pool
+): Promise<Map<number, CookingInfo>> {
   const out = new Map<number, CookingInfo>();
   const ids = [...new Set(recipeIds)].filter((n) => Number.isInteger(n));
   for (const id of ids) out.set(id, { ...EMPTY_COOKING });

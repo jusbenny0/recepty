@@ -87,8 +87,9 @@ function ownerLabel(u: { username: string | null; display_username?: string | nu
  */
 export async function getCopiedFrom(
   recipe: { copied_from: number | null; copied_from_title: string | null; copied_from_owner: string | null },
-  viewer: AccessViewer
-, client: Pick<typeof pool, "query"> = pool): Promise<CopiedFromInfo | null> {
+  viewer: AccessViewer,
+  client: Pick<typeof pool, "query"> = pool
+): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
     const res = await client.query(
       `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.username, u.display_username

@@ -92,6 +92,11 @@ async function integration() {
     const migrated = await client.query(`SELECT t.id FROM tags t JOIN recipes r ON r.user_id=t.owner_id
       WHERE r.id=$1 AND t.key='vanoce' AND r.tags=ARRAY['vanoce','polevka']`,[f.recipes.gulas.id]);
     check("migrace dvakrát, jediný klíč i pro staré aliasy", migrated.rowCount===1);
+    await client.query("INSERT INTO collections(tag_id,owner_id,name) VALUES ($1,$2,'Vánoce')",[migrated.rows[0].id,a.id]);
+    await client.query("UPDATE recipes SET tags=ARRAY['# #Vánoce'] WHERE id=$1",[f.recipes.gulas.id]);
+    const stopped = await migrateCollections(client).then(() => "", err => String(err));
+    check("migrace nepřidá recept do sdílené sekce", stopped.includes("změnu sekce receptu "+f.recipes.gulas.id)
+      && (await client.query("SELECT id FROM recipes WHERE id=$1 AND tags=ARRAY['# #Vánoce']",[f.recipes.gulas.id])).rowCount===1);
   } finally {
     await client.query("ROLLBACK");
     client.release();
@@ -260,11 +265,14 @@ async function integration() {
     check("host nemá data správy", (await (await host(folder)).json()).management === null);
     check("vlastník vytvoří veřejný odkaz", (await owner(recipe + "/share", "POST")).ok);
     const url = (await (await owner(recipe)).json()).share.url;
-    check("editor mimo skupinu", (await owner(recipe+"/editors","POST",{user_id:c.id})).ok);
+    // Dříve přidaný editor si po odchodu ze skupiny ponechal editorství.
+    await pool.query("INSERT INTO recipe_editors(recipe_id,user_id,added_by) VALUES ($1,$2,$3)", [r.id,c.id,a.id]);
+    check("editor mimo skupinu", (await other(recipe+"/share","POST")).status===403);
     const editorDetail = await (await other(recipe)).json();
     check("editor bez veřejné adresy", editorDetail.can_edit && editorDetail.share===null &&
       !(await (await other("/recepty/"+r.id)).text()).includes(url));
-    await owner(recipe+"/editors","DELETE",{user_id:c.id});
+    check("odebrání editora mimo skupinu", (await owner(recipe+"/editors","DELETE",{user_id:c.id})).ok);
+    check("po odebrání už nemá přístup", (await other(recipe)).status===404);
     const note = "ListecekProSkupinu";
     check("vlastník píše lísteček", (await owner(recipe+"/notes","POST",{text:note})).ok);
     check("člen bez editorství čte lísteček", (await (await member(recipe+"/notes")).text()).includes(note)
