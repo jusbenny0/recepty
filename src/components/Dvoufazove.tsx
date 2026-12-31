@@ -75,7 +75,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
           <p role="status" className="text-ink-2">
             {aktivni ? "Zapnuto. Po hesle zadáte kód z ověřovací aplikace." : "Vypnuto. Účet můžete chránit i kódem z ověřovací aplikace."}
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             {(aktivni ? ["obnovit", "vypnout"] as const : ["zapnout"] as const).map((a) => (
               <Button key={a} type="button" variant={a === "vypnout" ? "outline" : "default"}
                 onClick={() => setKrok({ typ: "heslo", akce: a })}>{akce[a]}</Button>
@@ -96,7 +96,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
             <PasswordInput id="hesloDveFaze" name="password" autoComplete="current-password" required disabled={ceka} />
           </div>
           {chyba && <p role="alert" className="text-danger">{chyba}</p>}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             <Button disabled={ceka}>{krok.akce === "zapnout" ? "Pokračovat" : akce[krok.akce]}</Button>
             <Button type="button" variant="outline" disabled={ceka} onClick={prehled}>Zrušit</Button>
           </div>
@@ -148,7 +148,7 @@ function ZalozniKody({ kody, hotovo }: { kody: string[]; hotovo: () => void }) {
       <p role="status">Dvoufázové přihlášení je zapnuté. Záložní kódy si uložte na bezpečné místo mimo telefon.
         Každý platí jednou. Po zavření už je neuvidíte.</p>
       <pre className="select-all rounded-sm bg-paper p-4 text-base">{text}</pre>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
         <Button type="button" variant="outline" onClick={kopirovat}>Zkopírovat</Button>
         <Button type="button" variant="outline" onClick={stahnout}>Stáhnout</Button>
         <Button type="button" onClick={hotovo}>Hotovo</Button>

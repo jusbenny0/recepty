@@ -2,11 +2,13 @@ import { Dvoufazove } from "@/components/Dvoufazove";
 import { Prepinac, Vareni } from "@/components/nastaveni/Volby";
 import { Blok, Odkaz, Radek } from "@/components/nastaveni/Radky";
 import { Prihlaseni, OdebratDuveru, Zrusit } from "@/components/nastaveni/Prihlaseni";
+import { SeznamAkci } from "@/components/nastaveni/Uprava";
 import { SmazatUcet } from "@/components/nastaveni/SmazatUcet";
 import { turnstileSiteKey, turnstileZapnuty } from "@/lib/turnstile";
-import { emailyZapnute } from "@/lib/email";
+import { emailyZapnute, kontaktProOdpoved } from "@/lib/email";
 import { prihlaseni, sdileni, type nastaveniUctu } from "@/lib/nastaveni";
 import { groupChoicesFor, listMyGroups, ROLE_POPISEK } from "@/lib/skupiny";
+import { shareUrl } from "@/lib/shares";
 import { listCollections } from "@/lib/sekce";
 import { verzeBuildu } from "@/lib/health";
 import { Download } from "lucide-react";
@@ -25,15 +27,19 @@ export async function Zabezpeceni({ id, aktualni, email, overeno, faktor }: {
       <Dvoufazove zapnuto={faktor} siteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />
       {faktor && (
         <Blok nadpis="Důvěryhodná zařízení">
-          {duvera.length === 0 && <p className="py-4">Žádné zařízení si nepamatujeme.</p>}
-          {duvera.map(d => <OdebratDuveru key={d.id} id={d.id} od={datum(d.created_at)} doKdy={datum(d.expires_at)} />)}
+          <SeznamAkci>
+            {duvera.length === 0 && <p className="py-4">Žádné zařízení si nepamatujeme.</p>}
+            {duvera.map(d => <OdebratDuveru key={d.id} id={d.id} zarizeni={d.device_label} od={datum(d.created_at)} doKdy={datum(d.expires_at)} />)}
+          </SeznamAkci>
         </Blok>
       )}
       <Blok nadpis="Kde jste přihlášení">
-        {relace.map(r => r.toto
-          ? <Radek key={r.id} nazev={r.nazev}><span className="font-semibold text-green">Toto zařízení</span> · právě teď</Radek>
-          : <Zrusit key={r.id} akce="relace" id={r.id} nazev={r.nazev} popis={`Naposledy aktivní ${datum(r.aktivita)}`} />)}
-        {relace.length > 1 && <Zrusit nazev="Všechna ostatní zařízení" akce="ostatni" />}
+        <SeznamAkci>
+          {relace.map(r => r.toto
+            ? <Radek key={r.id} nazev={r.nazev}><span className="font-semibold text-green">Toto zařízení</span> · právě teď</Radek>
+            : <Zrusit key={r.id} akce="relace" id={r.id} nazev={r.nazev} popis={`Naposledy aktivní ${datum(r.aktivita)}`} />)}
+          {relace.length > 1 && <Zrusit nazev="Všechna ostatní zařízení" akce="ostatni" />}
+        </SeznamAkci>
       </Blok>
     </>
   );
@@ -50,7 +56,7 @@ export async function Sdileni({ id }: { id: string }) {
         {skupiny.map(g => <Odkaz key={g.id} href={`/skupiny/${g.id}`}>{g.name}
           <span className="block text-sm font-normal text-ink-3">{ROLE_POPISEK[g.role]}</span>
         </Odkaz>)}
-        <Odkaz href="/skupiny">Skupiny a pozvánky</Odkaz>
+        <Odkaz href="/skupiny">Moje skupiny a pozvánky</Odkaz>
       </Blok>
       <Blok nadpis="Sekce, ke kterým mám přístup" id="ucet-sekce">
         {!pristupy.length && <p className="py-4">Nikdo s vámi zatím nesdílí žádnou sekci.</p>}
@@ -66,8 +72,10 @@ export async function Sdileni({ id }: { id: string }) {
         <Odkaz href="/stitky">Spravovat štítky a sekce</Odkaz>
       </Blok>
       <Blok nadpis="Aktivní odkazy na recepty">
-        {!odkazy.length && <p className="py-4">Nemáte žádný aktivní odkaz.</p>}
-        {odkazy.map(o => <Zrusit key={o.id} akce="odkaz" id={o.id} nazev={o.title} popis={`Vytvořeno ${datum(o.created_at)}`} />)}
+        <SeznamAkci>
+          {!odkazy.length && <p className="py-4">Nemáte žádný aktivní odkaz.</p>}
+          {odkazy.map(o => <Zrusit key={o.id} akce="odkaz" id={o.id} odkaz={shareUrl(o.token)} nazev={o.title} popis={`Vytvořeno ${datum(o.created_at)}`} />)}
+        </SeznamAkci>
       </Blok>
     </>
   );
@@ -118,7 +126,7 @@ export function Data() {
 }
 
 export function Napoveda() {
-  const kontakt = process.env.EMAIL_REPLY_TO?.trim();
+  const kontakt = kontaktProOdpoved();
   return (
     <Blok>
       {kontakt && <Radek nazev="Napište nám">

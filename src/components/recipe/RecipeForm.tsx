@@ -41,7 +41,7 @@ interface RecipeFormProps {
   canChangeVisibility?: boolean;
   /**
    * D2/D5: skupiny autora receptu, výchozí první. Prázdné = autor není v žádné skupině, recept může být jen soukromý.
-   * Jedna skupina: přepínač „Jen já / <skupina>“ jako v D2 (group_id se neposílá). Víc skupin: výběr skupiny, posílá se group_id.
+   * Jedna skupina: přepínač „Jen já / <skupina>“ jako v D2. Nový recept vždy pošle vybranou skupinu, i když se členství mezitím změní. Víc skupin: výběr skupiny, posílá se group_id.
    */
   groups?: { id: number; name: string }[];
   /** skupina, která je vybraná pro skupinový recept (úpravy: skupina receptu); jinak první z `groups` */
@@ -353,7 +353,7 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
       // bez skupiny se viditelnost neposílá: server ji nemění (a soukromý recept zůstane soukromý)
       if (canChangeVisibility && groupName) {
         formData.append("visibility", visibility);
-        if (multiGroup && visibility === "group" && groupId !== null) formData.append("group_id", String(groupId));
+        if ((multiGroup || !isEditing) && visibility === "group" && groupId !== null) formData.append("group_id", String(groupId));
       }
 
       const url = isEditing ? `/api/recipes/${savedId}` : "/api/recipes";

@@ -175,6 +175,11 @@ export function SmazatUcet() {
               </div>
             </form>
           )}
+          {!nahled?.stats && (error || nahled) && (
+            <Button type="button" variant="outline" onClick={() => { setOtevreno(false); setError(null); setHeslo(""); }}>
+              Zavřít
+            </Button>
+          )}
           {error && (
             <p className="text-base text-danger" role="alert">
               {error}

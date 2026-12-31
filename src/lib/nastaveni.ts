@@ -21,8 +21,8 @@ export async function prihlaseni(id: string, aktualni: string) {
       `SELECT id, user_agent, coalesce(last_active_at, updated_at) AS aktivita
        FROM session WHERE user_id = $1 AND expires_at > now()
        ORDER BY (id = $2) DESC, aktivita DESC`, [id, aktualni]),
-    pool.query<{ id: string; expires_at: Date; created_at: Date }>(
-      `SELECT id, expires_at, created_at FROM verification
+    pool.query<{ id: string; expires_at: Date; created_at: Date; device_label: string | null }>(
+      `SELECT id, expires_at, created_at, device_label FROM verification
        WHERE value = $1 AND identifier LIKE 'trust-device-%' AND expires_at > now()
        ORDER BY created_at DESC`, [id]),
   ]);
@@ -46,8 +46,8 @@ export async function sdileni(id: string) {
        FROM collections c JOIN collection_access ca ON ca.collection_id = c.id
        JOIN "user" u ON u.id = ca.user_id
        WHERE c.owner_id = $1 AND ${activeCollectionSql} ORDER BY c.name, host`, [id]),
-    pool.query<{ id: number; title: string; recipe_id: number; created_at: Date }>(
-      `SELECT s.id, r.title, s.recipe_id, s.created_at FROM recipe_shares s, recipes r
+    pool.query<{ id: number; title: string; token: string; created_at: Date }>(
+      `SELECT s.id, r.title, s.token, s.created_at FROM recipe_shares s, recipes r
        WHERE ${vlastniOdkaz} ORDER BY s.created_at DESC`, [id]),
   ]);
   return { hoste: hoste.rows, odkazy: odkazy.rows };

@@ -197,6 +197,7 @@ export async function migrateAppka(
 export async function migrateSettings(client: PoolClient): Promise<void> {
   await client.query(`
     ALTER TABLE session ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+    ALTER TABLE verification ADD COLUMN IF NOT EXISTS device_label text;
     CREATE TABLE IF NOT EXISTS user_settings (
       user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
       servings integer NOT NULL DEFAULT 4 CHECK (servings BETWEEN 1 AND 99),

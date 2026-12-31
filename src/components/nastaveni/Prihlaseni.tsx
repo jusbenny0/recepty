@@ -57,7 +57,7 @@ export function Prihlaseni({ email, overeno, odesila }: { email: string | null; 
         </Uprava> : <Radek nazev="E-mail">{adresa}</Radek>}
       </div>
       <div id="ucet-heslo" className="scroll-mt-24">
-        <Uprava nazev="Heslo" akce="Změnit heslo" hodnota={<span>Současné heslo budete potřebovat ke změně.</span>} proved={zmenitHeslo} obnovit={false}
+        <Uprava nazev="Heslo" akce="Změnit heslo" hodnota="Současné heslo budete potřebovat ke změně." proved={zmenitHeslo} obnovit={false}
           hotovo="Heslo je změněné. Ostatní zařízení zůstávají přihlášená.">
           <Heslo id="soucasne" />
           <Heslo id="nove" text={`Nové heslo (alespoň ${MIN_DELKA_HESLA} znaků)`} />
@@ -68,19 +68,21 @@ export function Prihlaseni({ email, overeno, odesila }: { email: string | null; 
   );
 }
 
-export function OdebratDuveru({ id, od, doKdy }: { id: string; od: string; doKdy: string }) {
-  return <Uprava nazev={`Zapamatováno ${od}`} hodnota={`Platí do ${doKdy}`}
-    akce="Odebrat" potvrdit="Odebrat důvěru" proved={form => uloz({ akce: "duvera", id, heslo: form.get(`heslo-${id}`) })}>
+export function OdebratDuveru({ id, od, doKdy, zarizeni }: { id: string; zarizeni: string | null; od: string; doKdy: string }) {
+  return <Uprava nazev={zarizeni || "Důvěryhodné zařízení"} hodnota={`Zapamatováno ${od} · Platí do ${doKdy}`}
+    akce="Odebrat" hotovo="Příště bude zařízení vyžadovat kód." potvrdit="Odebrat důvěru" proved={form => uloz({ akce: "duvera", id, heslo: form.get(`heslo-${id}`) })}>
     <p>Při příštím přihlášení na tomto zařízení bude potřeba kód.</p>
     <Heslo id={`heslo-${id}`} />
   </Uprava>;
 }
 
-export function Zrusit({ akce, id, nazev, popis }: {
-  akce: "relace" | "ostatni" | "odkaz"; id?: string | number; nazev: string; popis?: string;
+export function Zrusit({ akce, id, nazev, popis, odkaz }: {
+  akce: "relace" | "ostatni" | "odkaz"; id?: string | number; nazev: string; popis?: string; odkaz?: string;
 }) {
   const text = akce === "odkaz" ? "Zrušit odkaz" : akce === "ostatni" ? "Odhlásit ostatní" : "Odhlásit";
-  return <Uprava nazev={nazev} hodnota={popis} akce={text} potvrdit={text} nebezpeci
+  return <Uprava nazev={odkaz ? <a href={odkaz} className="text-green underline underline-offset-4">{nazev}</a> : nazev}
+    hotovo={akce === "odkaz" ? "Odkaz už neplatí." : akce === "ostatni" ? "Ostatní zařízení jsou odhlášená." : "Zařízení je odhlášené."}
+    hodnota={popis} akce={text} potvrdit={text} nebezpeci
     proved={() => uloz({ akce, id })}>
     <p>{akce === "odkaz" ? "Odkaz přestane fungovat každému, kdo ho má."
       : akce === "ostatni" ? "Přihlášení zůstane jen na tomto zařízení." : "Na zařízení bude nutné se znovu přihlásit."}</p>

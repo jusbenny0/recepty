@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,24 @@ export async function uloz(data: object) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   });
   return res.ok ? null : chybaZOdpovedi(res, "Změnu se nepodařilo uložit. Zkuste to znovu.");
+}
+
+// Při odebrání položky zmizí i její řádek, potvrzení proto zůstává u seznamu.
+const Oznameni = createContext<((text: string) => void) | null>(null);
+
+export function SeznamAkci({ children }: { children: ReactNode }) {
+  const [stav, oznam] = useState("");
+  useEffect(() => {
+    if (!stav) return;
+    const timeout = setTimeout(() => oznam(""), 5000);
+    return () => clearTimeout(timeout);
+  }, [stav]);
+  return (
+    <Oznameni.Provider value={oznam}>
+      {children}
+      {stav && <p className="py-4 text-green" role="status">{stav}</p>}
+    </Oznameni.Provider>
+  );
 }
 
 interface Props {
@@ -34,6 +52,24 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
   const [ceka, spust] = useTransition();
   const router = useRouter();
   const id = useId();
+  const seznam = useContext(Oznameni);
+  const formular = useRef<HTMLFormElement>(null);
+  const tlacitko = useRef<HTMLButtonElement>(null);
+  const obnovitFokus = useRef(false);
+  useEffect(() => {
+    if (otevreno) {
+      obnovitFokus.current = true;
+      formular.current?.querySelector<HTMLElement>("input, select, button")?.focus();
+    } else if (obnovitFokus.current) {
+      tlacitko.current?.focus();
+      obnovitFokus.current = false;
+    }
+  }, [otevreno]);
+  useEffect(() => {
+    if (!zprava || !obnovit) return;
+    const timeout = setTimeout(() => oznam(""), 5000);
+    return () => clearTimeout(timeout);
+  }, [zprava, obnovit]);
 
   function odeslat(data: FormData) {
     nastavChybu("");
@@ -44,7 +80,7 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
         if (problem) return nastavChybu(problem);
         if (obnovit) router.refresh();
         otevrit(false);
-        oznam(hotovo);
+        (seznam ?? oznam)(hotovo);
       } catch {
         nastavChybu("Zkontrolujte připojení k internetu a zkuste to znovu.");
       }
@@ -54,7 +90,7 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
   return (
     <div>
       <Radek nazev={nazev} akce={!otevreno && (
-        <Button type="button" variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0"
+        <Button ref={tlacitko} type="button" variant="link" size="sm" className="h-auto max-w-full whitespace-normal px-0"
           disabled={ceka} aria-expanded={children ? otevreno : undefined} aria-controls={children ? id : undefined}
           aria-label={typeof nazev === "string" ? `${akce} – ${nazev}` : undefined}
           onClick={() => {
@@ -65,7 +101,7 @@ export function Uprava({ nazev, hodnota, akce = "Změnit", potvrdit = "Uložit",
       )}>{hodnota}</Radek>
       <div id={id}>
         {otevreno && (
-          <form onSubmit={e => { e.preventDefault(); odeslat(new FormData(e.currentTarget)); }} className="pb-5">
+          <form ref={formular} onSubmit={e => { e.preventDefault(); odeslat(new FormData(e.currentTarget)); }} className="pb-5">
             <fieldset disabled={ceka} className="min-w-0 space-y-4">
               {children}
               {chyba && <p role="alert" className="text-danger">{chyba}</p>}

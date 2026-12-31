@@ -163,10 +163,10 @@ export function AdminUserManagement({
 
   const generateRandomPassword = () => {
     const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-    const bytes = new Uint8Array(8);
+    const bytes = new Uint8Array(MIN_DELKA_HESLA);
     crypto.getRandomValues(bytes);
     let pwd = "";
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < bytes.length; i++) {
       pwd += chars[bytes[i] % chars.length];
     }
     return pwd;

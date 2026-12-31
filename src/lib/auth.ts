@@ -6,7 +6,7 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
-import { zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
+import { zarizeni, zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
@@ -207,8 +207,7 @@ export const auth = betterAuth({
         }
         if (session) {
           const password = ctx.body?.currentPassword;
-          const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
-          const hash = accounts.find(a => a.providerId === "credential")?.password;
+          const hash = (await ctx.context.internalAdapter.findCredentialAccount(session.user.id))?.password;
           if (!hash || typeof password !== "string" || !password ||
               password.length > ctx.context.password.config.maxPasswordLength ||
               !(await ctx.context.password.verify({ hash, password }))) {
@@ -249,7 +248,19 @@ export const auth = betterAuth({
       }
     }),
   },
+  verification: {
+    additionalFields: { deviceLabel: { type: "string", required: false, input: false, returned: false } },
+  },
   databaseHooks: {
+    verification: {
+      create: {
+        before: async (data, ctx) => {
+          if (!data.identifier.startsWith("trust-device-")) return;
+          const agent = ctx?.headers?.get("user-agent") ?? ctx?.request?.headers.get("user-agent");
+          return { data: { deviceLabel: zarizeni(agent ?? null) } };
+        },
+      },
+    },
     session: {
       create: {
         // /verify-email je mimo přihlašovací hook pluginu. Adresa je v tu chvíli už

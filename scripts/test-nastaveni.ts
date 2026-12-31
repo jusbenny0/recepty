@@ -55,6 +55,9 @@ async function test() {
   over((await volej("", fotka)).status === 401, "fotka bez přihlášení");
   over((await zmen(A, { akce: "jmeno", hodnota: "<b>špatně</b>" })).status === 400, "značky ve jménu");
   over((await zmen(A, { akce: "jmeno", hodnota: "Kuchařka" })).ok, "změna jména");
+  const vstup = await volej("", "/ucet?co=email");
+  over(vstup.status === 307 && new URL(vstup.headers.get("location")!, base).searchParams.get("navrat") === "/nastaveni?co=email",
+    "návrat do nastavení po přihlášení");
   const profil = await volej(A, "/nastaveni/profil");
   const html = await profil.text();
   over(profil.ok && html.includes("Kuchařka") && html.includes(a.username) && !html.includes('href="/nastaveni/predplatne"'), "profil a přihlašovací jméno");
@@ -76,7 +79,8 @@ async function test() {
   const prefs = await nastaveniUctu(a.id), jine = await nastaveniUctu(b.id);
   over(prefs.servings === 7 && !prefs.invite_emails && !prefs.keep_awake && !prefs.timer_sound && prefs.group_id === group_id, "volby po dvojí migraci");
   over(jine.servings === 4 && jine.invite_emails && jine.keep_awake && jine.timer_sound && jine.group_id === null, "cizí volby");
-  over((await (await volej(A, "/recepty/novy")).text()).includes('value="7"'), "formulář používá porce");
+  const novy = await (await volej(A, "/recepty/novy")).text();
+  over(novy.includes('value="7"') && novy.includes("Recept uvidí všichni ve skupině"), "formulář používá porce a skupinu");
   over((await (await volej(A, "/nastaveni/emaily")).text()).includes("Pozvánky do skupin"), "volitelné e-maily");
   over(!(await (await volej(B, "/nastaveni")).text()).includes('href="/nastaveni/emaily"'), "bez skutečné adresy žádná volba");
   // Pozvánku posílá vlastník skupiny uživateli, který si volbu vypnul.
@@ -129,6 +133,9 @@ async function test() {
   const ostatni = await zmen(A, { akce: "ostatni" });
   over(ostatni.ok && JSON.stringify(await ostatni.json()) === '{"ok":true}' && (await relace(a.id)).length === 1
     && (await volej(A, "/nastaveni")).ok && (await volej(B, "/nastaveni")).ok, "ostatní relace jen u vlastního účtu");
+  over((await zmen(B, { akce: "skupina", hodnota: group_id })).ok, "volba skupiny členem");
+  await pool.query("DELETE FROM group_members WHERE group_id = $1 AND user_id = $2", [group_id, b.id]);
+  over((await nastaveniUctu(b.id)).group_id === null, "po zániku členství je recept soukromý");
   over((await zmen(A, { akce: "skupina", hodnota: null })).ok && (await nastaveniUctu(a.id)).group_id === null, "návrat k soukromým receptům");
 }
 
