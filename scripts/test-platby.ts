@@ -168,7 +168,7 @@ async function zapnuto() {
     check("před koupí recept nevidí", !(await vidi()));
     check("pokladna vrátí adresu brány", (await (await kup(mesic)).json()).url === "https://pokladna.test/x");
     const posledni = () => [...s.sessions.values()].at(-1)!;
-    let pokladna = posledni();
+    const pokladna = posledni();
     const cena = pokladna.line_items["0"].price_data;
     check("cena, měna, období a zkušební doba z nabídky", cena.unit_amount === "10000" && cena.currency === "czk"
       && cena.recurring.interval === "month" && pokladna.subscription_data.trial_period_days === "7");
