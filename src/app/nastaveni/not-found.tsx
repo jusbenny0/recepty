@@ -22,7 +22,7 @@ export default async function NastaveniNotFound() {
             Adresa neexistuje, nebo k ní váš účet nemá přístup.
           </p>
           <div className="mt-8">
-            <Link href="/nastaveni">
+            <Link href="/nastaveni" className="inline-flex">
               <Button>Zpět do nastavení</Button>
             </Link>
           </div>
