@@ -7,8 +7,8 @@ import QRCode from "qrcode";
 export async function qrSvg(text: string): Promise<string | null> {
   try {
     return await QRCode.toString(text, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } });
-  } catch (err) {
-    console.error("[qr] QR kód se nepodařilo vytvořit:", err);
+  } catch {
+    console.error("[qr] QR kód se nepodařilo vytvořit.");
     return null;
   }
 }

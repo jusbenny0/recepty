@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AuthKarta } from "@/components/AuthKarta";
+import { OvereniKodu } from "@/components/OvereniKodu";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +26,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
   // D6: po smazání účtu přesměrování sem s ?smazano=1
   const smazano = useSearchParams().get("smazano") === "1";
 
+  const [druhyKrok, setDruhyKrok] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [username, setUsername] = useState("");
@@ -88,6 +91,11 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
         return;
       }
 
+      if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) {
+        setPassword("");
+        setDruhyKrok(true);
+        return;
+      }
       if (res?.data?.user) {
         const mustChange = Boolean(
           (res.data.user as { mustChangePassword?: boolean })?.mustChangePassword
@@ -103,6 +111,18 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
       setLoading(false);
     }
   };
+
+  if (druhyKrok) {
+    return (
+      <AuthKarta nadpis="Dvoufázové přihlášení">
+        <OvereniKodu
+          siteKey={turnstileSiteKey}
+          hotovo={(zmenitHeslo) => window.location.assign(zmenitHeslo ? "/set-password" : redirectUrl)}
+          zpet={() => setDruhyKrok(false)}
+        />
+      </AuthKarta>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper px-5 py-14">

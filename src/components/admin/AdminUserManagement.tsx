@@ -99,6 +99,7 @@ export interface AdminUserItem {
   username: string | null;
   displayUsername: string | null;
   isAdmin: boolean;
+  twoFactorEnabled: boolean;
   mustChangePassword: boolean;
   passwordResetRequestedAt?: Date | string | null;
   createdAt: Date | string;
@@ -131,6 +132,29 @@ export function AdminUserManagement({
   const [isResetting, setIsResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetInfo, setResetInfo] = useState<{ message: string; password?: string } | null>(null);
+
+  const [vypinam, setVypinam] = useState<string | null>(null);
+  const [zprava, setZprava] = useState("");
+
+  async function vypnoutDvoufazove(userId: string, jmeno: string) {
+    if (!confirm(`Vypnout dvoufázové přihlášení pro účet „${jmeno}“? Ověřte nejdřív totožnost majitele. K přihlášení pak stačí heslo.`)) return;
+    setVypinam(userId);
+    setZprava("");
+    try {
+      const res = await fetch("/api/admin/dvoufazove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, potvrzeno: true }),
+      });
+      if (!res.ok) throw new Error();
+      setZprava(`Dvoufázové přihlášení pro účet „${jmeno}“ je vypnuté.`);
+      router.refresh();
+    } catch {
+      setZprava("Dvoufázové přihlášení se nepodařilo vypnout. Obnovte seznam a zkuste to znovu.");
+    } finally {
+      setVypinam(null);
+    }
+  }
 
   // Delete state
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
@@ -457,6 +481,8 @@ export function AdminUserManagement({
           />
         )}
 
+        {zprava && <p role="status" className="text-ink">{zprava}</p>}
+
         {/* Users list: rule-separated rows (table on lg+, stacked on mobile) */}
         <div className="divide-y divide-rule-strong">
           {sortedUsers.map((u) => {
@@ -502,7 +528,13 @@ export function AdminUserManagement({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-center">
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-center sm:justify-end">
+                  {u.twoFactorEnabled && !isSelf && (
+                    <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-2"
+                      disabled={vypinam !== null} onClick={() => vypnoutDvoufazove(u.id, displayTitle)}>
+                      Vypnout dvoufázové přihlášení
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"

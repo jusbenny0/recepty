@@ -160,6 +160,20 @@ export async function migrateAppka(
       ADD COLUMN IF NOT EXISTS password_reset_requested_at timestamp;
   `);
 
+  // Better Auth: dobrovolné dvoufázové přihlášení. Klíč i záložní kódy šifruje plugin.
+  await client.query(`
+    ALTER TABLE "user" ADD COLUMN IF NOT EXISTS two_factor_enabled boolean NOT NULL DEFAULT false;
+    CREATE TABLE IF NOT EXISTS two_factor (
+      id text PRIMARY KEY,
+      user_id text NOT NULL UNIQUE REFERENCES "user"(id) ON DELETE CASCADE,
+      secret text NOT NULL,
+      backup_codes text NOT NULL,
+      verified boolean NOT NULL DEFAULT false,
+      failed_verification_count integer NOT NULL DEFAULT 0,
+      locked_until timestamptz
+    );
+  `);
+
   // recipes: Koš (odstraněný recept má deleted_at, po 30 dnech se smaže natrvalo)
   await client.query(`
     ALTER TABLE recipes
