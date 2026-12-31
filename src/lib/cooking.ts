@@ -297,7 +297,7 @@ export async function getCookingInfo(
   userId: string,
   now: Date,
   opts?: CookingOptions
-): Promise<Map<number, CookingInfo>> {
+, client: Pick<typeof pool, "query"> = pool): Promise<Map<number, CookingInfo>> {
   const out = new Map<number, CookingInfo>();
   const ids = [...new Set(recipeIds)].filter((n) => Number.isInteger(n));
   for (const id of ids) out.set(id, { ...EMPTY_COOKING });
@@ -305,7 +305,7 @@ export async function getCookingInfo(
   const o = resolveOptions(opts);
   // domácnost (D2): moje záznamy + spolučlenů skupiny receptu záznamu (i u originálu kopie), cizí účty ne
   const scope = o.scope === "user" ? "AND d.user_id = $2" : `AND ${householdDecisionSql("d", "$2")}`;
-  const res = await pool.query(
+  const res = await client.query(
     `
     WITH today AS (
       SELECT ($3::timestamptz AT TIME ZONE 'Europe/Prague')::date AS d
@@ -370,10 +370,10 @@ export async function getCookingInfo(
 }
 
 /** Moje poslední volba Líbí se (like / nope) pro dané recepty. */
-export async function getPreferences(recipeIds: number[], userId: string): Promise<Map<number, "like" | "nope">> {
+export async function getPreferences(recipeIds: number[], userId: string, client: Pick<typeof pool, "query"> = pool): Promise<Map<number, "like" | "nope">> {
   const out = new Map<number, "like" | "nope">();
   if (recipeIds.length === 0) return out;
-  const res = await pool.query(
+  const res = await client.query(
     `SELECT DISTINCT ON (recipe_id) recipe_id, decision
      FROM recipe_decisions
      WHERE user_id = $1 AND recipe_id = ANY($2::int[]) AND decision IN ('like', 'nope')

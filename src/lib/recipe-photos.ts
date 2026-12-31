@@ -47,10 +47,10 @@ function vsechny(recept: Omit<Radek, "id" | "title" | "tags" | "user_id">, dalsi
 }
 
 /** Fotky více receptů najednou, hlavní první. Recept jen se zástupným obrázkem má prázdný seznam. */
-export async function listPhotosFor(ids: number[]): Promise<Map<number, RecipePhoto[]>> {
+export async function listPhotosFor(ids: number[], client: Pick<typeof pool, "query"> = pool): Promise<Map<number, RecipePhoto[]>> {
   const out = new Map<number, RecipePhoto[]>();
   if (ids.length === 0) return out;
-  const r = await pool.query<RecipePhoto & { recipe_id: number }>(
+  const r = await client.query<RecipePhoto & { recipe_id: number }>(
     `SELECT recipe_id, photo_key, photo_source, photo_credit FROM (
        SELECT id AS recipe_id, photo_key, photo_source, photo_credit, 0 AS skupina, 0 AS sort_order, 0 AS radek
        FROM recipes WHERE id = ANY($1::int[]) AND NOT photo_placeholder AND photo_key <> ''
@@ -68,8 +68,8 @@ export async function listPhotosFor(ids: number[]): Promise<Map<number, RecipePh
   return out;
 }
 
-export async function listPhotos(recipeId: number): Promise<RecipePhoto[]> {
-  return (await listPhotosFor([recipeId])).get(recipeId) ?? [];
+export async function listPhotos(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<RecipePhoto[]> {
+  return (await listPhotosFor([recipeId], client)).get(recipeId) ?? [];
 }
 
 type Zamceny = Radek & { visibility: string; group_id: number | null; deleted_at: Date | null; ingredients: Ingredient[]; instructions: string; step_ingredients: VazbyKroku | null };

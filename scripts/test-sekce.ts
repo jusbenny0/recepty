@@ -8,6 +8,7 @@ import { exportZip, sestavitExport } from "../src/lib/ucet-export";
 import { deletePhotoFile, getPhotoBuffer, processAndSavePhoto } from "../src/lib/photos";
 import { visibleSections, type Tag } from "../src/lib/stitky";
 import { acceptCollectionInvite } from "../src/lib/sekce";
+import { zeSnimku } from "../src/lib/recipe-editors";
 import { hashToken } from "../src/lib/skupiny";
 import { migrateCollections } from "../src/scripts/migrate-appka";
 import { bezpecnyNavrat } from "../src/lib/navrat";
@@ -156,6 +157,12 @@ async function integration() {
     check("potvrzený počet", (await owner(recipe,"PATCH",{...oldSave,confirmedGuests:{"sekce 1":1}})).ok);
     check("běžný zápis staršího klienta", (await owner(recipe,"PATCH",oldSave)).ok);
     await assign(tag,[],[r.id]);
+    await zeSnimku(async snapshot => {
+      await snapshot.query("SELECT title FROM recipes WHERE id=$1",[r.id]);
+      await pool.query("UPDATE recipes SET tags=array_append(tags,'sekce 1'),title='Nový obsah' WHERE id=$1",[r.id]);
+      check("starý snímek nezíská nová práva", !(await loadRecipeAccess(r.id,guest,snapshot))?.access.canView);
+    });
+    await pool.query("UPDATE recipes SET tags=array_remove(tags,'sekce 1'),title=$2 WHERE id=$1",[r.id,title]);
     check("přiřazení hned zpřístupní recept", (await assign(tag,[r.id])).ok && (await host(recipe)).ok);
     await pool.query("UPDATE recipes SET visibility='private' WHERE id=$1",[r.id]);
     check("Jen já ani se štítkem", (await host(recipe)).status===404 && !(await (await host(folder)).text()).includes(title));

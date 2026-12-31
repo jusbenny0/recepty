@@ -115,9 +115,9 @@ export async function groupIdForRecipe(ownerId: string | null, currentGroupId: n
   return ownerId ? defaultGroupIdFor(ownerId) : null;
 }
 
-export async function groupName(groupId: number | null): Promise<string | null> {
+export async function groupName(groupId: number | null, client: Pick<typeof pool, "query"> = pool): Promise<string | null> {
   if (groupId === null) return null;
-  const res = await pool.query<{ name: string }>(`SELECT name FROM groups WHERE id = $1`, [groupId]);
+  const res = await client.query<{ name: string }>(`SELECT name FROM groups WHERE id = $1`, [groupId]);
   return res.rows[0]?.name ?? null;
 }
 

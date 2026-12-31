@@ -26,8 +26,8 @@ interface Viewer {
 }
 
 /** Platný odkaz receptu, nebo null. */
-export async function getActiveShare(recipeId: number): Promise<{ id: number; token: string; created_by: string | null } | null> {
-  const res = await pool.query(
+export async function getActiveShare(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<{ id: number; token: string; created_by: string | null } | null> {
+  const res = await client.query(
     `SELECT id, token, created_by FROM recipe_shares WHERE recipe_id = $1 AND revoked_at IS NULL LIMIT 1`,
     [recipeId]
   );
@@ -35,8 +35,8 @@ export async function getActiveShare(recipeId: number): Promise<{ id: number; to
 }
 
 /** Pro detail receptu (6.10): { url, can_revoke } nebo null. */
-export async function getShareInfo(recipeId: number, viewer: Viewer): Promise<ShareInfo | null> {
-  const s = await getActiveShare(recipeId);
+export async function getShareInfo(recipeId: number, viewer: Viewer, client: Pick<typeof pool, "query"> = pool): Promise<ShareInfo | null> {
+  const s = await getActiveShare(recipeId, client);
   if (!s) return null;
   return {
     url: shareUrl(s.token),

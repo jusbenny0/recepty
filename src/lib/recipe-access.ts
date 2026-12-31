@@ -181,8 +181,8 @@ export async function getRecipeAccess(
 }
 
 /** Je divák admin? (session nese jen id; příznak je v DB) */
-export async function viewerFromUserId(userId: string): Promise<AccessViewer> {
-  const res = await pool.query(`SELECT is_admin FROM "user" WHERE id = $1`, [userId]);
+export async function viewerFromUserId(userId: string, client: Pick<typeof pool, "query"> = pool): Promise<AccessViewer> {
+  const res = await client.query(`SELECT is_admin FROM "user" WHERE id = $1`, [userId]);
   return { id: userId, isAdmin: Boolean(res.rows[0]?.is_admin) };
 }
 
@@ -190,8 +190,8 @@ export async function viewerFromUserId(userId: string): Promise<AccessViewer> {
 export async function loadRecipeAccess(
   recipeId: number,
   viewer: AccessViewer
-): Promise<{ recipe: AccessRecipe; access: RecipeAccess } | null> {
-  const res = await pool.query(
+, client: Pick<typeof pool, "query"> = pool): Promise<{ recipe: AccessRecipe; access: RecipeAccess } | null> {
+  const res = await client.query(
     `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at,
             EXISTS (SELECT 1 FROM recipe_editors e WHERE e.recipe_id = r.id AND e.user_id = $2) AS is_editor,
             (SELECT m.role FROM group_members m WHERE m.group_id = r.group_id AND m.user_id = $2) AS group_role,

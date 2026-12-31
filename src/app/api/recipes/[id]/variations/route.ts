@@ -1,6 +1,8 @@
+import { db } from "@/db";
+import { zeSnimku } from "@/lib/recipe-editors";
 import { NextResponse } from "next/server";
 import { asc, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { recipeVariations } from "@/db/schema";
 import { getSessionAccess, requireAuthorizedSession } from "@/lib/auth-access";
 import { loadRecipeAccess, viewerFromUserId } from "@/lib/recipe-access";
@@ -8,22 +10,21 @@ import { deletePhotoFile, processAndSavePhoto } from "@/lib/photos";
 import { EMPTY_VARIATION_CHANGES, parseVariationChanges } from "@/lib/variations";
 import { KVOTY, kontrolaFotky, odpovedKvota } from "@/lib/kvoty";
 
-async function visibleRecipe(recipeId: number) {
-  const { session } = await getSessionAccess();
-  if (!session?.user) return null;
-  const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id));
-  return loaded && loaded.access.canView ? loaded.recipe : null;
-}
-
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const recipeId = Number.parseInt((await params).id, 10);
   if (!Number.isInteger(recipeId)) return NextResponse.json({ error: "Neplatné ID receptu" }, { status: 400 });
   try {
-    if (!(await visibleRecipe(recipeId))) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
-    const variations = await db.select().from(recipeVariations)
-      .where(eq(recipeVariations.recipe_id, recipeId))
-      .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
-    return NextResponse.json(variations);
+    const { session } = await getSessionAccess();
+    if (!session?.user) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+    return await zeSnimku(async client => {
+      const db = drizzle(client);
+      const loaded = await loadRecipeAccess(recipeId, await viewerFromUserId(session.user.id, client), client);
+      if (!loaded?.access.canView) return NextResponse.json({ error: "Recept nebyl nalezen" }, { status: 404 });
+      const variations = await db.select().from(recipeVariations)
+        .where(eq(recipeVariations.recipe_id, recipeId))
+        .orderBy(asc(recipeVariations.sort_order), asc(recipeVariations.created_at), asc(recipeVariations.id));
+      return NextResponse.json(variations);
+    });
   } catch (error) {
     console.error("GET variations error", error);
     return NextResponse.json({ error: "Variace se nepodařilo načíst" }, { status: 500 });
