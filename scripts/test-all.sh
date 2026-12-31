@@ -41,6 +41,7 @@ run "test-health" bash scripts/test-health.sh
 run "test-model (D1 přes API)" bash scripts/test-model.sh
 run "test-skupiny-pristup (D2)" "${NODE[@]}" scripts/test-skupiny-pristup.ts
 run "test-email (D4)" "${NODE[@]}" scripts/test-email.ts
+run "test-dvoufazove" "${NODE[@]}" scripts/test-dvoufazove.ts
 run "test-skupiny (D5)" "${NODE[@]}" scripts/test-skupiny.ts
 run "test-gdpr (D6)" "${NODE[@]}" scripts/test-gdpr.ts
 run "test-registrace vypnuto (D7)" "${NODE[@]}" scripts/test-registrace.ts vypnuto
