@@ -20,7 +20,7 @@ export default async function SkupinyPage() {
   return (
     <div className="flex min-h-screen flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} />
-      <main className="mx-auto w-full max-w-[640px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
+      <main className="mx-auto w-full max-w-[640px] lg:max-w-[1040px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
         <Link href="/ucet" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline">
           Zpět na Můj účet
         </Link>
@@ -31,33 +31,35 @@ export default async function SkupinyPage() {
           Recepty, které dáte skupině, uvidí všichni její členové. Do skupiny se přidává pozvánkou.
         </p>
 
-        {skupiny.length === 0 ? (
-          <p className="mt-6 rounded-sm border border-rule bg-wash p-5 text-base text-ink-2">Zatím nejste v žádné skupině.</p>
-        ) : (
-          <ul className="mt-6 space-y-2">
-            {skupiny.map((g) => (
-              <li key={g.id}>
-                <Link
-                  href={`/skupiny/${g.id}`}
-                  className="flex min-h-[64px] items-center gap-3 rounded-sm border border-rule bg-wash px-4 py-3 hover:border-green"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-paper">
-                    <Users className="h-5 w-5 text-green" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-lg font-semibold text-ink">{g.name}</span>
-                    <span className="block text-sm text-ink-3">
-                      {ROLE_POPISEK[g.role]} · {g.clenu === 1 ? "1 člen" : g.clenu < 5 ? `${g.clenu} členové` : `${g.clenu} členů`}
+        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:[&>section]:mt-6">
+          {skupiny.length === 0 ? (
+            <p className="mt-6 rounded-sm border border-rule bg-wash p-5 text-base text-ink-2">Zatím nejste v žádné skupině.</p>
+          ) : (
+            <ul className="mt-6 space-y-2">
+              {skupiny.map((g) => (
+                <li key={g.id}>
+                  <Link
+                    href={`/skupiny/${g.id}`}
+                    className="flex min-h-[64px] items-center gap-3 rounded-sm border border-rule bg-wash px-4 py-3 hover:border-green"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-paper">
+                      <Users className="h-5 w-5 text-green" />
                     </span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-lg font-semibold text-ink">{g.name}</span>
+                      <span className="block text-sm text-ink-3">
+                        {ROLE_POPISEK[g.role]} · {g.clenu === 1 ? "1 člen" : g.clenu < 5 ? `${g.clenu} členové` : `${g.clenu} členů`}
+                      </span>
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-ink-3" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
 
-        <NovaSkupina muze={vlastnim < MAX_VLASTNENYCH_SKUPIN} limit={MAX_VLASTNENYCH_SKUPIN} />
+          <NovaSkupina muze={vlastnim < MAX_VLASTNENYCH_SKUPIN} limit={MAX_VLASTNENYCH_SKUPIN} />
+        </div>
       </main>
     </div>
   );
