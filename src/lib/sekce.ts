@@ -167,7 +167,14 @@ export async function acceptCollectionInvite(token: string, userId: string) {
     const u = await c.query('SELECT email_verified FROM "user" WHERE id = $1', [userId]);
     if (!u.rows[0]?.email_verified) throw new SkupinaChyba(403, "email", "Nejdřív potvrďte e-mail v Mém účtu.");
     const used = await c.query("SELECT 1 FROM collection_invite_users WHERE invite_id=$1 AND user_id=$2", [inv.id,userId]);
-    if (used.rowCount) return { id: inv.collection_id };
+    if (used.rowCount) {
+      // Už použitý odkaz jen otevře platný přístup; odebraný ani prošlý neobnovuje.
+      const active = await c.query(
+        `SELECT 1 FROM collection_access WHERE collection_id=$1 AND user_id=$2
+           AND (expires_at IS NULL OR expires_at > statement_timestamp())`, [inv.collection_id, userId]);
+      if (!active.rowCount) throw unavailable();
+      return { id: inv.collection_id };
+    }
     if (inv.uses >= inv.max_uses) throw unavailable();
     // NULL je bez konce. I souběžné přijetí různých pozvánek smí přístup jen prodloužit.
     const grant = await c.query(
