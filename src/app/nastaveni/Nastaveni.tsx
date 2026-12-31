@@ -11,6 +11,7 @@ import { emailyZapnute, maSkutecnyEmail } from "@/lib/email";
 import { nastaveniUctu } from "@/lib/nastaveni";
 import { predplatneDostupne } from "@/lib/nastaveni-hodnoty";
 import { cn } from "@/lib/utils";
+import { Predplatne } from "@/components/platby/Predplatne";
 import { Data, Emaily, Napoveda, Sdileni, VareniUctu, Zabezpeceni } from "./Obsah";
 
 const stranky = [
@@ -91,6 +92,7 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
             {stranka === "sdileni" && <Sdileni id={u.id} />}
             {stranka === "vareni" && <VareniUctu id={u.id} volby={volby} />}
             {stranka === "emaily" && <Emaily pozvanky={volby.invite_emails} />}
+            {stranka === "predplatne" && <Predplatne id={u.id} />}
             {stranka === "data" && <Data />}
             {stranka === "napoveda" && <Napoveda />}
           </div>

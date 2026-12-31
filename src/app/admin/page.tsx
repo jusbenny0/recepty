@@ -9,6 +9,7 @@ import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { platbyRezim } from "@/lib/platby-config";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -70,6 +71,10 @@ export default async function AdminPage() {
             Administrace uživatelských účtů a oprávnění.
           </p>
         </div>
+
+        {platbyRezim() && <Link href="/admin/nabidka" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green underline">
+          Správa nabídky
+        </Link>}
 
         <AdminUserManagement users={users} currentUserId={currentUser.id} />
       </main>
