@@ -20,9 +20,9 @@ export default async function SkupinyPage() {
   return (
     <div className="flex min-h-screen flex-col bg-paper">
       <Navbar showAddButton={false} user={session.user} />
-      <main className="mx-auto w-full max-w-[640px] lg:max-w-[1040px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
-        <Link href="/ucet" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline">
-          Zpět na Můj účet
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 py-6 lg:px-10 lg:py-10">
+        <Link href="/nastaveni/sdileni" className="inline-flex min-h-[44px] items-center text-base font-semibold text-green hover:underline">
+          Zpět do nastavení
         </Link>
         <h1 className="mt-2 font-heading text-[28px] font-semibold leading-[1.1] tracking-[-0.01em] text-ink lg:text-[40px]">
           Skupiny

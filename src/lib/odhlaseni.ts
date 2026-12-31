@@ -1,4 +1,4 @@
-/** Odhlášení z webu (lišta, Můj účet): zruší relaci a tvrdým přechodem vyčistí stav klienta i RSC. */
+/** Odhlášení z webu (lišta, Nastavení): zruší relaci a tvrdým přechodem vyčistí stav klienta i RSC. */
 export async function odhlasit(): Promise<void> {
   const response = await fetch("/api/auth/sign-out", {
     method: "POST",

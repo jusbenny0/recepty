@@ -67,6 +67,7 @@ export const session = pgTable('session', {
   updatedAt: timestamp('updated_at').notNull(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
@@ -95,6 +96,7 @@ export const account = pgTable('account', {
 export const verification = pgTable('verification', {
   id: text('id').primaryKey(),
   identifier: text('identifier').notNull(),
+  deviceLabel: text('device_label'),
   value: text('value').notNull(),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at'),
@@ -428,3 +430,16 @@ export type GroupInvite = typeof groupInvites.$inferSelect;
 export type NewGroupInvite = typeof groupInvites.$inferInsert;
 export type Upload = typeof uploads.$inferSelect;
 export type NewUpload = typeof uploads.$inferInsert;
+
+export const userSettings = pgTable('user_settings', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  servings: integer('servings').notNull().default(4),
+  defaultGroupId: integer('default_group_id').references(() => groups.id, { onDelete: 'set null' }),
+  keepAwake: boolean('keep_awake').notNull().default(true),
+  timerSound: boolean('timer_sound').notNull().default(true),
+  inviteEmails: boolean('invite_emails').notNull().default(true),
+  profilePhoto: customType<{ data: Buffer }>({ dataType: () => 'bytea' })('profile_photo'),
+  photoVersion: text('photo_version'),
+}, (table) => [
+  check('user_settings_servings_check', sql`${table.servings} BETWEEN 1 AND 99`),
+]);

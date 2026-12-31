@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, X, Heart, Dices, CookingPot, Check, Tags, ChevronDown } from "lucide-react";
 import { RecipeTagContext } from "@/components/Navbar";
 import { RecipeCard, RecipeCardItem } from "@/components/recipe/RecipeCard";
+import { nastavZvukMinutky } from "@/lib/timers-store";
 import { TimerBar } from "@/components/recipe/TimerBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import { BulkTag, Tile, toggle } from "@/app/stitky/RecipeSelection";
 import type { Tag, tagChoices, visibleSections } from "@/lib/stitky";
 
 interface RecipeGridProps {
+  timerSound?: boolean;
   sections?: Awaited<ReturnType<typeof visibleSections>>;
   tags?: Tag[];
   choices?: Awaited<ReturnType<typeof tagChoices>>;
@@ -77,10 +79,11 @@ function RecipeShelf({ title, items, open, onToggle, renderCard, favorites = fal
   );
 }
 
-export function RecipeGrid({ initialRecipes, currentUserId, heading, sections=[], tags=[], choices=[] }: RecipeGridProps) {
+export function RecipeGrid({ timerSound = true, initialRecipes, currentUserId, heading, sections=[], tags=[], choices=[] }: RecipeGridProps) {
   const [selection, setSelection] = useState<number[] | null>(null);
   const selectable = useMemo(() => new Map(choices.map(r => [r.id, r])), [choices]);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
+  useEffect(() => nastavZvukMinutky(timerSound), [timerSound]);
   const [expanded,setExpanded] = useState<number[]>([]);
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<number, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");

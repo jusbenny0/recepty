@@ -295,18 +295,21 @@ async function testHttp(a: FixUser, b: FixUser, c: FixUser) {
 
   console.log("== /ucet");
   const cb2 = (await signIn("username", { username: b.username, password: b.password })).cookie;
-  const ucetB = await fetch(`${BASE}/ucet`, { headers: { Cookie: cb2 }, redirect: "manual" });
+  const puvodni = await fetch(`${BASE}/ucet?a=1&a=2`, { headers: { Cookie: cb2 }, redirect: "manual" });
+  eq("GET /ucet ponechá parametry", [puvodni.status, new URL(puvodni.headers.get("location") ?? "", BASE).href],
+    [307, new URL("/nastaveni?a=1&a=2", BASE).href]);
+  const ucetB = await fetch(`${BASE}/nastaveni/zabezpeceni`, { headers: { Cookie: cb2 }, redirect: "manual" });
   const tB = await ucetB.text();
-  eq("GET /ucet (B)", ucetB.status, 200);
+  eq("GET /nastaveni/zabezpeceni (B)", ucetB.status, 200);
   // Viditelný text bez <script> (data RSC obsahují session.user i na ostatních stránkách, např. not-found).
   const viditelneB = tB.replace(/<script[\s\S]*?<\/script>/g, "");
   check("B: bez e-mailu, @recepty.local se neukazuje", tB.includes("Zatím nemáte e-mail") && !viditelneB.includes("@recepty.local"));
   check("B: formulář e-mailu (dev = e-maily zapnuté)", tB.includes("Doplnit e-mail"));
   check("B: změna hesla", tB.includes("Změnit heslo") && tB.includes("Současné heslo"));
   const ca = (await signIn("username", { username: a.username, password: a.password })).cookie;
-  const tA = await (await fetch(`${BASE}/ucet`, { headers: { Cookie: ca } })).text();
+  const tA = await (await fetch(`${BASE}/nastaveni/zabezpeceni`, { headers: { Cookie: ca } })).text();
   check("A: ukazuje e-mail a Změnit e-mail", tA.includes(EMAIL_A) && tA.includes("Změnit e-mail"));
-  check("odkaz Účet v liště", /href="\/ucet"/.test(tA));
+  check("odkaz Nastavení v liště", /href="\/nastaveni"/.test(tA));
 
   console.log("== změna hesla v profilu (HTTP)");
   const ch = (body: Record<string, string>) =>
@@ -389,6 +392,14 @@ async function testZmenaEmailu(a: FixUser, c: FixUser, EMAIL_A: string) {
     body: JSON.stringify({ newEmail: NOVY_A }),
   });
   eq("chybí heslo", (await bezHesla.json()).code, "CURRENT_PASSWORD_REQUIRED");
+  for (const currentPassword of ["chybne-heslo"]) {
+    const chyba = await fetch(`${BASE}/api/auth/change-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },
+      body: JSON.stringify({ newEmail: `t-email-c3-${RUN}@example.test`, currentPassword }),
+    });
+    eq("Změna e-mailu vyžaduje současné heslo", [chyba.status, (await chyba.json()).code], [400, "INVALID_PASSWORD"]);
+  }
   const http = await fetch(`${BASE}/api/auth/change-email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: BASE, Cookie: cookie },

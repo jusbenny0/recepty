@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createUser, resetUserPassword, deleteUser } from "@/app/actions/users";
@@ -162,10 +163,10 @@ export function AdminUserManagement({
 
   const generateRandomPassword = () => {
     const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-    const bytes = new Uint8Array(8);
+    const bytes = new Uint8Array(MIN_DELKA_HESLA);
     crypto.getRandomValues(bytes);
     let pwd = "";
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < bytes.length; i++) {
       pwd += chars[bytes[i] % chars.length];
     }
     return pwd;
@@ -349,10 +350,10 @@ export function AdminUserManagement({
               <PasswordInput
                 id="create-password"
                 required
-                minLength={8}
+                minLength={MIN_DELKA_HESLA}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min. 8 znaků"
+                placeholder={`Min. ${MIN_DELKA_HESLA} znaků`}
                 disabled={isCreating}
                 className="bg-paper"
               />
@@ -430,10 +431,10 @@ export function AdminUserManagement({
               <PasswordInput
                 id="reset-password-input"
                 required
-                minLength={8}
+                minLength={MIN_DELKA_HESLA}
                 value={resetPasswordVal}
                 onChange={(e) => setResetPasswordVal(e.target.value)}
-                placeholder="Minimálně 8 znaků"
+                placeholder={`Minimálně ${MIN_DELKA_HESLA} znaků`}
                 disabled={isResetting}
                 className="bg-paper"
               />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /**
- * D6: odkazy na podmínky a zásady ochrany soukromí (patička přehledu, přihlášení, Můj účet).
+ * D6: odkazy na podmínky a zásady ochrany soukromí (patička přehledu, přihlášení, Nastavení).
  * Vlastní komponenta, ne v kořenovém layoutu: nepatří do tisku receptu ani do režimu vaření.
  */
 export function PravniOdkazy({ className = "" }: { className?: string }) {

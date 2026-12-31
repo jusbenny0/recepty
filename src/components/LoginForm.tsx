@@ -22,7 +22,8 @@ import { TurnstileWidget } from "@/components/TurnstileWidget";
 export function LoginForm({ registrace = false, turnstileSiteKey = null }: { registrace?: boolean; turnstileSiteKey?: string | null }) {
   // Po přihlášení je návrat možný pouze na pozvánku do skupiny nebo sekce.
   const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
-  const redirectUrl = navrat ?? "/recepty";
+  const nastaveni = navrat?.startsWith("/nastaveni");
+  const redirectUrl = () => nastaveni ? navrat + window.location.hash : navrat ?? "/recepty";
   // D6: po smazání účtu přesměrování sem s ?smazano=1
   const smazano = useSearchParams().get("smazano") === "1";
 
@@ -100,7 +101,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
         const mustChange = Boolean(
           (res.data.user as { mustChangePassword?: boolean })?.mustChangePassword
         );
-        const destination = mustChange ? "/set-password" : redirectUrl;
+        const destination = mustChange ? "/set-password" : redirectUrl();
         window.location.assign(destination);
         return;
       }
@@ -117,7 +118,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
       <AuthKarta nadpis="Dvoufázové přihlášení">
         <OvereniKodu
           siteKey={turnstileSiteKey}
-          hotovo={(zmenitHeslo) => window.location.assign(zmenitHeslo ? "/set-password" : redirectUrl)}
+          hotovo={(zmenitHeslo) => window.location.assign(zmenitHeslo ? "/set-password" : redirectUrl())}
           zpet={() => setDruhyKrok(false)}
         />
       </AuthKarta>
@@ -136,7 +137,7 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
           </h1>
           <p className="max-w-[28ch] text-base text-ink-2">
             {navrat
-              ? "Přihlaste se a pak pozvánku přijmete."
+              ? nastaveni ? "Přihlaste se pro otevření nastavení." : "Přihlaste se a pak pozvánku přijmete."
               : registrace
                 ? "Rodinná kuchařka."
                 : "Rodinná kuchařka. Účty zakládá správce."}

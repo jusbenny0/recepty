@@ -1,5 +1,6 @@
 "use server";
 
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import { user as userTable, account as accountTable, session as sessionTable } from "@/db/schema";
@@ -103,8 +104,8 @@ export async function createUser(input: {
   if (!/^[\p{L}\p{N}_.\s-]+$/u.test(rawUsername)) {
     throw new Error("Uživatelské jméno smí obsahovat jen písmena, čísla, mezery, tečky a pomlčky.");
   }
-  if (input.password.length < 8) {
-    throw new Error("Heslo musí mít alespoň 8 znaků.");
+  if (input.password.length < MIN_DELKA_HESLA) {
+    throw new Error(`Heslo musí mít alespoň ${MIN_DELKA_HESLA} znaků.`);
   }
 
   const existing = await db
@@ -177,8 +178,8 @@ export async function resetUserPassword(userId: string, tempPassword: string) {
     throw new Error("Uživatel nenalezen.");
   }
 
-  if (tempPassword.length < 8) {
-    throw new Error("Dočasné heslo musí mít alespoň 8 znaků.");
+  if (tempPassword.length < MIN_DELKA_HESLA) {
+    throw new Error(`Dočasné heslo musí mít alespoň ${MIN_DELKA_HESLA} znaků.`);
   }
 
   const hash = await hashPassword(tempPassword);
@@ -237,8 +238,8 @@ export async function setUserPassword(newPassword: string, confirmPassword: stri
     throw new Error("Nastavení počátečního hesla není vyžadováno.");
   }
 
-  if (!newPassword || newPassword.length < 8) {
-    throw new Error("Nové heslo musí mít alespoň 8 znaků.");
+  if (!newPassword || newPassword.length < MIN_DELKA_HESLA) {
+    throw new Error(`Nové heslo musí mít alespoň ${MIN_DELKA_HESLA} znaků.`);
   }
 
   if (newPassword !== confirmPassword) {

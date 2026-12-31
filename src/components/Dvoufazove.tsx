@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { OvereniKodu } from "@/components/OvereniKodu";
@@ -16,6 +17,7 @@ type Krok =
   | { typ: "kody"; kody: string[] };
 
 export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: string | null }) {
+  const router = useRouter();
   const [aktivni, setAktivni] = useState(zapnuto);
   const [krok, setKrok] = useState<Krok>({ typ: "prehled" });
   const [ceka, setCeka] = useState(false);
@@ -55,6 +57,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
         const { error } = await faktor.disable({ password });
         if (error) return neuspech(error);
         setAktivni(false);
+        router.refresh();
         prehled();
       }
     } catch {
@@ -65,14 +68,14 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
   }
 
   return (
-    <section className="mt-6 space-y-4 rounded-sm border border-rule bg-wash p-5 text-ink sm:p-6" aria-labelledby="dve-faze">
-      <h2 id="dve-faze" className="font-heading text-xl font-semibold">Dvoufázové přihlášení</h2>
+    <section className="scroll-mt-24 space-y-4 rounded-sm bg-wash p-4 text-ink max-sm:rounded-xl sm:border sm:border-rule lg:p-6" aria-labelledby="dve-faze">
+      <h2 id="dve-faze" className="scroll-mt-24 font-heading text-xl font-semibold">Dvoufázové přihlášení</h2>
       {krok.typ === "prehled" && (
         <>
           <p role="status" className="text-ink-2">
             {aktivni ? "Zapnuto. Po hesle zadáte kód z ověřovací aplikace." : "Vypnuto. Účet můžete chránit i kódem z ověřovací aplikace."}
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             {(aktivni ? ["obnovit", "vypnout"] as const : ["zapnout"] as const).map((a) => (
               <Button key={a} type="button" variant={a === "vypnout" ? "outline" : "default"}
                 onClick={() => setKrok({ typ: "heslo", akce: a })}>{akce[a]}</Button>
@@ -93,7 +96,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
             <PasswordInput id="hesloDveFaze" name="password" autoComplete="current-password" required disabled={ceka} />
           </div>
           {chyba && <p role="alert" className="text-danger">{chyba}</p>}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             <Button disabled={ceka}>{krok.akce === "zapnout" ? "Pokračovat" : akce[krok.akce]}</Button>
             <Button type="button" variant="outline" disabled={ceka} onClick={prehled}>Zrušit</Button>
           </div>
@@ -112,6 +115,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
           <p>Klíč pro ruční zadání <code className="block select-all break-all">{krok.klic}</code></p>
           <OvereniKodu nastaveni siteKey={siteKey} zpet={prehled} hotovo={() => {
             setAktivni(true);
+            router.refresh();
             setKrok({ typ: "kody", kody: krok.kody });
           }} />
         </>
@@ -144,7 +148,7 @@ function ZalozniKody({ kody, hotovo }: { kody: string[]; hotovo: () => void }) {
       <p role="status">Dvoufázové přihlášení je zapnuté. Záložní kódy si uložte na bezpečné místo mimo telefon.
         Každý platí jednou. Po zavření už je neuvidíte.</p>
       <pre className="select-all rounded-sm bg-paper p-4 text-base">{text}</pre>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
         <Button type="button" variant="outline" onClick={kopirovat}>Zkopírovat</Button>
         <Button type="button" variant="outline" onClick={stahnout}>Stáhnout</Button>
         <Button type="button" onClick={hotovo}>Hotovo</Button>

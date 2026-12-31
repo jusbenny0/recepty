@@ -59,6 +59,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   env: { RECEPTY_VERZE: verzeBuildu() },
+  // Proxy ve výchozím stavu usekne tělo nad 10 MB, takže fotka těsně nad limitem
+  // by skončila jako nečitelný obrázek místo 413. 12 MB nechá routě prostor odpovědět.
+  experimental: { proxyClientMaxBodySize: "12mb" },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

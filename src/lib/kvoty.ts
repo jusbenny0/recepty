@@ -43,25 +43,26 @@ export async function smiDalsiRecept(userId: string): Promise<boolean> {
 }
 
 /** Součet nahraných bajtů účtu bez zástupných a bez klíčů `uvolni` (ty tahle změna smaže). */
-async function obsazeno(d: Pick<typeof db, "execute">, userId: string, uvolni: string[]): Promise<number> {
+async function obsazeno(d: Pick<typeof db, "execute">, userId: string, uvolni: string[], novaProfilova?: number): Promise<number> {
   const bez = uvolni.length ? sql`AND key NOT IN (${sql.join(uvolni.map((k) => sql`${k}`), sql`, `)})` : sql``;
+  const profil = novaProfilova ?? sql`coalesce((SELECT octet_length(profile_photo) FROM user_settings WHERE user_id = ${userId}), 0)`;
   const res = await d.execute(
-    sql`SELECT coalesce(sum(bytes), 0) AS n FROM uploads WHERE user_id = ${userId} AND NOT coalesce(placeholder, false) ${bez}`
+    sql`SELECT coalesce(sum(bytes), 0) + ${profil}::bigint AS n FROM uploads WHERE user_id = ${userId} AND NOT coalesce(placeholder, false) ${bez}`
   );
   return Number((res.rows?.[0] as { n?: string } | undefined)?.n ?? 0);
 }
 
 /** Smí účet nahrát další fotku? Při výměně se nahrazovaná (`uvolni`) nepočítá. */
-export async function smiDalsiFotku(userId: string, uvolni: string[] = []): Promise<boolean> {
-  return (await obsazeno(db, userId, uvolni)) < KVOTY.fotekBajtu;
+export async function smiDalsiFotku(userId: string, uvolni: string[] = [], novaProfilova?: number): Promise<boolean> {
+  return (await obsazeno(db, userId, uvolni, novaProfilova)) < KVOTY.fotekBajtu;
 }
 
 /**
  * Po uložení souborů: vejde se součet i s právě přidaným?
  * Volat v transakci se zamčeným účtem, ať se dvě nahrání nesečtou mimo sebe.
  */
-export async function vejdeSeDoKvoty(d: Pick<typeof db, "execute">, userId: string, uvolni: string[] = []): Promise<boolean> {
-  return (await obsazeno(d, userId, uvolni)) <= KVOTY.fotekBajtu;
+export async function vejdeSeDoKvoty(d: Pick<typeof db, "execute">, userId: string, uvolni: string[] = [], novaProfilova?: number): Promise<boolean> {
+  return (await obsazeno(d, userId, uvolni, novaProfilova)) <= KVOTY.fotekBajtu;
 }
 
 export const CHYBA_MISTO = "Místo pro fotky je plné (200 MB). Smažte prosím nějaké recepty s fotkou.";
@@ -81,8 +82,8 @@ export async function kontrolaNovehoReceptu(userId: string): Promise<NextRespons
 }
 
 /** Nahrání fotky: kvóta místa a limit 30 / h. Vrací odpověď s chybou, nebo null (smí). */
-export async function kontrolaFotky(userId: string, uvolni: string[] = []): Promise<NextResponse | null> {
-  if (!(await smiDalsiFotku(userId, uvolni))) {
+export async function kontrolaFotky(userId: string, uvolni: string[] = [], novaProfilova?: number): Promise<NextResponse | null> {
+  if (!(await smiDalsiFotku(userId, uvolni, novaProfilova))) {
     return odpovedKvota(CHYBA_MISTO);
   }
   if (!povolit(`fotka:${userId}`, LIMITY.fotka)) {

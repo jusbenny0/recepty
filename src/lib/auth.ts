@@ -1,4 +1,5 @@
 import { platneJmeno } from "./jmeno";
+import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
@@ -6,6 +7,7 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { zarizeni, zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import * as schema from "@/db/schema";
@@ -82,7 +84,7 @@ export const auth = betterAuth({
     disableSignUp: !registraceOtevrena(),
     requireEmailVerification: true,
     // Platí pro nová hesla (reset, změna); stávající kratší hesla dál fungují, přihlášení délku nekontroluje.
-    minPasswordLength: 8,
+    minPasswordLength: MIN_DELKA_HESLA,
     autoSignIn: false,
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 60 * 60,
@@ -177,7 +179,6 @@ export const auth = betterAuth({
             [name, username, displayUsername].some(value => value !== undefined && !platneJmeno(value))) {
           throw new APIError("BAD_REQUEST", { code: "JMENO_NEPLATNE", message: "Zadejte jméno do 60 znaků bez adres a odkazů." });
         }
-        return;
       }
       // Přihlášení po 5 chybách chce captchu, ale jen když Turnstile je (bez klíčů by ji nikdo nevyplnil).
       if ((PRIHLASENI.has(ctx.path) || OVERENI_KODU.has(ctx.path)) && ctx.request) {
@@ -198,6 +199,15 @@ export const auth = betterAuth({
       }
       if (ctx.path === "/change-password") {
         return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+      }
+      // Obecná aktualizace profilu nesmí obejít kontrolu jména ani nahrání fotky.
+      if (ctx.path === "/update-user" && ctx.body) {
+        if (["image", "username", "displayUsername"].some(key => key in ctx.body)) {
+          throw new APIError("BAD_REQUEST", { message: "Použijte nastavení profilu." });
+        }
+        if ("name" in ctx.body && !zobrazovaneJmeno(ctx.body.name)) {
+          throw new APIError("BAD_REQUEST", { message: "Zkontrolujte jméno." });
+        }
       }
       // Změna e-mailu: nejvýš 5 / den / účet (kap. 5.2).
       if (ctx.path === "/change-email") {
@@ -243,7 +253,19 @@ export const auth = betterAuth({
       }
     }),
   },
+  verification: {
+    additionalFields: { deviceLabel: { type: "string", required: false, input: false, returned: false } },
+  },
   databaseHooks: {
+    verification: {
+      create: {
+        before: async (data, ctx) => {
+          if (!data.identifier.startsWith("trust-device-")) return;
+          const agent = ctx?.headers?.get("user-agent") ?? ctx?.request?.headers.get("user-agent");
+          return { data: { deviceLabel: zarizeni(agent ?? null) } };
+        },
+      },
+    },
     session: {
       create: {
         // /verify-email je mimo přihlašovací hook pluginu. Adresa je v tu chvíli už

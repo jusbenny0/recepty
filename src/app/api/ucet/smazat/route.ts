@@ -7,8 +7,7 @@
  * by zůstaly bez autora, skupiny bez vlastníka).
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { pool } from "@/db";
-import { auth } from "@/lib/auth";
+import { hesloSedi } from "@/lib/overit-heslo";
 import { NO_STORE, apiError, jsonBody, requireApiUser, skupinaErrorResponse } from "@/lib/appka-api";
 import { LIMITY, povolit } from "@/lib/limit";
 import { deleteAccountWithRecipes, nahledSmazaniUctu } from "@/lib/ucet-smazani";
@@ -21,18 +20,6 @@ export async function GET() {
   } catch (err) {
     return skupinaErrorResponse(err, "GET /api/ucet/smazat");
   }
-}
-
-async function hesloSedi(userId: string, heslo: string): Promise<boolean> {
-  const ctx = await auth.$context;
-  if (heslo.length > ctx.password.config.maxPasswordLength) return false;
-  const r = await pool.query<{ password: string | null }>(
-    `SELECT password FROM account WHERE user_id = $1 AND provider_id = 'credential' LIMIT 1`,
-    [userId]
-  );
-  const hash = r.rows[0]?.password;
-  if (!hash) return false;
-  return ctx.password.verify({ hash, password: heslo });
 }
 
 export async function POST(request: NextRequest) {

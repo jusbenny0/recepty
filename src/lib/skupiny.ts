@@ -574,7 +574,7 @@ export async function acceptInvite(
       throw new SkupinaChyba(403, "jiny_email", "Tato pozvánka je pro jinou e-mailovou adresu. Přihlaste se účtem, na který přišla, nebo požádejte o novou.");
     }
     if (!user.emailVerified) {
-      throw new SkupinaChyba(403, "neovereny_email", "Nejdřív potvrďte e-mail u svého účtu (Můj účet).");
+      throw new SkupinaChyba(403, "neovereny_email", "Nejdřív potvrďte e-mail v nastavení.");
     }
     await c.query(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, $3)`, [inv.group_id, user.id, inv.role]);
     await c.query(`UPDATE group_invites SET uses = uses + 1 WHERE id = $1`, [inv.id]);

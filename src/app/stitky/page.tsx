@@ -27,7 +27,7 @@ export default async function TagsPage({ searchParams }: {searchParams: Promise<
   return (
     <div className="min-h-screen bg-paper">
       <Navbar phone={selected ? "none" : "bar"} showAddButton={false} user={session.user} />
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+      <main className="mx-auto w-full max-w-[1200px] space-y-5 px-4 py-6 sm:px-5 lg:px-10 lg:py-10">
         {selected ? <>
           <Link className="inline-flex min-h-11 items-center font-semibold text-green" href={`/stitky?owner=${encodeURIComponent(owner)}`}>Zpět na štítky</Link>
           <TagDetail key={selected.id} owner={owner} tag={selected} recipes={recipes} tags={tags}/>

@@ -19,6 +19,10 @@ const VYCHOZI_OD = "Receptář <no-reply@send.bmq.cz>";
 const VYCHOZI_ODPOVED = "adam@bmq.cz";
 const TIMEOUT_MS = 10_000;
 
+export function kontaktProOdpoved() {
+  return process.env.EMAIL_REPLY_TO?.trim() || VYCHOZI_ODPOVED;
+}
+
 const jeProdukce = () => process.env.NODE_ENV === "production";
 
 /** Adresa, na kterou se nic neposílá: bez @, nebo v doméně `.local` (např. `jmeno@recepty.local`). */
@@ -102,7 +106,7 @@ async function odesli(zprava: EmailZprava, { fetchImpl, userId }: MoznostiOdesla
         subject: zprava.subject,
         html: zprava.html,
         text: zprava.text,
-        reply_to: process.env.EMAIL_REPLY_TO?.trim() || VYCHOZI_ODPOVED,
+        reply_to: kontaktProOdpoved(),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

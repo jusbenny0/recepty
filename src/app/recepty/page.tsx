@@ -1,3 +1,4 @@
+import { nastaveniUctu } from "@/lib/nastaveni";
 import { redirect } from "next/navigation";
 import { PravniOdkazy } from "@/components/PravniOdkazy";
 import { Navbar, RecipeTagProvider } from "@/components/Navbar";
@@ -77,8 +78,8 @@ export default async function RecipesPage() {
   // D5: filtr „ze skupin“ nese název jediné skupiny (Rodina), při víc skupinách obecně „Skupiny“
   const myGroups = await groupChoicesFor(session.user.id);
   const groupFilterLabel = myGroups.length === 1 ? myGroups[0].name : "Skupiny";
-  const [sections, tags, choices] = await Promise.all([
-    visibleSections(session.user.id), listTags(session.user), tagChoices(session.user),
+  const [sections, tags, choices, prefs] = await Promise.all([
+    visibleSections(session.user.id), listTags(session.user), tagChoices(session.user), nastaveniUctu(session.user.id),
   ]);
   const sidebarRecipes = recipeList.map((r) => ({
     id: r.id,
@@ -95,6 +96,7 @@ export default async function RecipesPage() {
       <Navbar showAddButton={true} user={session.user} sidebarRecipes={sidebarRecipes} groupFilterLabel={groupFilterLabel} showRandom={false} phone="bar" />
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-6 pt-0 sm:px-5 sm:py-6 lg:px-10 lg:py-10">
         <RecipeGrid
+          timerSound={prefs.timer_sound}
           sections={sections}
           tags={tags}
           choices={choices}

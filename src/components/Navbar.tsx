@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState } from "react";
 import { tagLabel } from "@/lib/tag-labels";
-import { CookingPot, Plus, LogOut, Shield, Dices, Tags, UserRound } from "lucide-react";
+import { CookingPot, Plus, Dices, Tags } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
 import { TabBar } from "@/components/ios/TabBar";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
 import { hasVisibleRecipes } from "@/app/actions/recipes";
-import { odhlasit } from "@/lib/odhlaseni";
+import { NabidkaUctu } from "@/components/nastaveni/NabidkaUctu";
 
 // Na seznamu losujeme jen z receptů pod právě vybraným štítkem.
 export const RecipeTagContext = createContext<[string | null, React.Dispatch<React.SetStateAction<string | null>>] | null>(null);
@@ -89,14 +89,6 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
     setSidebarOpen(true);
   }, [hasContents]);
 
-  const handleSignOut = async () => {
-    try {
-      await odhlasit();
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   const logoClassName =
     "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-semibold text-ink transition-opacity hover:opacity-80 sm:text-xl";
 
@@ -155,22 +147,6 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                   <span className="max-lg:hidden">Náhodný recept</span>
                 </a>
 
-                {user.isAdmin && (
-                  <Link href="/admin" className={cn(navActionClassName, "relative")}>
-                    <Shield className="h-5 w-5 shrink-0" />
-                    <span>Správa</span>
-                    {resetRequests > 0 && (
-                      <span
-                        className="nums absolute right-0 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-sm bg-green px-1 text-[13px] font-semibold leading-none text-white sm:static sm:ml-0.5"
-                        title="Žádosti o nové heslo"
-                      >
-                        {resetRequests}
-                        <span className="sr-only">{resetRequests === 1 ? " žádost" : resetRequests <= 4 ? " žádosti" : " žádostí"} o nové heslo</span>
-                      </span>
-                    )}
-                  </Link>
-                )}
-
                 <Link href="/recepty/novy" className={cn(buttonVariants(), "gap-1.5 px-3 sm:px-5 lg:px-3 xl:px-5", !showAddButton && "max-lg:hidden")}>
                   <Plus className="h-5 w-5 stroke-[2.5]" />
                   <span className="hidden sm:inline">Přidat recept</span>
@@ -179,16 +155,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                 <Link href="/skupiny" className={cn(navActionClassName, "max-lg:hidden")}>Skupiny</Link>
 
                 <Link href="/stitky" className={navActionClassName}><Tags className="size-5 shrink-0" aria-hidden/>Štítky</Link>
-                <Link href="/ucet" className={navActionClassName} title="Můj účet">
-                  <UserRound className="h-5 w-5 shrink-0" />
-                  <span>Účet</span>
-                </Link>
-
-                {/* Na úzkém mobilu se do lišty nevejde i Účet; Odhlásit je tam na stránce Můj účet. */}
-                <button type="button" onClick={handleSignOut} className={cn(navActionClassName, "max-sm:hidden lg:hidden")}>
-                  <LogOut className="h-5 w-5 shrink-0" />
-                  <span>Odhlásit</span>
-                </button>
+                <NabidkaUctu user={user} zadosti={resetRequests} />
               </>
             ) : (
               <Link href="/login">
