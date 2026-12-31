@@ -21,13 +21,30 @@ export function chceCaptchu(identifikator: string | null, ip: string | null, now
   return false;
 }
 
+// Odmítnutý pokus se nezapočte, takže neprodlužuje čekání.
+const dvojice = { max: 10, oknoMs: 15 * 60_000 };
+const ucet = { max: 30, oknoMs: 15 * 60_000 };
+const klicDvojice = (id: string, ip: string | null) => JSON.stringify([klicId(id), ip]);
+
+export function smiPrihlaseni(id: string | null, ip: string | null, now = Date.now()) {
+  return !id || (zbyva(klicDvojice(id, ip), dvojice, now) && zbyva(klicId(id) + ":ucet", ucet, now));
+}
+
 export function zaznamenejChybu(identifikator: string | null, ip: string | null, now = Date.now()): void {
-  if (identifikator) povolit(klicId(identifikator), CHYB_DO_CAPTCHY, now);
+  if (identifikator) {
+    povolit(klicDvojice(identifikator, ip), dvojice, now);
+    povolit(klicId(identifikator) + ":ucet", ucet, now);
+    povolit(klicId(identifikator), CHYB_DO_CAPTCHY, now);
+  }
   if (ip) povolit(klicIp(ip), CHYB_DO_CAPTCHY, now);
 }
 
 /** Úspěšné přihlášení: počítadlo identifikátoru se vynuluje (IP ne, aby se nedalo „čistit“ vlastním účtem). */
-export function zaznamenejUspech(identifikator: string | null): void {
+export function zaznamenejUspech(identifikator: string | null, ip: string | null = null): void {
+  if (identifikator) {
+    vynuluj(klicDvojice(identifikator, ip));
+    vynuluj(klicId(identifikator) + ":ucet");
+  }
   if (identifikator) vynuluj(klicId(identifikator));
 }
 

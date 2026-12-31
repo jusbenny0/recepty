@@ -15,7 +15,7 @@ import * as sablony from "@/lib/email-sablony";
 import { eq } from "drizzle-orm";
 import { registraceOtevrena } from "@/lib/registrace";
 import { overTurnstile, siteverifyOverride, turnstileZapnuty } from "@/lib/turnstile";
-import { CHYB_DO_CAPTCHY, chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
+import { CHYB_DO_CAPTCHY, smiPrihlaseni, chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
 import { LIMITY, povolit } from "@/lib/limit";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 
@@ -177,9 +177,12 @@ export const auth = betterAuth({
         return;
       }
       // Přihlášení po 5 chybách chce captchu, ale jen když Turnstile je (bez klíčů by ji nikdo nevyplnil).
-      if ((PRIHLASENI.has(ctx.path) || OVERENI_KODU.has(ctx.path)) && sTurnstile && ctx.request) {
+      if ((PRIHLASENI.has(ctx.path) || OVERENI_KODU.has(ctx.path)) && ctx.request) {
         const ip = clientIpFromHeaders(ctx.request.headers);
-        if (chceCaptchu(identifikatorPrihlaseni(ctx.body), ip)) {
+        if (PRIHLASENI.has(ctx.path) && !smiPrihlaseni(identifikatorPrihlaseni(ctx.body), ip)) {
+          throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho chybných přihlášení. Zkuste to za 15 minut." });
+        }
+        if (sTurnstile && chceCaptchu(identifikatorPrihlaseni(ctx.body), ip)) {
           const token = ctx.request.headers.get("x-captcha-response");
           if (!(await overTurnstile(token, ip))) {
             throw new APIError("FORBIDDEN", {
@@ -233,7 +236,7 @@ export const auth = betterAuth({
           zaznamenejChybu(ident, clientIpFromHeaders(ctx.request.headers));
         }
       } else if (vysledek) {
-        zaznamenejUspech(ident);
+        zaznamenejUspech(ident, clientIpFromHeaders(ctx.request.headers));
       }
     }),
   },
