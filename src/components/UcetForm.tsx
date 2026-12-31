@@ -14,6 +14,7 @@ import { PravniOdkazy } from "@/components/PravniOdkazy";
 const MIN_DELKA_HESLA = 8;
 
 interface UcetFormProps {
+  dvoufazove: React.ReactNode;
   jmeno: string;
   prihlasovaciJmeno: string | null;
   /** Skutečný e-mail účtu, null = žádný (jen vymyšlený @recepty.local). */
@@ -36,7 +37,7 @@ function Hlaska({ text }: { text: string }) {
   );
 }
 
-export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute, skupiny }: UcetFormProps) {
+export function UcetForm({ dvoufazove, jmeno, prihlasovaciJmeno, email, emailyZapnute, skupiny }: UcetFormProps) {
   return (
     <>
       <section className={kartaClass} aria-labelledby="ucet-prihlaseni">
@@ -60,6 +61,7 @@ export function UcetForm({ jmeno, prihlasovaciJmeno, email, emailyZapnute, skupi
       <SkupinySekce skupiny={skupiny} />
       <EmailSekce email={email} emailyZapnute={emailyZapnute} />
       <HesloSekce />
+      {dvoufazove}
       <OdhlasitSekce />
       <DataSekce />
       <SmazatUcetSekce />

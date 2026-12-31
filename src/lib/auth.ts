@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { db } from "@/db";
+import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
 import * as schema from "@/db/schema";
 import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@/lib/auth-origins";
 import { CLIENT_IP_HEADERS } from "@/lib/client-ip";
@@ -13,12 +15,13 @@ import * as sablony from "@/lib/email-sablony";
 import { eq } from "drizzle-orm";
 import { registraceOtevrena } from "@/lib/registrace";
 import { overTurnstile, siteverifyOverride, turnstileZapnuty } from "@/lib/turnstile";
-import { chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
+import { CHYB_DO_CAPTCHY, chceCaptchu, identifikatorPrihlaseni, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
 import { LIMITY, povolit } from "@/lib/limit";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 
 /** Přihlášení, u kterých se počítají chyby a po 5 chybách chce captcha (kap. 5.1). */
 const PRIHLASENI = new Set(["/sign-in/username", "/sign-in/email"]);
+const OVERENI_KODU = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 
 /** Turnstile se čte při startu (jako vypínač registrace): klíče do .env → restart služby. */
 const sTurnstile = turnstileZapnuty();
@@ -69,6 +72,7 @@ export const auth = betterAuth({
       session: schema.session,
       account: schema.account,
       verification: schema.verification,
+      twoFactor: schema.twoFactor,
     },
   }),
   emailAndPassword: {
@@ -90,6 +94,7 @@ export const auth = betterAuth({
     },
     // Po resetu odkazem: žádná vynucená změna hesla a žádost správci (pokud byla) je vyřízená.
     onPasswordReset: async ({ user }) => {
+      await zrusDuveruAVyzvy(user.id);
       await db
         .update(schema.user)
         .set({ mustChangePassword: false, passwordResetRequestedAt: null, updatedAt: new Date() })
@@ -121,6 +126,17 @@ export const auth = betterAuth({
       usernameValidator: (u) => /^[\p{L}\p{N}_.\s-]+$/u.test(u),
       usernameNormalization: (u) => u.trim().toLowerCase(),
       displayUsernameNormalization: (u) => u.trim(),
+    }),
+    // Před bearer: při výzvě ke kódu plugin zruší prozatímní relaci i cookie,
+    // takže bearer už nemá z čeho vystavit set-auth-token.
+    twoFactor({
+      issuer: "Receptář",
+      backupCodeOptions: { amount: 10, storeBackupCodes: "encrypted" },
+      trustDeviceMaxAge: 30 * 24 * 60 * 60,
+      accountLockout: {
+        maxFailedAttempts: CHYB_DO_CAPTCHY.max,
+        durationSeconds: CHYB_DO_CAPTCHY.oknoMs / 1000,
+      },
     }),
     // Mobilní appka: přihlášení tokenem v hlavičce Authorization (token z hlavičky set-auth-token).
     // requireSignature: nepodepsaný token se odmítne (jinak by si ho plugin podepsal sám).
@@ -161,7 +177,7 @@ export const auth = betterAuth({
         return;
       }
       // Přihlášení po 5 chybách chce captchu, ale jen když Turnstile je (bez klíčů by ji nikdo nevyplnil).
-      if (PRIHLASENI.has(ctx.path) && sTurnstile && ctx.request) {
+      if ((PRIHLASENI.has(ctx.path) || OVERENI_KODU.has(ctx.path)) && sTurnstile && ctx.request) {
         const ip = clientIpFromHeaders(ctx.request.headers);
         if (chceCaptchu(identifikatorPrihlaseni(ctx.body), ip)) {
           const token = ctx.request.headers.get("x-captcha-response");
@@ -183,7 +199,19 @@ export const auth = betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
-      if (!PRIHLASENI.has(ctx.path) || !ctx.request) return;
+      if (ctx.path === "/change-password" && ctx.context.session && ctx.context.returned && !isAPIError(ctx.context.returned)) {
+        await zrusDuveruAVyzvy(ctx.context.session.user.id);
+      }
+      // Při zapnutí a vypnutí plugin vymění aktuální relaci. Přihlášení kódem
+      // nemá původní relaci, opakované vypnutí nemění stav.
+      const pred = ctx.context.session?.user;
+      const po = ctx.context.newSession?.user;
+      if ((ctx.path === "/two-factor/verify-totp" || ctx.path === "/two-factor/disable") &&
+          pred && po && pred.id === po.id && pred.twoFactorEnabled !== po.twoFactorEnabled && !isAPIError(ctx.context.returned)) {
+        await zrusDuveruAVyzvy(po.id);
+        await posliEmail(sablony.dvoufazove(po.email, po.twoFactorEnabled ? "zapnuto" : "vypnuto"), { userId: po.id });
+      }
+      if ((!PRIHLASENI.has(ctx.path) && !OVERENI_KODU.has(ctx.path)) || !ctx.request) return;
       const ident = identifikatorPrihlaseni(ctx.body);
       const vysledek = ctx.context.returned;
       if (isAPIError(vysledek)) {
@@ -198,6 +226,19 @@ export const auth = betterAuth({
     }),
   },
   databaseHooks: {
+    session: {
+      create: {
+        // /verify-email je mimo přihlašovací hook pluginu. Adresa je v tu chvíli už
+        // ověřená, ale samotný odkaz nesmí přihlásit účet s druhým faktorem.
+        before: async (data, ctx) => {
+          if (ctx?.path !== "/verify-email") return;
+          const user = await ctx.context.internalAdapter.findUserById(data.userId);
+          if (user && "twoFactorEnabled" in user && user.twoFactorEnabled) {
+            throw ctx.redirect("/overeno");
+          }
+        },
+      },
+    },
     user: {
       create: {
         // Účet z registrace: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno,

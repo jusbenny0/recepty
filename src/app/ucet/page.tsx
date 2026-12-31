@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { Navbar } from "@/components/Navbar";
+import { Dvoufazove } from "@/components/Dvoufazove";
+import { turnstileSiteKey, turnstileZapnuty } from "@/lib/turnstile";
 import { UcetForm } from "@/components/UcetForm";
 import { getSessionAccess } from "@/lib/auth-access";
 import { emailyZapnute, maSkutecnyEmail } from "@/lib/email";
@@ -26,6 +28,7 @@ export default async function UcetPage() {
       displayUsername: userTable.displayUsername,
       name: userTable.name,
       email: userTable.email,
+      twoFactorEnabled: userTable.twoFactorEnabled,
     })
     .from(userTable)
     .where(eq(userTable.id, session.user.id))
@@ -40,6 +43,7 @@ export default async function UcetPage() {
           Můj účet
         </h1>
         <UcetForm
+          dvoufazove={<Dvoufazove zapnuto={u.twoFactorEnabled} siteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />}
           jmeno={u.displayUsername || u.username || u.name}
           prihlasovaciJmeno={u.username}
           email={maSkutecnyEmail(u.email) ? u.email : null}
