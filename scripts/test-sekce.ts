@@ -143,7 +143,7 @@ async function integration() {
     const stored = (await pool.query("SELECT * FROM collection_invites WHERE id = $1", [invite.id])).rows[0];
     check("jen otisk", stored.token_hash === hashToken(invite.token) && !JSON.stringify(stored).includes(invite.token));
     const anon = await fetch(base + invite.path, { redirect: "manual" });
-    check("pozvánka vede na přihlášení s návratem", anon.status === 307 && new URL(anon.headers.get("location")!).searchParams.get("navrat") === invite.path);
+    check("pozvánka vede na přihlášení s návratem", anon.status === 307 && new URL(anon.headers.get("location")!, base).searchParams.get("navrat") === invite.path);
     check("náhled nemění přístup", (await host(invite.path)).ok && (await host(folder)).status === 404);
     check("přijetí", (await invite.accept(host)).ok);
     check("počet hostů", (await list()).find(t=>t.id===tag)?.guests===1);
