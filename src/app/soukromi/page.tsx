@@ -135,7 +135,7 @@ export default function SoukromiPage() {
 
       <Oddil id="smazani" nadpis="Co se stane, když účet smažete">
         <p>
-          Účet smažete sami v sekci <Link href="/ucet">Můj účet</Link>. Natrvalo se smažou vaše soukromé recepty (i v Koši) a jejich fotky,
+          Účet smažete sami v sekci <Link href="/nastaveni/data">Soukromí a data</Link>. Natrvalo se smažou vaše soukromé recepty (i v Koši) a jejich fotky,
           oblíbené recepty, záznamy o vaření, členství ve skupinách a všechna přihlášení na všech zařízeních.
         </p>
         <p>

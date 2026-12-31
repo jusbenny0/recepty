@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { OvereniKodu } from "@/components/OvereniKodu";
@@ -16,6 +17,7 @@ type Krok =
   | { typ: "kody"; kody: string[] };
 
 export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: string | null }) {
+  const router = useRouter();
   const [aktivni, setAktivni] = useState(zapnuto);
   const [krok, setKrok] = useState<Krok>({ typ: "prehled" });
   const [ceka, setCeka] = useState(false);
@@ -55,6 +57,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
         const { error } = await faktor.disable({ password });
         if (error) return neuspech(error);
         setAktivni(false);
+        router.refresh();
         prehled();
       }
     } catch {
@@ -65,8 +68,8 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
   }
 
   return (
-    <section className="mt-6 space-y-4 rounded-sm border border-rule bg-wash p-5 text-ink sm:p-6" aria-labelledby="dve-faze">
-      <h2 id="dve-faze" className="font-heading text-xl font-semibold">Dvoufázové přihlášení</h2>
+    <section className="scroll-mt-24 space-y-4 rounded-sm bg-wash p-4 text-ink max-sm:rounded-xl sm:border sm:border-rule lg:p-6" aria-labelledby="dve-faze">
+      <h2 id="dve-faze" className="scroll-mt-24 font-heading text-xl font-semibold">Dvoufázové přihlášení</h2>
       {krok.typ === "prehled" && (
         <>
           <p role="status" className="text-ink-2">
@@ -112,6 +115,7 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
           <p>Klíč pro ruční zadání <code className="block select-all break-all">{krok.klic}</code></p>
           <OvereniKodu nastaveni siteKey={siteKey} zpet={prehled} hotovo={() => {
             setAktivni(true);
+            router.refresh();
             setKrok({ typ: "kody", kody: krok.kody });
           }} />
         </>

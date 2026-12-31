@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CookingPot, Plus, LogOut, Shield, Dices, UserRound } from "lucide-react";
+import { CookingPot, Plus, Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarDrawer, SidebarRecipe } from "@/components/recipe/SidebarDrawer";
 import { cn } from "@/lib/utils";
 import { TabBar } from "@/components/ios/TabBar";
 import { getPasswordResetRequestCount } from "@/app/actions/users";
 import { hasVisibleRecipes } from "@/app/actions/recipes";
-import { odhlasit } from "@/lib/odhlaseni";
+import { NabidkaUctu } from "@/components/nastaveni/NabidkaUctu";
 
 export interface NavbarUser {
   username?: string | null;
@@ -79,14 +79,6 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
     setSidebarOpen(true);
   }, [hasContents]);
 
-  const handleSignOut = async () => {
-    try {
-      await odhlasit();
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   const logoClassName =
     "flex min-h-[44px] items-center gap-2.5 font-heading text-lg font-semibold text-ink transition-opacity hover:opacity-80 sm:text-xl";
 
@@ -142,22 +134,6 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                   </a>
                 )}
 
-                {user.isAdmin && (
-                  <Link href="/admin" className={cn(navActionClassName, "relative")}>
-                    <Shield className="h-5 w-5 shrink-0" />
-                    <span>Správa</span>
-                    {resetRequests > 0 && (
-                      <span
-                        className="nums absolute right-0 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-sm bg-green px-1 text-[13px] font-semibold leading-none text-white sm:static sm:ml-0.5"
-                        title="Žádosti o nové heslo"
-                      >
-                        {resetRequests}
-                        <span className="sr-only">{resetRequests === 1 ? " žádost" : resetRequests <= 4 ? " žádosti" : " žádostí"} o nové heslo</span>
-                      </span>
-                    )}
-                  </Link>
-                )}
-
                 {showAddButton && (
                   <Link href="/recepty/novy">
                     <Button size="default" className="gap-1.5 px-3 sm:px-5">
@@ -169,16 +145,7 @@ export function Navbar({ showAddButton = true, user, sidebarRecipes, groupFilter
                 )}
 
                 <Link href="/stitky" className={navActionClassName}>Štítky</Link>
-                <Link href="/ucet" className={navActionClassName} title="Můj účet">
-                  <UserRound className="h-5 w-5 shrink-0" />
-                  <span>Účet</span>
-                </Link>
-
-                {/* Na úzkém mobilu se do lišty nevejde i Účet; Odhlásit je tam na stránce Můj účet. */}
-                <button type="button" onClick={handleSignOut} className={cn(navActionClassName, "max-sm:hidden")}>
-                  <LogOut className="h-5 w-5 shrink-0" />
-                  <span>Odhlásit</span>
-                </button>
+                <NabidkaUctu user={user} zadosti={resetRequests} />
               </>
             ) : (
               <Link href="/login">

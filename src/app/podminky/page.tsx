@@ -111,7 +111,7 @@ export default function PodminkyPage() {
 
       <Oddil id="zruseni" nadpis="Zrušení účtu">
         <p>
-          Účet můžete kdykoli smazat v sekci <Link href="/ucet">Můj účet</Link>. Předtím si můžete stáhnout svá data. Co se při smazání
+          Účet můžete kdykoli smazat v sekci <Link href="/nastaveni/data">Soukromí a data</Link>. Předtím si můžete stáhnout svá data. Co se při smazání
           stane, popisuje stránka <Link href="/soukromi#smazani">Ochrana soukromí</Link>. Neaktivní účty sami nemažeme.
         </p>
       </Oddil>

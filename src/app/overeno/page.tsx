@@ -41,8 +41,8 @@ export default async function OverenoPage({
                 : "Požádejte o nový odkaz."}
             </p>
           </div>
-          <Link href={zmena ? "/ucet" : "/login"} className={buttonVariants({ className: "w-full" })}>
-            {zmena ? "Přejít na Můj účet" : "Přejít na přihlášení"}
+          <Link href={zmena ? "/nastaveni/zabezpeceni" : "/login"} className={buttonVariants({ className: "w-full" })}>
+            {zmena ? "Přejít do nastavení" : "Přejít na přihlášení"}
           </Link>
         </div>
       </AuthKarta>

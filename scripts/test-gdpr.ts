@@ -437,8 +437,9 @@ async function testStranky() {
   const ck = await cookieLogin(u);
   const novy = await call({ cookie: ck }, "GET", "/recepty/novy");
   check("formulář receptu: věta o právech k fotce", novy.text.includes("Nahráním potvrzujete, že k fotce máte práva."));
-  const ucet = await call({ cookie: ck }, "GET", "/ucet");
-  check("Můj účet: Stáhnout moje data, Smazat účet, odkazy", ["Stáhnout moje data", "Smazat účet", 'href="/podminky"', 'href="/soukromi"'].every((x) => ucet.text.includes(x)));
+  const ucet = await call({ cookie: ck }, "GET", "/nastaveni/data");
+  eq("Soukromí a data", ucet.status, 200);
+  check("Soukromí a data: Stáhnout moje data, Smazat účet, odkazy", ["Stáhnout moje data", "Smazat účet", 'href="/podminky"', 'href="/soukromi"'].every((x) => ucet.text.includes(x)));
 }
 
 async function main() {
