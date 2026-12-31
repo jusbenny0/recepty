@@ -15,6 +15,7 @@ run "seed: kontrola bez DB" npx tsx scripts/seed-obedy.ts
 run "seed: zápis" "${NODE[@]}" scripts/seed-obedy.ts --zapsat --vlastnik "${ADMIN_USERNAME:-admin}"
 run "test-decisions" "${NODE[@]}" scripts/test-decisions.ts
 run "test-decisions (TZ=UTC)" env TZ=UTC "${NODE[@]}" scripts/test-decisions.ts
+run "test-nastaveni-hodnoty" node --import tsx scripts/test-nastaveni-hodnoty.ts
 run "test-ingredients" npx tsx scripts/test-ingredients.ts
 run "test-suroviny-kroku" npx tsx scripts/test-suroviny-kroku.ts
 run "test-vazby-kroku" npx tsx scripts/test-vazby-kroku.ts
@@ -43,6 +44,7 @@ run "test-skupiny-pristup (D2)" "${NODE[@]}" scripts/test-skupiny-pristup.ts
 run "test-sekce" "${NODE[@]}" scripts/test-sekce.ts
 run "test-email (D4)" "${NODE[@]}" scripts/test-email.ts
 run "test-dvoufazove" "${NODE[@]}" scripts/test-dvoufazove.ts
+run "test-nastaveni" "${NODE[@]}" scripts/test-nastaveni.ts
 run "test-skupiny (D5)" "${NODE[@]}" scripts/test-skupiny.ts
 run "test-gdpr (D6)" "${NODE[@]}" scripts/test-gdpr.ts
 run "test-registrace vypnuto (D7)" "${NODE[@]}" scripts/test-registrace.ts vypnuto
