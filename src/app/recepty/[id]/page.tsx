@@ -1,3 +1,4 @@
+import { nastaveniUctu } from "@/lib/nastaveni";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/db";
@@ -176,7 +177,8 @@ export default async function RecipeDetailPage({
 
   // Vaření (plán 5.5), můj dnešní záznam „Vařím“ a sdílecí odkaz (5.8)
   const now = new Date();
-  const [cookingMap, todayRes, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
+  const [prefs, cookingMap, todayRes, shareInfo, editors, copiedFrom, myCopyId] = await Promise.all([
+    nastaveniUctu(session.user.id),
     getCookingInfo([id], session.user.id, now),
     pool.query(
       `SELECT id FROM recipe_decisions
@@ -195,6 +197,8 @@ export default async function RecipeDetailPage({
 
   return (
     <RecipeDetailView
+      keepAwake={prefs.keep_awake}
+      timerSound={prefs.timer_sound}
       recipe={{
         ...recipe,
         is_favorite: isFavorite,

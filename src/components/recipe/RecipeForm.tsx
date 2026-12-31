@@ -45,6 +45,7 @@ interface RecipeFormProps {
    */
   groups?: { id: number; name: string }[];
   /** skupina, která je vybraná pro skupinový recept (úpravy: skupina receptu); jinak první z `groups` */
+  defaultServings?: number;
   initialGroupId?: number | null;
 }
 
@@ -75,7 +76,7 @@ const ulozenaFotka = (key: string, id: string = key): PhotoItem => ({
   thumbUrl: getPhotoUrl(key, { thumb: true }),
 });
 
-export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true, groups = [], initialGroupId = null }: RecipeFormProps) {
+export function RecipeForm({ initialData, existingTags = [], canChangeVisibility = true, groups = [], initialGroupId = null, defaultServings = 4 }: RecipeFormProps) {
   const router = useRouter();
   // nový recept po prvním uložení (když se nenahrála některá fotka) se už jen upravuje, nezakládá znovu
   const [savedId, setSavedId] = useState<number | null>(initialData?.id ?? null);
@@ -99,12 +100,14 @@ export function RecipeForm({ initialData, existingTags = [], canChangeVisibility
   const { instructions } = postup;
   const [tags, setTags] = useState<string[]>(() => tagKeys(initialData?.tags));
   const [tagInput, setTagInput] = useState("");
-  const [servings, setServings] = useState<number>(initialData?.servings ?? 4);
+  const [servings, setServings] = useState<number>(initialData?.servings ?? defaultServings);
   const [isFavorite, setIsFavorite] = useState<boolean>(initialData?.is_favorite ?? false);
   const [isPopping, setIsPopping] = useState(false);
   // D2: 'group' (staré 'public' se čte stejně) = členové skupiny autora; bez skupiny jen 'private'
   const [visibility, setVisibility] = useState<"private" | "group">(
-    groups.length > 0 && (initialData?.visibility === "group" || initialData?.visibility === "public") ? "group" : "private"
+    initialData
+      ? groups.length > 0 && (initialData.visibility === "group" || initialData.visibility === "public") ? "group" : "private"
+      : groups.some(g => g.id === initialGroupId) ? "group" : "private"
   );
   // D5: vybraná skupina (jen když je autor ve víc skupinách)
   const [groupId, setGroupId] = useState<number | null>(

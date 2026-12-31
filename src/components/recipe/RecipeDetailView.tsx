@@ -54,6 +54,7 @@ import { surovinyProKroky, vazbyProVariantu, vypisSurovin, type VazbyKroku } fro
 import { Pridame } from "@/components/recipe/Pridame";
 import { cookWrittenText, createCookStarter } from "@/lib/start-cooking";
 import {
+  nastavZvukMinutky,
   startTimer,
   useTimersForRecipe,
   getRemainingMs,
@@ -83,6 +84,8 @@ interface RecipeData {
 }
 
 interface RecipeDetailViewProps {
+  keepAwake?: boolean;
+  timerSound?: boolean;
   recipe: RecipeData;
   /** všechny fotky receptu, hlavní první */
   photos?: RecipePhoto[];
@@ -136,6 +139,8 @@ function pluralizeSteps(n: number): string {
 }
 
 export function RecipeDetailView({
+  keepAwake = true,
+  timerSound = true,
   recipe,
   photos = [],
   notes,
@@ -434,51 +439,40 @@ export function RecipeDetailView({
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Screen Wake Lock API for Cooking Mode with try/catch fallback
+  useEffect(() => nastavZvukMinutky(timerSound), [timerSound]);
+
+  // Po opuštění vaření uvolnit i opožděný výsledek žádosti.
   useEffect(() => {
-    if (!isCookingMode) {
-      return;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let wakeLockSentinel: any = null;
-
-    const requestWakeLock = async () => {
+    if (!isCookingMode || !keepAwake || !navigator.wakeLock?.request) return;
+    let sentinel: WakeLockSentinel | undefined;
+    let konec = false;
+    let ceka = false;
+    async function rozsvitit() {
+      if (document.visibilityState !== "visible" || ceka || (sentinel && !sentinel.released)) return;
+      ceka = true;
       try {
-        if ("wakeLock" in navigator && typeof navigator.wakeLock.request === "function") {
-          wakeLockSentinel = await navigator.wakeLock.request("screen");
-          setWakeLockActive(true);
-
-          wakeLockSentinel.addEventListener("release", () => {
-            setWakeLockActive(false);
-          });
-        } else {
-          console.log("Wake Lock API není v tomto prohlížeči podporováno (tichý fallback).");
-        }
-      } catch (err) {
-        console.warn("Wake Lock požadavek selhal nebo byl odmítnut (tichý fallback):", err);
-        setWakeLockActive(false);
+        const lock = await navigator.wakeLock.request("screen");
+        if (konec) return await lock.release();
+        sentinel = lock;
+        setWakeLockActive(true);
+        lock.addEventListener("release", () => {
+          if (!konec && sentinel === lock) setWakeLockActive(false);
+        });
+      } catch {
+        // Prohlížeč může žádost odmítnout např. při spoření baterie.
+      } finally {
+        ceka = false;
       }
-    };
-
-    requestWakeLock();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && isCookingMode) {
-        requestWakeLock();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    }
+    void rozsvitit();
+    document.addEventListener("visibilitychange", rozsvitit);
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (wakeLockSentinel) {
-        wakeLockSentinel.release().catch(() => {});
-      }
+      konec = true;
+      document.removeEventListener("visibilitychange", rozsvitit);
+      sentinel?.release().catch(() => {});
       setWakeLockActive(false);
     };
-  }, [isCookingMode]);
+  }, [isCookingMode, keepAwake]);
 
   // Keyboard controls for cooking mode (desktop): Esc = exit, Space/ArrowDown = next step, R = reset
   useEffect(() => {
