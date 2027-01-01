@@ -24,7 +24,7 @@ Rodinná kuchařka pro pár lidí, kteří vaří podle stejných receptů. Webo
 | Přihlášení | Better Auth (plugin username, registrace vypnutá) |
 | Fotky | sharp: WebP max 1600 px a náhled 800×600, bez EXIF, uložené na disku |
 
-Vizuální jazyk (paleta, písma, mřížka, komponenty) je popsaný v [`docs/DESIGN.md`](docs/DESIGN.md), produktové problémy a plán v [`docs/PLAN-produkt.md`](docs/PLAN-produkt.md).
+Vizuální jazyk (paleta, písma, mřížka, komponenty) je popsaný v [`docs/DESIGN.md`](docs/DESIGN.md), návrh a stav účtů, skupin a provozu v [`docs/PRODUKCE.md`](docs/PRODUKCE.md).
 
 ### Jak je to postavené
 
@@ -61,6 +61,30 @@ Proměnné prostředí (`.env.example`):
 | `ADMIN_USERNAME`, `ADMIN_INITIAL_PASSWORD` | první účet správce (heslo volitelné, jinak se vygeneruje) |
 
 Kontrola před commitem: `npm run lint` a `npm run build`. Fotky se ukládají do `data/uploads/` (v `.gitignore`).
+
+## Kde co je
+
+| Úkol | Soubory |
+|---|---|
+| Seznam, detail a úprava receptu | `src/app/recepty/`, `src/components/recipe/` |
+| API receptů, validace, kdo smí co | `src/app/api/recipes/`, `src/lib/recipe-input.ts`, `src/lib/recipe-access.ts` |
+| Režim vaření a minutky | `src/components/recipe/RecipeDetailView.tsx`, `src/lib/cooking-text.ts`, `src/lib/timers.ts`, `src/lib/timers-store.ts` |
+| Suroviny, porce, nákupní seznam | `src/lib/ingredients.ts`, `src/lib/ingredient-match.ts`, `src/lib/nakup.ts` |
+| Fotky | `src/lib/photos.ts`, `src/lib/recipe-photos.ts`, `src/app/api/photos/` |
+| Přihlášení, registrace, hesla | `src/proxy.ts`, `src/lib/auth.ts`, `src/lib/registrace.ts` |
+| Skupiny a sekce | `src/lib/skupiny.ts`, `src/lib/sekce.ts`, `src/app/skupiny/`, `src/app/sekce/` |
+| Sdílecí odkazy | `src/lib/shares.ts`, `src/app/s/` |
+| Nastavení účtu | `src/app/nastaveni/`, `src/components/nastaveni/`, `src/lib/nastaveni.ts` |
+| Předplatné | `src/lib/platby.ts`, `src/lib/platby-config.ts`, `src/app/api/platby/` |
+| E-maily | `src/lib/email.ts`, `src/lib/email-sablony.ts` |
+| Schéma a migrace databáze | `src/db/schema.ts`, `src/scripts/` |
+| Nasazení, zálohy, monitoring | `scripts/nasadit.sh`, `deploy/hermes/INSTALACE.md` |
+
+Generované soubory: `src/app/tokens.css` vzniká z `src/lib/design-tokens.ts` (`npm run tokens`, kontrola `npm run tokens:check`), neupravuje se ručně. Ikony aplikace vyrábí `scripts/generate-pwa-icons.ts` z `public/icons/icon.svg`.
+
+### Testy
+
+Testy bez databáze jdou spustit jednotlivě, např. `npx tsx scripts/test-ingredients.ts`. Celá sada `bash scripts/test-all.sh` potřebuje soubor `.env.test` s proměnnými jako `.env` a lokální databázi, jejíž jméno končí `_test`, s tabulkami založenými stejnými kroky jako výše a po `src/scripts/migrate-appka.ts`. Skripty potřebují `curl` a `jq`. Server na portu `TEST_PORT` (výchozí 3011) si sada spouští sama.
 
 ## Stav
 
