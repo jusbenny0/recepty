@@ -56,4 +56,26 @@ assertEqual(secondsOf("Osolíme a podáváme."), [], "text bez času -> prázdn�
 // 11. Zkratka hodiny "h" se nespojí s jiným slovem
 assertEqual(secondsOf("Péct 2 h v troubě."), [7200], "2 h -> 7200 s");
 
+// 12. Jednoduchý zlomek
+assertEqual(secondsOf("Vařte 1/2 hodiny."), [1800], "1/2 hodiny -> 1800 s");
+
+// 13. Smíšený zlomek
+assertEqual(secondsOf("Pečte 1 1/2 hodiny."), [5400], "1 1/2 hodiny -> 5400 s");
+
+// 14. Číslice uvnitř delšího slova ani jednotka jako část delšího slova nejsou čas
+assertEqual(secondsOf("Přidejte 3 minipárky a x2 min."), [], "žádné dílčí shody uvnitř slov");
+
+// 15. Zkratka s tečkou se spotřebuje celá a pozice zůstávají v původním textu
+{
+  const text = "Vařte 1/2 min. dál.";
+  const matches = findDurations(text);
+  assertEqual(matches[0].seconds, 30, "1/2 min. -> 30 s");
+  assertEqual(matches[0].start, 6, "zlomek zachová původní start");
+  assertEqual(matches[0].end, 14, "zkratka s tečkou zachová konec shody");
+  assertEqual(matches[0].label, "1/2 min.", "label obsahuje celou zkratku");
+}
+
+// 16. Rozsah se smíšeným zlomkem zachová pomlčku a použije horní mez
+assertEqual(secondsOf("Vařte 1/2-1 1/2 hodiny."), [5400], "zlomkový rozsah -> horní mez 5400 s");
+
 console.log("\n🎉 Všechny testy findDurations prošly.");

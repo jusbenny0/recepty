@@ -24,17 +24,24 @@ const HOUR_UNITS = "hodin(?:a|y|u|ách)?|hod\\.?|h\\b";
 const MINUTE_UNITS = "minut(?:a|y|u|ách)?|min\\.?";
 const SECOND_UNITS = "sekund(?:a|y|u|ách)?|sek\\.?|s\\b";
 
-// Číslo: celé nebo desetinné s čárkou/tečkou (např. 1, 1,5, 10.5).
-const NUMBER = "\\d+(?:[.,]\\d+)?";
+// Číslo: celé, desetinné nebo zlomek (včetně smíšeného, např. 1 1/2).
+const NUMBER = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)";
 // Rozsah: "10-15" / "10 - 15" / "10–15" (pomlčka nebo en dash).
 const RANGE_SEP = "\\s*(?:-|\\u2013)\\s*";
 
 const DURATION_RE = new RegExp(
-  `(${NUMBER})(?:${RANGE_SEP}(${NUMBER}))?\\s*(${HOUR_UNITS}|${MINUTE_UNITS}|${SECOND_UNITS})`,
+  `(?<![\\p{L}\\p{N}_/])(${NUMBER})(?:${RANGE_SEP}(${NUMBER}))?\\s*(${HOUR_UNITS}|${MINUTE_UNITS}|${SECOND_UNITS})(?![\\p{L}\\p{N}_])`,
   "giu"
 );
 
 function parseNumber(raw: string): number {
+  const fraction = raw.trim().match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/);
+  if (fraction) {
+    const whole = fraction[1] ? Number(fraction[1]) : 0;
+    const numerator = Number(fraction[2]);
+    const denominator = Number(fraction[3]);
+    return denominator === 0 ? Number.NaN : whole + numerator / denominator;
+  }
   return parseFloat(raw.replace(",", "."));
 }
 
