@@ -32,7 +32,7 @@ export function parseIngredientLine(rawLine: string): Ingredient {
 
   // Check if starts with a number or fraction: e.g. "500", "1.5", "1,5", "1/2", "1-2"
   // Also handle connected number and unit like "500g" or "100ml"
-  const amountMatch = line.match(/^(\d+(?:[.,/]\d+)?(?:\s*-\s*\d+)?)\s*(.*)$/);
+  const amountMatch = line.match(/^(\d+(?:\s+\d+\s*\/\s*\d+|[.,/]\d+)?(?:\s*-\s*\d+)?)\s*(.*)$/);
 
   if (amountMatch) {
     const rawAmount = amountMatch[1].trim();

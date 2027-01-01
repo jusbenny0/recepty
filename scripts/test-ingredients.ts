@@ -5,7 +5,7 @@
  */
 import { OBEDY } from "./data/obedy";
 import { STARE_CESKE } from "./data/stare-ceske";
-import { parseIngredientsText, scaleAmount, scaleIngredient, scaleIngredients } from "../src/lib/ingredients";
+import { formatIngredientsToText, parseIngredientsText, scaleAmount, scaleIngredient, scaleIngredients } from "../src/lib/ingredients";
 import {
   canon,
   commonIngredients,
@@ -199,6 +199,12 @@ check("completions z 1 znaku → nic", completions("b", IDX).length === 0);
 console.log(`  common: ${common.map((c) => `${c.label} ${c.count}`).join(", ")}`);
 
 // ── 6. přepočet porcí (F1): nikdy méně, hezká čísla, čárka, skloňování ──
+const mixedFraction = parseIngredientsText("1 1/2 lžičky soli");
+check("smíšený zlomek: správně rozdělená množství, jednotka a název", mixedFraction[0]?.amount === "1 1/2" && mixedFraction[0]?.unit === "lžičky" && mixedFraction[0]?.name === "soli", JSON.stringify(mixedFraction[0]));
+check("smíšený zlomek: roundtrip textu", formatIngredientsToText(mixedFraction) === "1 1/2 lžičky soli", formatIngredientsToText(mixedFraction));
+check("smíšený zlomek: dvojnásobné množství", formatIngredientsToText(scaleIngredients(mixedFraction, 4, 2)) === "3 lžičky soli", formatIngredientsToText(scaleIngredients(mixedFraction, 4, 2)));
+const attachedUnit = parseIngredientsText("500g mouky")[0];
+check("připojená jednotka zůstává rozpoznaná", attachedUnit?.amount === "500" && attachedUnit?.unit === "g" && attachedUnit?.name === "mouky", JSON.stringify(attachedUnit));
 const sc = (line: string, from: number, to: number) => {
   const ing = parseIngredientsText(line)[0];
   const out = scaleIngredients([ing], to, from)[0];
