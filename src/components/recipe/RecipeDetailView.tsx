@@ -187,6 +187,7 @@ export function RecipeDetailView({
   const [isCookingMode, setIsCookingMode] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
+  const previousCookingStep = React.useRef<number | null>(null);
   const [variations, setVariations] = useState(initialVariations);
   const [selectedVariationId, setSelectedVariationId] = useState<number | null>(initialVariationId);
   const [variationHighlight, setVariationHighlight] = useState(false);
@@ -526,13 +527,17 @@ export function RecipeDetailView({
 
   // Scroll the active (keyboard-selected) step into view while cooking
   useEffect(() => {
+    const previousStep = previousCookingStep.current;
+    previousCookingStep.current = isCookingMode ? activeStep : null;
     if (!isCookingMode) return;
     const desktop = window.matchMedia("(min-width: 64rem)").matches;
-    if (!desktop && activeStep <= 0) return;
+    const phone = window.matchMedia("(max-width: 639px)").matches;
+    const returningToFirstStep = activeStep === 0 && (previousStep ?? 0) > 0;
+    if (!desktop && activeStep === 0 && !(phone && returningToFirstStep)) return;
     const el = document.querySelector<HTMLElement>(
       `[data-cooking-step="${Math.min(activeStep, instructionSteps.length - 1)}"]`
     );
-    if (el && window.matchMedia("(max-width: 639px)").matches) {
+    if (el && phone) {
       el.closest("[data-vareni]")?.scrollTo({ top: 0 });
     } else if (el) {
       el.scrollIntoView({
