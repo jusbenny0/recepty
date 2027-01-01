@@ -24,7 +24,7 @@ Rodinná kuchařka pro pár lidí, kteří vaří podle stejných receptů. Webo
 | Přihlášení | Better Auth (plugin username, registrace vypnutá) |
 | Fotky | sharp: WebP max 1600 px a náhled 800×600, bez EXIF, uložené na disku |
 
-Vizuální jazyk (paleta, písma, mřížka, komponenty) je popsaný v [`docs/DESIGN.md`](docs/DESIGN.md), návrh a stav účtů, skupin a provozu v [`docs/PRODUKCE.md`](docs/PRODUKCE.md).
+Vizuální jazyk (paleta, písma, mřížka, komponenty) je popsaný v [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ### Jak je to postavené
 
