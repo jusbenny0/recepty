@@ -22,11 +22,18 @@ function klice(name: string): string[] {
   return parseTerm(name)?.keys ?? [];
 }
 
+function stejnyNazevBezKlice(a: string, b: string): boolean {
+  const normalizuj = (name: string) => name.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("cs-CZ");
+  const na = normalizuj(a);
+  const nb = normalizuj(b);
+  return /[\p{L}\p{N}]/u.test(na) && na === nb;
+}
+
 /** Dvě suroviny jsou stejná věc, když se jejich klíče shodují oběma směry (předpona od 4 znaků platí). */
 export function stejnaSurovina(a: string, b: string): boolean {
   const ka = klice(a);
   const kb = klice(b);
-  if (ka.length === 0 || kb.length === 0) return false;
+  if (ka.length === 0 || kb.length === 0) return ka.length === 0 && kb.length === 0 && stejnyNazevBezKlice(a, b);
   const sa = new Set(ka);
   const sb = new Set(kb);
   return ka.every((k) => keyInRecipe(k, sb)) && kb.every((k) => keyInRecipe(k, sa));
