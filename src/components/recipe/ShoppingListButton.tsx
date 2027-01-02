@@ -8,7 +8,7 @@
  * „Mám doma“ se pamatuje u receptu v localStorage jako názvy surovin a porovnává přes klíče
  * (src/lib/nakup.ts), takže přežije přepočet porcí i variaci se stejnou surovinou.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Printer, Share2, ShoppingBasket, X } from "lucide-react";
 import type { Ingredient } from "@/db/schema";
@@ -47,14 +47,36 @@ export function ShoppingListButton({
   const [doma, setDoma] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const opener = openerRef.current;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+
+      const focusables = dialog.querySelectorAll<HTMLElement>("button:enabled, input:enabled");
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (!dialog.contains(active) || active === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      opener?.focus();
+    };
   }, [open]);
 
   const recept = { title, ingredients, baseServings };
@@ -117,7 +139,7 @@ export function ShoppingListButton({
 
   return (
     <>
-      <ActionRow onClick={otevrit} aria-haspopup="dialog">
+      <ActionRow ref={openerRef} onClick={otevrit} aria-haspopup="dialog">
         <ShoppingBasket />
         <span>Nákupní seznam</span>
       </ActionRow>
@@ -130,6 +152,7 @@ export function ShoppingListButton({
           }}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="nakup-title"
