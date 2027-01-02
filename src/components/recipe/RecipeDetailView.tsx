@@ -1080,7 +1080,7 @@ export function RecipeDetailView({
               )}
               {editors.length > 0 && (
                 <p className="text-base text-ink-3 break-words [overflow-wrap:anywhere]">
-                  Upravují také: {editors.map((e) => e.displayUsername || e.username).filter(Boolean).join(", ")}
+                  Upravují také: {editors.map((e) => e.displayUsername || e.username || e.name).filter(Boolean).join(", ")}
                 </p>
               )}
             </div>

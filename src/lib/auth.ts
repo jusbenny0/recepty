@@ -1,12 +1,16 @@
 import { platneJmeno } from "./jmeno";
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { deleteSessionCookie, expireCookie } from "better-auth/cookies";
+import { generateRandomString } from "better-auth/crypto";
+import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
+import { createHMAC } from "@better-auth/utils/hmac";
 import { zarizeni, zobrazovaneJmeno } from "@/lib/nastaveni-hodnoty";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
@@ -22,13 +26,43 @@ import { CHYB_DO_CAPTCHY, smiPrihlaseni, chceCaptchu, zaznamenejChybu, zaznamene
 import { klicPrihlaseni } from "@/lib/prihlaseni-ucet";
 import { LIMITY, povolit } from "@/lib/limit";
 import { clientIpFromHeaders } from "@/lib/client-ip";
+import { bezpecnyNavrat } from "@/lib/navrat";
+import { cisteJmenoZGooglu, googleOAuthOverride, googleZapnuty, stahniProfilovkuZGooglu } from "@/lib/google";
 
 /** Přihlášení, u kterých se počítají chyby a po 5 chybách chce captcha (kap. 5.1). */
 const PRIHLASENI = new Set(["/sign-in/username", "/sign-in/email"]);
 const OVERENI_KODU = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+const OAUTH_PRIHLASENI = new Set(["/callback/:id", "/sign-in/social"]);
+const TRUST_DEVICE_MAX_AGE = 30 * 24 * 60 * 60;
+const TWO_FACTOR_COOKIE_MAX_AGE = 600;
 
-/** Turnstile se čte při startu (jako vypínač registrace): klíče do .env → restart služby. */
+/** Turnstile i Google se čtou při startu (jako vypínač registrace): klíče do .env → restart služby. */
 const sTurnstile = turnstileZapnuty();
+const sGoogle = googleZapnuty();
+const googleOverride = googleOAuthOverride();
+
+/** URL profilové fotky z Googlu předaná v rámci jednoho požadavku z `mapProfileToUser` do `hooks.after`. */
+const googleFotkyPozadavku = new WeakMap<object, string>();
+/** URL profilové fotky odložená po dobu 2FA výzvy (userId -> { url, expiresAt }). */
+const odlozeneGoogleFotky = new Map<string, { url: string; expiresAt: number }>();
+
+function zapamatujOdlozenouFotku(userId: string, url: string) {
+  const now = Date.now();
+  if (odlozeneGoogleFotky.size > 1000) {
+    for (const [k, v] of odlozeneGoogleFotky) {
+      if (v.expiresAt <= now) odlozeneGoogleFotky.delete(k);
+    }
+    if (odlozeneGoogleFotky.size > 1000) odlozeneGoogleFotky.clear();
+  }
+  odlozeneGoogleFotky.set(userId, { url, expiresAt: now + TWO_FACTOR_COOKIE_MAX_AGE * 1000 });
+}
+
+function vyzvedniOdlozenouFotku(userId: string): string | null {
+  const rec = odlozeneGoogleFotky.get(userId);
+  odlozeneGoogleFotky.delete(userId);
+  if (!rec || rec.expiresAt <= Date.now()) return null;
+  return rec.url;
+}
 
 const baseURL = resolveAuthBaseUrl();
 
@@ -58,10 +92,176 @@ async function relacePozadavku(headers: Headers | undefined): Promise<{ user: { 
 }
 
 /**
+ * Plugin twoFactor v Better Auth 1.7 hlídá jen přihlášení jménem, e-mailem a telefonem.
+ * Pro OAuth (`/callback/:id` a `/sign-in/social`) musíme druhý krok vynutit sami stejně přísně:
+ * při aktivním `twoFactorEnabled` (bez platného `trust_device`) okamžitě smažeme prozatímní relaci i cookie,
+ * vystavíme `two_factor` výzvu a přesměrujeme na zadání kódu.
+ */
+async function vynutDvoufazoveProOAuth(
+  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  googlePictureUrl?: string
+): Promise<{ blokovano: boolean; response?: unknown }> {
+  const data = ctx.context.newSession;
+  if (!data?.user || !("twoFactorEnabled" in data.user) || !data.user.twoFactorEnabled) {
+    return { blokovano: false };
+  }
+
+  const trustCookieMeta = ctx.context.createAuthCookie("trust_device", { maxAge: TRUST_DEVICE_MAX_AGE });
+  const trustCookie = await ctx.getSignedCookie(trustCookieMeta.name, ctx.context.secret);
+  let trusted = false;
+  let oldTrustId: string | null = null;
+  if (trustCookie) {
+    const [hmacToken, trustIdentifier] = trustCookie.split("!");
+    if (hmacToken && trustIdentifier) {
+      const expected = await createHMAC("SHA-256", "base64urlnopad").sign(
+        ctx.context.secret,
+        `${data.user.id}!${trustIdentifier}`
+      );
+      if (hmacToken === expected) {
+        const rec = await ctx.context.internalAdapter.findVerificationValue(trustIdentifier);
+        if (rec && rec.value === data.user.id && rec.expiresAt > new Date()) {
+          trusted = true;
+          oldTrustId = trustIdentifier;
+        }
+      }
+    }
+  }
+
+  if (trusted && oldTrustId) {
+    await ctx.context.internalAdapter.deleteVerificationByIdentifier(oldTrustId);
+    const newTrustId = `trust-device-${generateRandomString(32)}`;
+    const newHmac = await createHMAC("SHA-256", "base64urlnopad").sign(
+      ctx.context.secret,
+      `${data.user.id}!${newTrustId}`
+    );
+    if (
+      await ctx.context.internalAdapter.createVerificationValue({
+        value: data.user.id,
+        identifier: newTrustId,
+        expiresAt: new Date(Date.now() + TRUST_DEVICE_MAX_AGE * 1000),
+      })
+    ) {
+      await ctx.setSignedCookie(
+        trustCookieMeta.name,
+        `${newHmac}!${newTrustId}`,
+        ctx.context.secret,
+        trustCookieMeta.attributes
+      );
+    } else {
+      expireCookie(ctx, trustCookieMeta);
+    }
+    return { blokovano: false };
+  }
+
+  if (trustCookie) {
+    expireCookie(ctx, trustCookieMeta);
+  }
+
+  deleteSessionCookie(ctx, true);
+  await ctx.context.internalAdapter.deleteSession(data.session.token);
+  ctx.context.setNewSession(null);
+
+  const identifier = `2fa-${generateRandomString(20)}`;
+  const expiresAt = new Date(Date.now() + TWO_FACTOR_COOKIE_MAX_AGE * 1000);
+  const created2fa = await ctx.context.internalAdapter.createVerificationValue({
+    value: data.user.id,
+    identifier,
+    expiresAt,
+  });
+  const createdAttempts = created2fa
+    ? await ctx.context.internalAdapter.createVerificationValue({
+        value: "0",
+        identifier: `2fa-attempts-${identifier}`,
+        expiresAt,
+      })
+    : null;
+  if (!created2fa || !createdAttempts) {
+    if (created2fa) await ctx.context.internalAdapter.deleteVerificationByIdentifier(identifier);
+    throw new APIError("INTERNAL_SERVER_ERROR", {
+      code: "FAILED_TO_CREATE_VERIFICATION",
+      message: "Nepodařilo se připravit dvoufázové ověření.",
+    });
+  }
+
+  const twoFactorCookie = ctx.context.createAuthCookie("two_factor", { maxAge: TWO_FACTOR_COOKIE_MAX_AGE });
+  await ctx.setSignedCookie(twoFactorCookie.name, identifier, ctx.context.secret, twoFactorCookie.attributes);
+  if (googlePictureUrl) {
+    zapamatujOdlozenouFotku(data.user.id, googlePictureUrl);
+  }
+
+  if (ctx.path === "/callback/:id") {
+    const puvodniCil = ctx.context.responseHeaders?.get("location");
+    let navrat: string | null = null;
+    if (puvodniCil) {
+      try {
+        const u = new URL(puvodniCil, baseURL);
+        navrat = bezpecnyNavrat(u.pathname + u.search);
+      } catch {
+        navrat = null;
+      }
+    }
+    const cil = new URL("/login", baseURL);
+    cil.searchParams.set("dvoufazove", "1");
+    if (navrat) cil.searchParams.set("navrat", navrat);
+    ctx.setHeader("Location", cil.pathname + cil.search);
+    return { blokovano: true };
+  }
+
+  const tf = await ctx.context.adapter.findOne<{ verified?: boolean }>({
+    model: "twoFactor",
+    where: [{ field: "userId", value: data.user.id }],
+  });
+  return {
+    blokovano: true,
+    response: ctx.json({
+      twoFactorRedirect: true,
+      twoFactorMethods: tf && tf.verified !== false ? ["totp"] : [],
+    }),
+  };
+}
+
+/** Jen pro lokální testy mimo produkci: přesměruje výměnu OAuth kódu Googlu na místní testovací server. */
+const googleTestPlugin: BetterAuthPlugin = {
+  id: "google-test-override",
+  init(ctx) {
+    if (!googleOverride) return;
+    const googleProvider = ctx.socialProviders.find((p) => p.id === "google");
+    if (!googleProvider) return;
+    googleProvider.validateAuthorizationCode = async ({ code, codeVerifier, redirectURI }) => {
+      const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectURI,
+        client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+      });
+      if (codeVerifier) body.set("code_verifier", codeVerifier);
+      const res = await fetch(`${googleOverride}/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body,
+        redirect: "manual",
+      });
+      if (!res.ok) throw new Error(`Token exchange failed: ${res.status}`);
+      const raw = (await res.json()) as Record<string, unknown>;
+      return {
+        tokenType: typeof raw.token_type === "string" ? raw.token_type : undefined,
+        accessToken: typeof raw.access_token === "string" ? raw.access_token : undefined,
+        refreshToken: typeof raw.refresh_token === "string" ? raw.refresh_token : undefined,
+        idToken: typeof raw.id_token === "string" ? raw.id_token : undefined,
+        scopes: typeof raw.scope === "string" ? raw.scope.split(" ").filter(Boolean) : undefined,
+        raw,
+      };
+    };
+  },
+};
+
+/**
  * Better Auth configuration for recepty.
- * Přihlášení jménem (plugin username) i e-mailem. D4: e-maily (src/lib/email.ts), reset hesla odkazem, ověření
- * a změna e-mailu. D7: registrace e-mailem za vypínačem (src/lib/registrace.ts), Turnstile jen s klíči
- * (src/lib/turnstile.ts), captcha u přihlášení až po chybách (src/lib/prihlaseni-limit.ts), limity kap. 5.2.
+ * Přihlášení jménem (plugin username), e-mailem i volitelně přes Google (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET).
+ * D4: e-maily (src/lib/email.ts), reset hesla odkazem, ověření a změna e-mailu.
+ * D7: registrace e-mailem za vypínačem (src/lib/registrace.ts), Turnstile jen s klíči (src/lib/turnstile.ts),
+ * captcha u přihlášení až po chybách (src/lib/prihlaseni-limit.ts), limity kap. 5.2.
  * Role jen isAdmin a mustChangePassword.
  */
 export const auth = betterAuth({
@@ -87,6 +287,44 @@ export const auth = betterAuth({
       twoFactor: schema.twoFactor,
     },
   }),
+  account: {
+    // Tokeny Googlu neukládáme a při běžném přihlášení záznam účtu nepřepisujeme.
+    updateAccountOnSignIn: false,
+    accountLinking: {
+      enabled: true,
+      // Prázdné trustedProviders nutí Better Auth ověřit `emailVerified` od poskytovatele.
+      trustedProviders: [],
+      requireLocalEmailVerified: true,
+      // Připojení Googlu z Nastavení smí propojit i účet založený správcem (`@recepty.local`).
+      allowDifferentEmails: true,
+    },
+  },
+  ...(sGoogle
+    ? {
+        socialProviders: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID!.trim(),
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+            disableDefaultScope: true,
+            scope: ["openid", "email", "profile"],
+            includeGrantedScopes: false,
+            disableSignUp: !registraceOtevrena(),
+            requireEmailVerification: true,
+            ...(googleOverride ? { authorizationEndpoint: `${googleOverride}/auth` } : {}),
+            mapProfileToUser: (profile) => {
+              const endpointCtx = tryGetCurrentAuthEndpointContext();
+              if (endpointCtx?.context && typeof profile.picture === "string") {
+                googleFotkyPozadavku.set(endpointCtx.context, profile.picture);
+              }
+              return {
+                name: cisteJmenoZGooglu(profile.name, profile.email),
+                image: undefined,
+              };
+            },
+          },
+        },
+      }
+    : {}),
   emailAndPassword: {
     enabled: true,
     // D7: otevřená jen s REGISTRACE=zapnuta a funkčními e-maily (src/lib/registrace.ts); čte se při startu.
@@ -147,7 +385,7 @@ export const auth = betterAuth({
     twoFactor({
       issuer: "Receptář",
       backupCodeOptions: { amount: 10, storeBackupCodes: "encrypted" },
-      trustDeviceMaxAge: 30 * 24 * 60 * 60,
+      trustDeviceMaxAge: TRUST_DEVICE_MAX_AGE,
       accountLockout: {
         maxFailedAttempts: CHYB_DO_CAPTCHY.max,
         durationSeconds: CHYB_DO_CAPTCHY.oknoMs / 1000,
@@ -168,6 +406,7 @@ export const auth = betterAuth({
           }),
         ]
       : []),
+    ...(googleOverride ? [googleTestPlugin] : []),
   ],
   // Limity Better Auth platí jen v produkci (výchozí `enabled: isProduction`). D7 (kap. 5.2): registrace 5 / h / IP.
   // Změna e-mailu 5 / den / účet je v hooku níže (limit Better Auth počítá jen podle IP).
@@ -238,14 +477,62 @@ export const auth = betterAuth({
           throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Současné heslo nesedí." });
         }
       }
+      // Odpojení účtu: heslo se tímto endpointem nikdy neodebírá a poslední způsob přihlášení nejde odpojit.
+      if (ctx.path === "/unlink-account") {
+        const session = await relacePozadavku(ctx.headers);
+        if (!session) throw new APIError("UNAUTHORIZED");
+        const accountId = typeof ctx.body?.accountId === "string" ? ctx.body.accountId : "";
+        const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
+        const target = accounts.find((a) => a.id === accountId);
+        if (!target) {
+          throw new APIError("BAD_REQUEST", { code: "ACCOUNT_NOT_FOUND", message: "Účet nebyl nalezen." });
+        }
+        if (target.providerId === "credential") {
+          throw new APIError("BAD_REQUEST", { code: "CANNOT_UNLINK_CREDENTIAL", message: "Přihlášení heslem nejde odpojit." });
+        }
+        const zbyvajici = accounts.filter(
+          (a) => a.id !== accountId && (a.providerId !== "credential" || Boolean(a.password))
+        );
+        if (zbyvajici.length === 0) {
+          throw new APIError("BAD_REQUEST", { code: "FAILED_TO_UNLINK_LAST_ACCOUNT", message: "Poslední způsob přihlášení nejde odpojit." });
+        }
+      }
     }),
     after: createAuthMiddleware(async (ctx) => {
+      if (OAUTH_PRIHLASENI.has(ctx.path)) {
+        const pictureUrl = googleFotkyPozadavku.get(ctx.context);
+        if (pictureUrl) googleFotkyPozadavku.delete(ctx.context);
+        const dvaFaktory = await vynutDvoufazoveProOAuth(ctx, pictureUrl);
+        if (dvaFaktory.blokovano) {
+          return dvaFaktory.response;
+        }
+        if (pictureUrl) {
+          let userId = ctx.context.newSession?.user?.id ?? null;
+          if (!userId && ctx.path === "/callback/:id") {
+            const loc = ctx.context.responseHeaders?.get("location") ?? "";
+            const maChybu = /[?&]error=/.test(loc);
+            if (!maChybu) {
+              userId = (await relacePozadavku(ctx.headers))?.user.id ?? null;
+            }
+          }
+          if (userId) {
+            await stahniProfilovkuZGooglu(userId, pictureUrl);
+          }
+        }
+        return;
+      }
       if (ctx.path === "/change-password" && ctx.context.session && ctx.context.returned && !isAPIError(ctx.context.returned)) {
         await zrusDuveruAVyzvy(ctx.context.session.user.id);
       }
       if (ctx.path === "/change-email" && ctx.context.session && !isAPIError(ctx.context.returned)) {
         const { id, email } = ctx.context.session.user;
         await posliEmail(sablony.zadostOZmenuEmailu(email), { userId: id });
+      }
+      if (OVERENI_KODU.has(ctx.path) && !isAPIError(ctx.context.returned) && ctx.context.newSession?.user?.id) {
+        const odlozenaFotka = vyzvedniOdlozenouFotku(ctx.context.newSession.user.id);
+        if (odlozenaFotka) {
+          await stahniProfilovkuZGooglu(ctx.context.newSession.user.id, odlozenaFotka);
+        }
       }
       // Při zapnutí a vypnutí plugin vymění aktuální relaci. Přihlášení kódem
       // nemá původní relaci, opakované vypnutí nemění stav.
@@ -298,12 +585,67 @@ export const auth = betterAuth({
     },
     user: {
       create: {
-        // Účet z registrace: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno,
-        // přihlašuje se e-mailem; autor receptu a člen skupiny se ukazuje podle display_username).
+        // Účet z registrace i z Googlu: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno;
+        // autor receptu a člen skupiny se ukazuje podle display_username).
         before: async (data, context) => {
-          if (context?.path !== "/sign-up/email") return;
-          const jmeno = typeof data.name === "string" ? data.name.trim() : "";
-          return { data: { termsAcceptedAt: new Date(), ...(jmeno ? { displayUsername: jmeno } : {}) } };
+          if (context?.path === "/sign-up/email") {
+            const jmeno = typeof data.name === "string" ? data.name.trim() : "";
+            return { data: { termsAcceptedAt: new Date(), ...(jmeno ? { displayUsername: jmeno } : {}) } };
+          }
+          if (context?.path === "/callback/:id" || context?.path === "/sign-in/social") {
+            if (!data.emailVerified) {
+              throw new APIError("FORBIDDEN", { code: "EMAIL_NOT_VERIFIED", message: "E-mail u Googlu není ověřený." });
+            }
+            const jmeno = cisteJmenoZGooglu(data.name, data.email);
+            return {
+              data: {
+                name: jmeno,
+                displayUsername: jmeno,
+                image: null,
+                termsAcceptedAt: new Date(),
+              },
+            };
+          }
+        },
+      },
+    },
+    account: {
+      create: {
+        before: async (data) => {
+          if (data.providerId !== "google") return;
+          return {
+            data: {
+              accessToken: null,
+              refreshToken: null,
+              idToken: null,
+              accessTokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+            },
+          };
+        },
+      },
+      update: {
+        before: async (data) => {
+          if (
+            data.accessToken === undefined &&
+            data.refreshToken === undefined &&
+            data.idToken === undefined &&
+            data.accessTokenExpiresAt === undefined &&
+            data.refreshTokenExpiresAt === undefined
+          ) {
+            return;
+          }
+          if (data.password === undefined) {
+            return {
+              data: {
+                accessToken: null,
+                refreshToken: null,
+                idToken: null,
+                accessTokenExpiresAt: null,
+                refreshTokenExpiresAt: null,
+              },
+            };
+          }
         },
       },
     },

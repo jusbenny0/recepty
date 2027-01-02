@@ -208,8 +208,10 @@ export async function migrateSettings(client: PoolClient): Promise<void> {
       timer_sound boolean NOT NULL DEFAULT true,
       invite_emails boolean NOT NULL DEFAULT true,
       profile_photo bytea,
-      photo_version text
+      photo_version text,
+      skip_google_photo boolean NOT NULL DEFAULT false
     );
+    ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS skip_google_photo boolean NOT NULL DEFAULT false;
   `);
   // Jen při prvním založení: stávající účty dál zakládají recepty do své skupiny (pořadí jako defaultGroupIdFor).
   if (nova) await client.query(`

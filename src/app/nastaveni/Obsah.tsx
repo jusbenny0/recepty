@@ -1,9 +1,11 @@
 import { Dvoufazove } from "@/components/Dvoufazove";
 import { Prepinac, Vareni } from "@/components/nastaveni/Volby";
 import { Blok, Odkaz, Radek } from "@/components/nastaveni/Radky";
+import { GoogleUcet } from "@/components/nastaveni/GoogleUcet";
 import { Prihlaseni, OdebratDuveru, Zrusit } from "@/components/nastaveni/Prihlaseni";
 import { SeznamAkci } from "@/components/nastaveni/Uprava";
 import { SmazatUcet } from "@/components/nastaveni/SmazatUcet";
+import { googleZapnuty } from "@/lib/google";
 import { turnstileSiteKey, turnstileZapnuty } from "@/lib/turnstile";
 import { emailyZapnute, kontaktProOdpoved } from "@/lib/email";
 import { prihlaseni, sdileni, type nastaveniUctu } from "@/lib/nastaveni";
@@ -17,14 +19,24 @@ const format = new Intl.DateTimeFormat("cs-CZ", { dateStyle: "medium", timeStyle
 const datum = (d: Date) => format.format(d);
 const platnost = (d: Date | null) => d ? `Do ${datum(d)}` : "Bez omezení";
 
-export async function Zabezpeceni({ id, aktualni, email, overeno, faktor }: {
+export async function Zabezpeceni({ id, aktualni, email, overeno, faktor, maHeslo, googleAccount, googleStatus, googleError }: {
   id: string; aktualni: string; email: string | null; overeno: boolean; faktor: boolean;
+  maHeslo: boolean; googleAccount: { id: string; createdAt: Date } | null;
+  googleStatus: string | null; googleError: string | null;
 }) {
   const { relace, duvera } = await prihlaseni(id, aktualni);
   return (
     <>
-      <Prihlaseni email={email} overeno={overeno} odesila={emailyZapnute()} />
-      <Dvoufazove zapnuto={faktor} siteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />
+      <Prihlaseni email={email} overeno={overeno} odesila={emailyZapnute()} maHeslo={maHeslo} />
+      <GoogleUcet
+        pripojeno={Boolean(googleAccount)}
+        accountId={googleAccount?.id ?? null}
+        muzeOdpojit={maHeslo}
+        zapnuto={googleZapnuty()}
+        uspech={googleStatus === "pripojeno"}
+        chybaKod={googleError}
+      />
+      <Dvoufazove zapnuto={faktor} siteKey={turnstileZapnuty() ? turnstileSiteKey() : null} maHeslo={maHeslo} />
       {faktor && (
         <Blok nadpis="Důvěryhodná zařízení">
           <SeznamAkci>
@@ -107,7 +119,7 @@ export function Emaily({ pozvanky }: { pozvanky: boolean }) {
   );
 }
 
-export function Data() {
+export function Data({ maHeslo }: { maHeslo: boolean }) {
   return (
     <>
       <Blok id="ucet-data">
@@ -120,7 +132,7 @@ export function Data() {
         <Odkaz href="/podminky">Podmínky používání</Odkaz>
         <Odkaz href="/soukromi">Ochrana soukromí</Odkaz>
       </Blok>
-      <SmazatUcet />
+      <SmazatUcet maHeslo={maHeslo} />
     </>
   );
 }

@@ -9,6 +9,7 @@ import { Navrat, Odhlaseni } from "@/components/nastaveni/Navrat";
 import { getSessionAccess } from "@/lib/auth-access";
 import { emailyZapnute, maSkutecnyEmail } from "@/lib/email";
 import { nastaveniUctu } from "@/lib/nastaveni";
+import { pripojeneUcty } from "@/lib/overit-heslo";
 import { predplatneDostupne } from "@/lib/nastaveni-hodnoty";
 import { cn } from "@/lib/utils";
 import { Predplatne } from "@/components/platby/Predplatne";
@@ -30,7 +31,7 @@ export function nadpis(cesta: string) {
   return stranky.find(([key]) => key === cesta)?.[1] ?? "Nastavení";
 }
 
-export async function Nastaveni({ cesta }: { cesta?: string }) {
+export async function Nastaveni({ cesta, googleStatus = null, googleError = null }: { cesta?: string; googleStatus?: string | null; googleError?: string | null }) {
   const { session } = await getSessionAccess();
   if (!session) redirect("/login");
   const u = session.user;
@@ -44,7 +45,7 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
   });
   const stranka = cesta ?? "profil";
   if (!nabidka.some(([key]) => key === stranka)) notFound();
-  const volby = await nastaveniUctu(u.id);
+  const [volby, ucty] = await Promise.all([nastaveniUctu(u.id), pripojeneUcty(u.id)]);
   if (!volby) redirect("/login");
   const titulek = nadpis(stranka);
   return (
@@ -88,14 +89,15 @@ export async function Nastaveni({ cesta }: { cesta?: string }) {
               <p className="mb-2 text-sm font-semibold text-ink-3 max-sm:hidden">Nastavení</p>
               <h1 className="text-[30px] leading-tight lg:text-[36px]">{titulek}</h1>
             </div>
-            {stranka === "profil" && <Profil jmeno={jmeno} verze={volby.photo_version} login={u.username ?? null} />}
+            {stranka === "profil" && <Profil jmeno={jmeno} verze={volby.photo_version} login={u.username ?? null} maHeslo={ucty.maHeslo} maGoogle={Boolean(ucty.google)} />}
             {stranka === "zabezpeceni" && <Zabezpeceni id={u.id} aktualni={session.session.id}
-              email={email} overeno={u.emailVerified} faktor={!!u.twoFactorEnabled} />}
+              email={email} overeno={u.emailVerified} faktor={!!u.twoFactorEnabled}
+              maHeslo={ucty.maHeslo} googleAccount={ucty.google} googleStatus={googleStatus} googleError={googleError} />}
             {stranka === "sdileni" && <Sdileni id={u.id} />}
             {stranka === "vareni" && <VareniUctu id={u.id} volby={volby} />}
             {stranka === "emaily" && <Emaily pozvanky={volby.invite_emails} />}
             {stranka === "predplatne" && <Predplatne id={u.id} zdarma={zdarma} />}
-            {stranka === "data" && <Data />}
+            {stranka === "data" && <Data maHeslo={ucty.maHeslo} />}
             {stranka === "napoveda" && <Napoveda />}
           </div>
         </div>

@@ -442,6 +442,7 @@ export const userSettings = pgTable('user_settings', {
   inviteEmails: boolean('invite_emails').notNull().default(true),
   profilePhoto: customType<{ data: Buffer }>({ dataType: () => 'bytea' })('profile_photo'),
   photoVersion: text('photo_version'),
+  skipGooglePhoto: boolean('skip_google_photo').notNull().default(false),
 }, (table) => [
   check('user_settings_servings_check', sql`${table.servings} BETWEEN 1 AND 99`),
 ]);

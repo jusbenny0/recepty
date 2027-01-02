@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/LoginForm";
 import { getSessionAccess } from "@/lib/auth-access";
+import { googleZapnuty } from "@/lib/google";
 import { bezpecnyNavrat } from "@/lib/navrat";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
@@ -44,7 +45,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <Suspense fallback={<div className="min-h-screen bg-paper" />}>
-      <LoginForm registrace={registraceOtevrena()} turnstileSiteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />
+      <LoginForm
+        registrace={registraceOtevrena()}
+        google={googleZapnuty()}
+        turnstileSiteKey={turnstileZapnuty() ? turnstileSiteKey() : null}
+      />
     </Suspense>
   );
 }

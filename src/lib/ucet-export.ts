@@ -27,6 +27,9 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
   if (!ucet) throw new Error("Účet nebyl nalezen.");
 
   const nastaveni = await nastaveniUctu(userId);
+  const ucty = await q(
+    `SELECT provider_id, created_at FROM account WHERE user_id = $1 ORDER BY created_at, id`
+  );
   const relace = await q(
     `SELECT created_at, updated_at, last_active_at, expires_at, ip_address, user_agent FROM session WHERE user_id = $1 ORDER BY created_at`
   );
@@ -163,6 +166,10 @@ export async function sestavitExport(userId: string): Promise<{ data: Row; fotky
       upraveno: ucet.updated_at,
       podminky_prijaty: ucet.terms_accepted_at,
     },
+    zpusoby_prihlaseni: ucty.map((a) => ({
+      poskytovatel: a.provider_id === "credential" ? "heslo" : a.provider_id,
+      pripojeno: a.created_at,
+    })),
     prihlaseni_zarizeni: relace.map((s) => ({
       prihlaseno: s.created_at,
       naposledy_aktivni: s.last_active_at,

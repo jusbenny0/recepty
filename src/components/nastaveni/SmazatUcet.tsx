@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
@@ -21,7 +22,7 @@ function recepty(n: number) {
 }
 
 /** D6: smazání vlastního účtu: náhled důsledků (GET /api/ucet/smazat), potvrzení heslem (POST). */
-export function SmazatUcet() {
+export function SmazatUcet({ maHeslo = true }: { maHeslo?: boolean }) {
   const [otevreno, setOtevreno] = useState(false);
   const [nahled, setNahled] = useState<NahledSmazani | null>(null);
   const [heslo, setHeslo] = useState("");
@@ -44,8 +45,12 @@ export function SmazatUcet() {
   const smazat = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!heslo) {
+    if (maHeslo && !heslo) {
       setError("Zadejte své heslo.");
+      return;
+    }
+    if (!maHeslo && heslo.trim() !== "SMAZAT") {
+      setError("Pro potvrzení napište SMAZAT.");
       return;
     }
     setLoading(true);
@@ -53,7 +58,7 @@ export function SmazatUcet() {
       const res = await fetch("/api/ucet/smazat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ heslo }),
+        body: JSON.stringify(maHeslo ? { heslo } : { potvrzeni: heslo.trim() }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
       if (!res.ok) {
@@ -143,16 +148,30 @@ export function SmazatUcet() {
                 Než účet smažete, můžete si výš stáhnout svá data.
               </p>
               <div className="space-y-1.5">
-                <Label htmlFor="hesloSmazani">Pro potvrzení zadejte své heslo</Label>
-                <PasswordInput
-                  id="hesloSmazani"
-                  autoComplete="current-password"
-                  required
-                  value={heslo}
-                  onChange={(e) => setHeslo(e.target.value)}
-                  disabled={loading}
-                  className="bg-paper"
-                />
+                <Label htmlFor="hesloSmazani">
+                  {maHeslo ? "Pro potvrzení zadejte své heslo" : "Pro potvrzení napište SMAZAT"}
+                </Label>
+                {maHeslo ? (
+                  <PasswordInput
+                    id="hesloSmazani"
+                    autoComplete="current-password"
+                    required
+                    value={heslo}
+                    onChange={(e) => setHeslo(e.target.value)}
+                    disabled={loading}
+                    className="bg-paper"
+                  />
+                ) : (
+                  <Input
+                    id="hesloSmazani"
+                    autoComplete="off"
+                    required
+                    value={heslo}
+                    onChange={(e) => setHeslo(e.target.value)}
+                    disabled={loading}
+                    className="bg-paper"
+                  />
+                )}
               </div>
               <div className="flex flex-col flex-wrap gap-3 lg:flex-row">
                 <Button type="submit" variant="destructive" className="h-auto w-full whitespace-normal py-3 sm:w-auto" disabled={loading}>

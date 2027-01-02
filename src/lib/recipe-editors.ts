@@ -18,6 +18,7 @@ import { normalizeTags } from "@/lib/recipe-input";
 
 export interface RecipeEditorInfo {
   id: string;
+  name?: string | null;
   username: string | null;
   displayUsername: string | null;
   added_at: string;
@@ -32,7 +33,7 @@ export interface CopiedFromInfo {
 
 export async function listEditors(recipeId: number, client: Pick<typeof pool, "query"> = pool): Promise<RecipeEditorInfo[]> {
   const res = await client.query(
-    `SELECT u.id, u.username, u.display_username, e.created_at
+    `SELECT u.id, u.name, u.username, u.display_username, e.created_at
      FROM recipe_editors e JOIN "user" u ON u.id = e.user_id
      WHERE e.recipe_id = $1
      ORDER BY e.created_at, e.id`,
@@ -40,6 +41,7 @@ export async function listEditors(recipeId: number, client: Pick<typeof pool, "q
   );
   return res.rows.map((r) => ({
     id: r.id,
+    name: r.name,
     username: r.username,
     displayUsername: r.display_username,
     added_at: new Date(r.created_at).toISOString(),
@@ -76,9 +78,9 @@ export async function removeEditor(recipeId: number, userId: string): Promise<bo
   return (res.rowCount ?? 0) > 0;
 }
 
-function ownerLabel(u: { username: string | null; display_username?: string | null; displayUsername?: string | null } | undefined) {
+function ownerLabel(u: { name?: string | null; username: string | null; display_username?: string | null; displayUsername?: string | null } | undefined) {
   if (!u) return null;
-  return u.displayUsername || u.display_username || u.username || null;
+  return u.displayUsername || u.display_username || u.username || u.name || null;
 }
 
 /**
@@ -92,7 +94,7 @@ export async function getCopiedFrom(
 ): Promise<CopiedFromInfo | null> {
   if (recipe.copied_from) {
     const res = await client.query(
-      `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.username, u.display_username
+      `SELECT r.id, r.user_id, r.visibility, r.group_id, r.deleted_at, r.title, r.author_name, u.name, u.username, u.display_username
        FROM recipes r LEFT JOIN "user" u ON u.id = r.user_id WHERE r.id = $1`,
       [recipe.copied_from]
     );
@@ -158,7 +160,7 @@ export async function copyRecipe(
 
     const [owner] = source.user_id
       ? await d
-          .select({ username: userTable.username, displayUsername: userTable.displayUsername })
+          .select({ name: userTable.name, username: userTable.username, displayUsername: userTable.displayUsername })
           .from(userTable)
           .where(eq(userTable.id, source.user_id))
           .limit(1)
