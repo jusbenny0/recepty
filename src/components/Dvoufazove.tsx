@@ -16,7 +16,7 @@ type Krok =
   | { typ: "overeni"; qr: string | null; klic: string; kody: string[] }
   | { typ: "kody"; kody: string[] };
 
-export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: string | null }) {
+export function Dvoufazove({ zapnuto, siteKey, maHeslo = true }: { zapnuto: boolean; siteKey: string | null; maHeslo?: boolean }) {
   const router = useRouter();
   const [aktivni, setAktivni] = useState(zapnuto);
   const [krok, setKrok] = useState<Krok>({ typ: "prehled" });
@@ -73,14 +73,20 @@ export function Dvoufazove({ zapnuto, siteKey }: { zapnuto: boolean; siteKey: st
       {krok.typ === "prehled" && (
         <>
           <p role="status" className="text-ink-2">
-            {aktivni ? "Zapnuto. Po hesle zadáte kód z ověřovací aplikace." : "Vypnuto. Účet můžete chránit i kódem z ověřovací aplikace."}
+            {aktivni
+              ? "Zapnuto. Po hesle zadáte kód z ověřovací aplikace."
+              : maHeslo
+                ? "Vypnuto. Účet můžete chránit i kódem z ověřovací aplikace."
+                : "Vypnuto. Pro zapnutí dvoufázového přihlášení si nejprve nastavte heslo výše."}
           </p>
-          <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
-            {(aktivni ? ["obnovit", "vypnout"] as const : ["zapnout"] as const).map((a) => (
-              <Button key={a} type="button" variant={a === "vypnout" ? "outline" : "default"}
-                onClick={() => setKrok({ typ: "heslo", akce: a })}>{akce[a]}</Button>
-            ))}
-          </div>
+          {(aktivni || maHeslo) && (
+            <div className="flex flex-wrap gap-3 [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
+              {(aktivni ? ["obnovit", "vypnout"] as const : ["zapnout"] as const).map((a) => (
+                <Button key={a} type="button" variant={a === "vypnout" ? "outline" : "default"}
+                  onClick={() => setKrok({ typ: "heslo", akce: a })}>{akce[a]}</Button>
+              ))}
+            </div>
+          )}
         </>
       )}
       {krok.typ === "heslo" && (

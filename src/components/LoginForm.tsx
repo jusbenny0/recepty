@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AuthKarta } from "@/components/AuthKarta";
+import { chybaZGooglu, GoogleTlacitko } from "@/components/GoogleTlacitko";
 import { OvereniKodu } from "@/components/OvereniKodu";
 import { signIn } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -19,17 +20,27 @@ import { TurnstileWidget } from "@/components/TurnstileWidget";
  * D7: `registrace` = odkaz „Založit účet“ (jen s otevřenou registrací); `turnstileSiteKey` = po 5 chybných pokusech
  * server chce captchu (403 CAPTCHA_REQUIRED), formulář pak ukáže widget a token pošle v `x-captcha-response`.
  */
-export function LoginForm({ registrace = false, turnstileSiteKey = null }: { registrace?: boolean; turnstileSiteKey?: string | null }) {
+export function LoginForm({
+  registrace = false,
+  google = false,
+  turnstileSiteKey = null,
+}: {
+  registrace?: boolean;
+  google?: boolean;
+  turnstileSiteKey?: string | null;
+}) {
+  const sp = useSearchParams();
   // Po přihlášení je návrat možný pouze na pozvánku do skupiny nebo sekce.
-  const navrat = bezpecnyNavrat(useSearchParams().get("navrat"));
+  const navrat = bezpecnyNavrat(sp.get("navrat"));
   const nastaveni = navrat?.startsWith("/nastaveni");
-  const redirectUrl = () => nastaveni ? navrat + window.location.hash : navrat ?? "/recepty";
+  const redirectUrl = () => (nastaveni ? navrat + window.location.hash : navrat ?? "/recepty");
   // D6: po smazání účtu přesměrování sem s ?smazano=1
-  const smazano = useSearchParams().get("smazano") === "1";
+  const smazano = sp.get("smazano") === "1";
 
-  const [druhyKrok, setDruhyKrok] = useState(false);
+  const [druhyKrok, setDruhyKrok] = useState(() => sp.get("dvoufazove") === "1");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const chybaKod = sp.get("error");
+  const [error, setError] = useState<string | null>(() => chybaZGooglu(chybaKod, { registrace }));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [chceCaptchu, setChceCaptchu] = useState(false);
@@ -185,9 +196,33 @@ export function LoginForm({ registrace = false, turnstileSiteKey = null }: { reg
             )}
           </Button>
 
+          {google && (
+            <>
+              <div className="flex items-center gap-3 text-sm text-ink-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-rule" />
+                <span>nebo</span>
+                <span className="h-px flex-1 bg-rule" />
+              </div>
+              <GoogleTlacitko
+                callbackURL={navrat ?? "/recepty"}
+                errorCallbackURL={navrat ? `/login?navrat=${encodeURIComponent(navrat)}` : "/login"}
+                disabled={loading}
+                onError={(msg) => setError(msg)}
+              />
+            </>
+          )}
+
           {error && (
             <p className="text-base text-danger" role="alert">
               {error}
+              {registrace && chybaKod === "signup_disabled" && (
+                <>
+                  {" "}
+                  <Link href="/registrace" className="font-semibold text-green underline underline-offset-4">
+                    Přejít na registraci
+                  </Link>
+                </>
+              )}
             </p>
           )}
 

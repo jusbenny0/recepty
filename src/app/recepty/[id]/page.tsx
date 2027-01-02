@@ -169,13 +169,14 @@ export default async function RecipeDetailPage({
     if (recipe.user_id) {
       const [owner] = await db
         .select({
+          name: userTable.name,
           username: userTable.username,
           displayUsername: userTable.displayUsername,
         })
         .from(userTable)
         .where(eq(userTable.id, recipe.user_id))
         .limit(1);
-      ownerName = owner?.displayUsername || owner?.username || null;
+      ownerName = owner?.displayUsername || owner?.username || owner?.name || null;
     } else {
       // D6 (O2): autor smazal účet, recept zůstal skupině se snímkem jména
       ownerName = recipe.author_name ?? null;

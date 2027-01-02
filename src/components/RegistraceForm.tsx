@@ -8,6 +8,8 @@
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { chybaZGooglu, GoogleTlacitko } from "@/components/GoogleTlacitko";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -28,7 +30,14 @@ function hlaska(status: number, code: string | undefined): string {
   return "Registrace se nepovedla. Zkuste to prosím znovu.";
 }
 
-export function RegistraceForm({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
+export function RegistraceForm({
+  google = false,
+  turnstileSiteKey,
+}: {
+  google?: boolean;
+  turnstileSiteKey: string | null;
+}) {
+  const sp = useSearchParams();
   const [jmeno, setJmeno] = useState("");
   const [email, setEmail] = useState("");
   const [heslo, setHeslo] = useState("");
@@ -37,7 +46,7 @@ export function RegistraceForm({ turnstileSiteKey }: { turnstileSiteKey: string 
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => chybaZGooglu(sp.get("error"), { registrace: true }));
   const [odeslano, setOdeslano] = useState<string | null>(null);
 
   const odeslat = async (e: React.FormEvent) => {
@@ -191,6 +200,32 @@ export function RegistraceForm({ turnstileSiteKey }: { turnstileSiteKey: string 
                 <span>Založit účet</span>
               )}
             </Button>
+
+            {google && (
+              <>
+                <div className="flex items-center gap-3 text-sm text-ink-3" aria-hidden="true">
+                  <span className="h-px flex-1 bg-rule" />
+                  <span>nebo</span>
+                  <span className="h-px flex-1 bg-rule" />
+                </div>
+                <GoogleTlacitko
+                  callbackURL="/recepty"
+                  errorCallbackURL="/registrace"
+                  requestSignUp
+                  souhlas={souhlas}
+                  disabled={loading}
+                  predOdeslanim={() => {
+                    setError(null);
+                    if (!souhlas) {
+                      setError("Zaškrtněte prosím souhlas s podmínkami.");
+                      return false;
+                    }
+                    return true;
+                  }}
+                  onError={(msg) => setError(msg)}
+                />
+              </>
+            )}
 
             {error && (
               <p className="text-base text-danger" role="alert">

@@ -13,15 +13,15 @@ export async function GET() {
   if ("response" in auth) return auth.response;
   try {
     const res = await pool.query(
-      `SELECT u.id, u.username, u.display_username FROM "user" u
-       WHERE (u.username IS NOT NULL OR u.display_username IS NOT NULL)
+      `SELECT u.id, u.name, u.username, u.display_username FROM "user" u
+       WHERE (u.username IS NOT NULL OR u.display_username IS NOT NULL OR nullif(u.name, '') IS NOT NULL)
          AND EXISTS (SELECT 1 FROM group_members a JOIN group_members b ON b.group_id = a.group_id
                      WHERE a.user_id = $1 AND b.user_id = u.id)
-       ORDER BY lower(coalesce(u.display_username, u.username))`,
+       ORDER BY lower(coalesce(nullif(u.display_username, ''), nullif(u.username, ''), u.name))`,
       [auth.user.id]
     );
     return NextResponse.json(
-      { users: res.rows.map((r) => ({ id: r.id, username: r.username, displayUsername: r.display_username })) },
+      { users: res.rows.map((r) => ({ id: r.id, username: r.username, displayUsername: r.display_username || r.name })) },
       { headers: NO_STORE }
     );
   } catch (err) {

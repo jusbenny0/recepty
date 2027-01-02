@@ -60,6 +60,7 @@ run "test-registrace zapnuto (D7)" "${NODE[@]}" scripts/test-registrace.ts zapnu
 bash scripts/test-server.sh stop >/dev/null
 # Placené přístupy: server bez klíčů i se zkušebními klíči si spouští sám test.
 run "test-platby" bash scripts/test-platby.sh
+run "test-google" bash scripts/test-google.sh
 # server, který běžel už před testy, se vrátí v běžném prostředí
 [[ $STARTED -eq 0 ]] && bash scripts/test-server.sh start >/dev/null
 echo

@@ -208,8 +208,32 @@ export async function migrateSettings(client: PoolClient): Promise<void> {
       timer_sound boolean NOT NULL DEFAULT true,
       invite_emails boolean NOT NULL DEFAULT true,
       profile_photo bytea,
-      photo_version text
+      photo_version text,
+      skip_google_photo boolean NOT NULL DEFAULT false
     );
+    ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS skip_google_photo boolean NOT NULL DEFAULT false;
+  `);
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relname = 'account_one_google_per_user'
+          AND n.nspname = current_schema()
+      ) AND NOT EXISTS (
+        SELECT 1
+        FROM account
+        WHERE provider_id = 'google'
+        GROUP BY user_id
+        HAVING count(*) > 1
+      ) THEN
+        CREATE UNIQUE INDEX account_one_google_per_user
+          ON account (user_id)
+          WHERE provider_id = 'google';
+      END IF;
+    END $$;
   `);
   // Jen při prvním založení: stávající účty dál zakládají recepty do své skupiny (pořadí jako defaultGroupIdFor).
   if (nova) await client.query(`

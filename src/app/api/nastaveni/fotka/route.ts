@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     return await db.transaction(async tx => {
       await tx.execute(sql`SELECT id FROM "user" WHERE id = ${userId} FOR UPDATE`);
       if (!await vejdeSeDoKvoty(tx, userId, [], profilePhoto.length)) return odpovedKvota(CHYBA_MISTO);
-      const set = { profilePhoto, photoVersion: randomUUID() };
+      const set = { profilePhoto, photoVersion: randomUUID(), skipGooglePhoto: true };
       await tx.insert(userSettings).values({ userId, ...set }).onConflictDoUpdate({ target: userSettings.userId, set });
       return Response.json({ ok: true }, { headers: NO_STORE });
     });
@@ -63,7 +63,11 @@ export async function POST(request: Request) {
 export async function DELETE() {
   const auth = await requireApiUser();
   if ("response" in auth) return auth.response;
-  await db.update(userSettings).set({ profilePhoto: null, photoVersion: null })
-    .where(eq(userSettings.userId, auth.user.id));
+  await db.insert(userSettings)
+    .values({ userId: auth.user.id, profilePhoto: null, photoVersion: null, skipGooglePhoto: true })
+    .onConflictDoUpdate({
+      target: userSettings.userId,
+      set: { profilePhoto: null, photoVersion: null, skipGooglePhoto: true },
+    });
   return Response.json({ ok: true }, { headers: NO_STORE });
 }

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { CookingPot } from "lucide-react";
 import { RegistraceForm } from "@/components/RegistraceForm";
 import { buttonVariants } from "@/components/ui/button";
 import { getSessionAccess } from "@/lib/auth-access";
+import { googleZapnuty } from "@/lib/google";
 import { registraceOtevrena } from "@/lib/registrace";
 import { turnstileSiteKey, turnstileZapnuty } from "@/lib/turnstile";
 
@@ -37,5 +39,12 @@ export default async function RegistracePage() {
     );
   }
 
-  return <RegistraceForm turnstileSiteKey={turnstileZapnuty() ? turnstileSiteKey() : null} />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+      <RegistraceForm
+        google={googleZapnuty()}
+        turnstileSiteKey={turnstileZapnuty() ? turnstileSiteKey() : null}
+      />
+    </Suspense>
+  );
 }

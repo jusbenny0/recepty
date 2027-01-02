@@ -33,9 +33,11 @@ export default function SoukromiPage() {
       <Oddil id="udaje" nadpis="Jaké údaje ukládáme">
         <ul>
           <li>
-            <strong>Účet:</strong> jméno, které ostatní vidí, e-mail, heslo a u účtu založeného správcem uživatelské jméno. Účet
-            z registrace e-mail mít musí, u účtu od správce je e-mail nepovinný. Heslo ukládáme jen jako otisk (hash), v čitelné podobě
-            ho nezná nikdo, ani provozovatel. U registrace si pamatujeme, kdy jste souhlasili s podmínkami.
+            <strong>Účet:</strong> jméno, které ostatní vidí, e-mail, heslo (pokud ho máte nastavené), u účtu založeného správcem
+            uživatelské jméno a při přihlášení přes Google také identifikátor vašeho účtu Google. Účet z registrace nebo z Googlu e-mail
+            mít musí, u účtu od správce je e-mail nepovinný. Heslo ukládáme jen jako otisk (hash), v čitelné podobě ho nezná nikdo,
+            ani provozovatel. Přístupové tokeny Googlu neukládáme. U registrace (včetně registrace přes Google) si pamatujeme, kdy
+            jste souhlasili s podmínkami.
           </li>
           <li>
             <strong>Co do Receptáře napíšete:</strong> recepty, jejich verze, lístečky s poznámkami, oblíbené recepty a záznamy o vaření
@@ -43,7 +45,8 @@ export default function SoukromiPage() {
           </li>
           <li>
             <strong>Fotky:</strong> každou nahranou fotku převedeme do jednotného formátu a přitom z ní odstraníme skrytá data (EXIF),
-            například polohu, kde byla vyfocena, nebo typ telefonu.
+            například polohu, kde byla vyfocena, nebo typ telefonu. Pokud nemáte vlastní profilovou fotku a ani jste ji dříve
+            neodebrali, stáhneme při prvním přihlášení přes Google vaši profilovou fotku od Googlu a uložíme ji stejně jako vlastní fotku.
           </li>
           <li>
             <strong>Skupiny:</strong> ve kterých skupinách jste a s jakou rolí. U pozvánky poslané na e-mail si pamatujeme adresu
@@ -110,8 +113,13 @@ export default function SoukromiPage() {
             <strong>Resend</strong> bude rozesílat e-maily (potvrzení adresy, obnovení hesla, pozvánky), až e-maily zapneme. Dostane jen
             adresu příjemce a text e-mailu. Dokud e-maily nejsou zapnuté, žádné neodcházejí.
           </li>
+          <li>
+            <strong>Google</strong> slouží pouze tehdy, když se přes Google dobrovolně přihlásíte nebo si ho připojíte k účtu. Po vašem
+            potvrzení nám Google předá jen základní údaje profilu (<code>openid email profile</code>: jméno, e-mail, stav ověření adresy
+            a odkaz na profilovou fotku). Tokeny Googlu neukládáme.
+          </li>
         </ul>
-        <p>Obě služby mají sídlo v USA. Předání údajů se řídí jejich smlouvami o zpracování údajů.</p>
+        <p>Všechny uvedené služby mají sídlo v USA. Předání údajů se řídí jejich smlouvami o zpracování údajů.</p>
       </Oddil>
 
       <Oddil id="jak-dlouho" nadpis="Jak dlouho údaje držíme">
@@ -136,7 +144,7 @@ export default function SoukromiPage() {
       <Oddil id="smazani" nadpis="Co se stane, když účet smažete">
         <p>
           Účet smažete sami v sekci <Link href="/nastaveni/data">Soukromí a data</Link>. Natrvalo se smažou vaše soukromé recepty (i v Koši) a jejich fotky,
-          oblíbené recepty, záznamy o vaření, členství ve skupinách a všechna přihlášení na všech zařízeních.
+          propojení s Googlem, profilová fotka, oblíbené recepty, záznamy o vaření, členství ve skupinách a všechna přihlášení na všech zařízeních.
         </p>
         <p>
           Recepty, které jste dali do skupiny, zůstanou skupině, protože s nimi počítají i ostatní členové. Bude u nich dál uvedeno vaše

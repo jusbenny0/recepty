@@ -12,18 +12,20 @@ import { ActionRow } from "@/components/ui/action-list";
 
 export interface EditorInfo {
   id: string;
+  name?: string | null;
   username: string | null;
   displayUsername: string | null;
 }
 
 interface UserOption {
   id: string;
+  name?: string | null;
   username: string | null;
   displayUsername: string | null;
 }
 
-const nameOf = (u: { username: string | null; displayUsername: string | null }) =>
-  u.displayUsername || u.username || "Bez jména";
+const nameOf = (u: { name?: string | null; username: string | null; displayUsername: string | null }) =>
+  u.displayUsername || u.username || u.name || "Bez jména";
 
 export function RecipeEditorsButton({
   recipeId,

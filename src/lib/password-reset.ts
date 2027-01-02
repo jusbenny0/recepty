@@ -5,6 +5,7 @@
  * Záměrně mimo soubor s "use server": každá exportovaná funkce tam je veřejně volatelná akce,
  * a tady nejsou žádné kontroly přihlášení.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { zrusDuveruAVyzvy } from "@/lib/dvoufazove";
@@ -100,8 +101,21 @@ export async function applyTemporaryPassword(userId: string, passwordHash: strin
       .returning({ id: accountTable.id });
 
     if (updated.length === 0) {
-      throw new Error("Credential účet nenalezen.");
+      await tx.insert(accountTable).values({
+        id: randomUUID(),
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      });
     }
+
+    // Po resetu hesla odpojíme případný účet Google, aby cizí připojení z ukradené relace nezůstalo platné.
+    await tx
+      .delete(accountTable)
+      .where(and(eq(accountTable.userId, userId), eq(accountTable.providerId, "google")));
 
     await tx
       .update(userTable)

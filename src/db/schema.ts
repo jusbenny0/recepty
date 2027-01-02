@@ -77,23 +77,31 @@ export const session = pgTable('session', {
   index('idx_session_user_id').on(table.userId),
 ]);
 
-export const account = pgTable('account', {
-  id: text('id').primaryKey(),
-  accountId: text('account_id').notNull(),
-  providerId: text('provider_id').notNull(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  accessToken: text('access_token'),
-  refreshToken: text('refresh_token'),
-  idToken: text('id_token'),
-  accessTokenExpiresAt: timestamp('access_token_expires_at'),
-  refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
-  scope: text('scope'),
-  password: text('password'),
-  createdAt: timestamp('created_at').notNull(),
-  updatedAt: timestamp('updated_at').notNull(),
-});
+export const account = pgTable(
+  'account',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: timestamp('access_token_expires_at'),
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('account_one_google_per_user')
+      .on(table.userId)
+      .where(sql`${table.providerId} = 'google'`),
+  ]
+);
 
 export const verification = pgTable('verification', {
   id: text('id').primaryKey(),
@@ -442,6 +450,7 @@ export const userSettings = pgTable('user_settings', {
   inviteEmails: boolean('invite_emails').notNull().default(true),
   profilePhoto: customType<{ data: Buffer }>({ dataType: () => 'bytea' })('profile_photo'),
   photoVersion: text('photo_version'),
+  skipGooglePhoto: boolean('skip_google_photo').notNull().default(false),
 }, (table) => [
   check('user_settings_servings_check', sql`${table.servings} BETWEEN 1 AND 99`),
 ]);
