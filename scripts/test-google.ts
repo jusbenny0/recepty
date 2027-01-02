@@ -307,6 +307,11 @@ async function testVypnuto() {
     headers: { Origin: BASE },
   });
   eq("sign-in/social bez klíčů → 404", social.status, 404);
+  const vp = await req("POST", "/api/auth/verify-password", {
+    body: { password: "x" },
+    headers: { Origin: BASE },
+  });
+  eq("/api/auth/verify-password je vypnutý (404)", vp.status, 404);
   const u = await createLocalUser("vyp", `${PFX}vyp@example.test`, true);
   try {
     const ck = await signInLocal(u.username, u.password);
@@ -540,15 +545,118 @@ async function testOtevreno() {
     });
     eq("3b) /sign-in/social s aktivní relací se špatným heslem → 400", socialBadPw.status, 400);
 
-    // Připojení Googlu u účtu bez hesla heslo nevyžaduje
+    // Připojení Googlu u účtu bez hesla (a bez Googlu) heslo nevyžaduje
+    const bezHeslaJen = await createLocalUser("nopwonly", `${PFX}nopwonly@example.test`, true);
+    const bezHeslaCk = await signInLocal(bezHeslaJen.username, bezHeslaJen.password);
+    await pool.query(`DELETE FROM account WHERE user_id = $1 AND provider_id = 'credential'`, [bezHeslaJen.id]);
+    const linkBezHesla = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni" },
+      headers: { Origin: BASE, Cookie: bezHeslaCk },
+    });
+    eq("3b) /link-social u účtu bez hesla projde (200)", linkBezHesla.status, 200);
+
+    // 3b-bis. Účet s již připojeným Googlem (hlavně bez hesla) nesmí připojit druhý Google žádnou cestou
     const bezHeslaEmail = `${PFX}nopwlink@example.test`;
     personas.set("nopw_u", { sub: `sub-nopw-${RUN}`, email: bezHeslaEmail, email_verified: true, name: "Bez Hesla" });
     const rNoPw = await oauthSignIn("nopw_u", { requestSignUp: true, souhlas: true, errorCallbackURL: "/registrace" });
-    const linkBezHesla = await req("POST", "/api/auth/link-social", {
+    const druhyGoogleEmail = `${PFX}druhyg@example.test`;
+    personas.set("druhy_g", { sub: `sub-druhy-${RUN}`, email: druhyGoogleEmail, email_verified: true, name: "Druhý Google" });
+    const druhyIdToken = await stub.makeIdToken(personas.get("druhy_g")!);
+    const g2Link = await req("POST", "/api/auth/link-social", {
       body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni" },
       headers: { Origin: BASE, Cookie: rNoPw.cookies },
     });
-    eq("3b) /link-social u účtu bez hesla projde (200)", linkBezHesla.status, 200);
+    eq("3b) účet s Googlem: /link-social (redirect) odmítnut", g2Link.status, 409);
+    const g2LinkId = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", idToken: { token: druhyIdToken } },
+      headers: { Origin: BASE, Cookie: rNoPw.cookies },
+    });
+    eq("3b) účet s Googlem: /link-social (idToken) odmítnut", g2LinkId.status, 409);
+    const g2Sign = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", callbackURL: "/recepty" },
+      headers: { Origin: BASE, Cookie: rNoPw.cookies },
+    });
+    eq("3b) účet s Googlem: /sign-in/social s relací (redirect) odmítnut", g2Sign.status, 409);
+    const g2SignId = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", idToken: { token: druhyIdToken } },
+      headers: { Origin: BASE, Cookie: rNoPw.cookies },
+    });
+    eq("3b) účet s Googlem: /sign-in/social s relací (idToken) odmítnut", g2SignId.status, 409);
+
+    // 3b-ter. Dvě rozdělaná/souběžná připojení na účet s heslem: připojí se nejvýš jeden Google
+    const raceUser = await createLocalUser("race", `${PFX}race@example.test`, true);
+    const raceCk = await signInLocal(raceUser.username, raceUser.password);
+    personas.set("race_g1", { sub: `sub-race1-${RUN}`, email: `${PFX}race1@example.test`, email_verified: true, name: "Race 1" });
+    personas.set("race_g2", { sub: `sub-race2-${RUN}`, email: `${PFX}race2@example.test`, email_verified: true, name: "Race 2" });
+    const raceStart1 = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni?google=pripojeno", errorCallbackURL: "/nastaveni/zabezpeceni", currentPassword: raceUser.password },
+      headers: { Origin: BASE, Cookie: raceCk },
+    });
+    const raceCk1 = mergeCookies(raceCk, raceStart1.headers.getSetCookie());
+    const raceStart2 = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni?google=pripojeno", errorCallbackURL: "/nastaveni/zabezpeceni", currentPassword: raceUser.password },
+      headers: { Origin: BASE, Cookie: raceCk },
+    });
+    const raceCk2 = mergeCookies(raceCk, raceStart2.headers.getSetCookie());
+    const raceStart3 = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni?google=pripojeno", errorCallbackURL: "/nastaveni/zabezpeceni", currentPassword: raceUser.password },
+      headers: { Origin: BASE, Cookie: raceCk },
+    });
+    const raceCk3 = mergeCookies(raceCk, raceStart3.headers.getSetCookie());
+    const raceState1 = new URL(String(raceStart1.json?.url ?? "")).searchParams.get("state") ?? "";
+    const raceState2 = new URL(String(raceStart2.json?.url ?? "")).searchParams.get("state") ?? "";
+    const raceState3 = new URL(String(raceStart3.json?.url ?? "")).searchParams.get("state") ?? "";
+    const [raceCb1, raceCb2] = await Promise.all([
+      req("GET", `/api/auth/callback/google?code=race_g1&state=${encodeURIComponent(raceState1)}`, { headers: { Cookie: raceCk1 } }),
+      req("GET", `/api/auth/callback/google?code=race_g2&state=${encodeURIComponent(raceState2)}`, { headers: { Cookie: raceCk2 } }),
+    ]);
+    const raceCb3 = await req("GET", `/api/auth/callback/google?code=race_g2&state=${encodeURIComponent(raceState3)}`, { headers: { Cookie: raceCk3 } });
+    const raceLocs = [raceCb1.headers.get("location") ?? "", raceCb2.headers.get("location") ?? ""];
+    const raceCnt = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [raceUser.id])).rows[0].n);
+    eq("3b) souběžná dvě připojení: v DB je přesně 1 Google", raceCnt, 1);
+    check("3b) souběžná dvě připojení: jedno uspělo, druhé bylo odmítnuto", raceLocs.some((l) => l.includes("google=pripojeno")) && raceLocs.some((l) => l.includes("error=")), raceLocs.join(" | "));
+    check("3b) dodatečně dokončené rozdělané připojení odmítnuto", (raceCb3.headers.get("location") ?? "").includes("error="), raceCb3.headers.get("location"));
+
+    // 3b-quater. Omezení pokusů hesla při připojování Googlu (po 5 chybách 429)
+    const limUser = await createLocalUser("limpw", `${PFX}limpw@example.test`, true);
+    const limCk = await signInLocal(limUser.username, limUser.password);
+    const limStatuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const rLim = await req("POST", "/api/auth/link-social", {
+        body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni", currentPassword: "SpatneHesloLimit" },
+        headers: { Origin: BASE, Cookie: limCk },
+      });
+      limStatuses.push(rLim.status);
+    }
+    eq("3b) limit pokusů hesla při připojení (5× 400, 6. pokus 429)", limStatuses, [400, 400, 400, 400, 400, 429]);
+
+    // 3b-quinquies. Unikátní index a bezpečná migrace při duplicitě
+    const idxRow = await pool.query(`SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'account_one_google_per_user'`);
+    eq("3b) unikátní index account_one_google_per_user existuje", idxRow.rowCount, 1);
+    const { migrateSettings } = await import("../src/scripts/migrate-appka");
+    const dupUser = await createLocalUser("dupidx", `${PFX}dupidx@example.test`, true);
+    const dupClient = await pool.connect();
+    try {
+      await dupClient.query("BEGIN");
+      await dupClient.query(`DROP INDEX IF EXISTS account_one_google_per_user`);
+      await dupClient.query(
+        `INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES ($1, $2, 'google', $3, now(), now()), ($4, $5, 'google', $3, now(), now())`,
+        [`${PFX}dup1`, `sub-dup1-${RUN}`, dupUser.id, `${PFX}dup2`, `sub-dup2-${RUN}`]
+      );
+      let migErr: unknown = null;
+      try {
+        await migrateSettings(dupClient);
+        await migrateSettings(dupClient);
+      } catch (e) {
+        migErr = e;
+      }
+      eq("3b) migrace s duplicitou Googlu nespadne", migErr, null);
+      const dupCnt = Number((await dupClient.query<{ n: string }>(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [dupUser.id])).rows[0].n);
+      eq("3b) migrace při duplicitě nesmaže žádný řádek", dupCnt, 2);
+      await dupClient.query("ROLLBACK");
+    } finally {
+      dupClient.release();
+    }
 
     // 3c. Reset hesla (správcem i e-mailem) odpojí připojený Google
     const { applyTemporaryPassword } = await import("../src/lib/password-reset");

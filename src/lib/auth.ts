@@ -92,6 +92,25 @@ async function relacePozadavku(headers: Headers | undefined): Promise<{ user: { 
   return headers ? auth.api.getSession({ headers, query: { disableRefresh: true } }) : null;
 }
 
+async function maPripojenyGoogle(userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.account.id })
+    .from(schema.account)
+    .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "google")))
+    .limit(1);
+  return rows.length > 0;
+}
+
+function jePoruseniUnikatnihoGooglu(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let i = 0; i < 4 && cur && typeof cur === "object"; i++) {
+    const rec = cur as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (rec.code === "23505" && rec.constraint === "account_one_google_per_user") return true;
+    cur = rec.cause;
+  }
+  return false;
+}
+
 async function overSoucasneHeslo(
   ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
   userId: string,
@@ -319,16 +338,44 @@ export const auth = betterAuth({
         console.warn(`[auth] Odmítnutý origin "${origin}": ${reason}.`);
       },
     }),
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema: {
-      user: schema.user,
-      session: schema.session,
-      account: schema.account,
-      verification: schema.verification,
-      twoFactor: schema.twoFactor,
-    },
-  }),
+  database: (() => {
+    const zakladniAdapter = drizzleAdapter(db, {
+      provider: "pg",
+      schema: {
+        user: schema.user,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+        twoFactor: schema.twoFactor,
+      },
+    });
+    return (options: Parameters<typeof zakladniAdapter>[0]) => {
+      const adapter = zakladniAdapter(options);
+      const puvodniCreate = adapter.create.bind(adapter);
+      adapter.create = (async (args: Parameters<typeof puvodniCreate>[0]) => {
+        const data = args.data as { providerId?: unknown; userId?: unknown };
+        if (args.model === "account" && data.providerId === "google" && typeof data.userId === "string") {
+          try {
+            return await puvodniCreate(args);
+          } catch (err) {
+            if (jePoruseniUnikatnihoGooglu(err)) {
+              const endpointCtx = tryGetCurrentAuthEndpointContext();
+              if (endpointCtx?.path === "/link-social") {
+                throw new APIError("CONFLICT", {
+                  code: "GOOGLE_ALREADY_LINKED",
+                  message: "K účtu už je připojený Google.",
+                });
+              }
+              return null as never;
+            }
+            throw err;
+          }
+        }
+        return puvodniCreate(args);
+      }) as typeof puvodniCreate;
+      return adapter;
+    };
+  })(),
   account: {
     // Tokeny Googlu neukládáme a při běžném přihlášení záznam účtu nepřepisujeme.
     updateAccountOnSignIn: false,
@@ -423,7 +470,7 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24,
   },
   // Dotaz „je jméno volné“ bez přihlášení prozrazoval, které účty existují; aplikace ho nepoužívá.
-  disabledPaths: ["/is-username-available"],
+  disabledPaths: ["/is-username-available", "/verify-password"],
   plugins: [
     username({
       usernameValidator: (u) => /^[\p{L}\p{N}_.\s-]+$/u.test(u),
@@ -523,9 +570,16 @@ export const auth = betterAuth({
         });
       }
       // Připojení Googlu u účtu s heslem vyžaduje současné heslo; u účtu bez hesla se heslo nežádá.
+      // Pokud už účet jeden Google má, další připojení se vždy odmítne.
       if (ctx.path === "/link-social") {
         const session = await relacePozadavku(ctx.headers);
         if (!session) throw new APIError("UNAUTHORIZED");
+        if (await maPripojenyGoogle(session.user.id)) {
+          throw new APIError("CONFLICT", {
+            code: "GOOGLE_ALREADY_LINKED",
+            message: "K účtu už je připojený Google.",
+          });
+        }
         await overSoucasneHeslo(ctx, session.user.id, {
           pouzeKdyzMaHeslo: true,
           limitKlic: "hesloPripojeni",
@@ -535,11 +589,17 @@ export const auth = betterAuth({
         });
       }
       // Zahájení přihlášení/registrace přes Google:
-      // 1) S běžící relací a heslem vyžaduje současné heslo stejně jako /link-social.
+      // 1) S běžící relací odmítne druhý Google a u účtu s heslem vyžaduje současné heslo.
       // 2) Nový účet (`requestSignUp === true`) smí vzniknout jen se souhlasem (`souhlas === true`).
       if (ctx.path === "/sign-in/social") {
         const session = await relacePozadavku(ctx.headers);
         if (session) {
+          if (await maPripojenyGoogle(session.user.id)) {
+            throw new APIError("CONFLICT", {
+              code: "GOOGLE_ALREADY_LINKED",
+              message: "K účtu už je připojený Google.",
+            });
+          }
           await overSoucasneHeslo(ctx, session.user.id, {
             pouzeKdyzMaHeslo: true,
             limitKlic: "hesloPripojeni",
@@ -712,8 +772,17 @@ export const auth = betterAuth({
     },
     account: {
       create: {
-        before: async (data) => {
+        before: async (data, context) => {
           if (data.providerId !== "google") return;
+          if (typeof data.userId === "string" && (await maPripojenyGoogle(data.userId))) {
+            if (context?.path === "/link-social") {
+              throw new APIError("CONFLICT", {
+                code: "GOOGLE_ALREADY_LINKED",
+                message: "K účtu už je připojený Google.",
+              });
+            }
+            return false;
+          }
           return {
             data: {
               accessToken: null,

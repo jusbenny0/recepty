@@ -11,6 +11,9 @@ import { Uprava } from "./Uprava";
 
 function chybaPripojeni(code: string | null): string | null {
   if (!code) return null;
+  if (code === "GOOGLE_ALREADY_LINKED") {
+    return "K tomuto účtu už je připojený účet Google.";
+  }
   if (code === "account_already_linked_to_different_user" || code === "SOCIAL_ACCOUNT_ALREADY_LINKED") {
     return "Tento účet Google je už připojený k jinému účtu v Receptáři.";
   }
