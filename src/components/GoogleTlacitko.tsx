@@ -29,13 +29,18 @@ function GoogleIkona() {
   );
 }
 
-export function chybaZGooglu(code: string | null): string | null {
+export function chybaZGooglu(code: string | null, opts: { registrace?: boolean } = {}): string | null {
   if (!code) return null;
   if (code === "account_not_linked") {
     return "Účet s tímto e-mailem už existuje, ale adresa není ověřená. Přihlaste se prosím jménem nebo e-mailem a připojte Google v Nastavení.";
   }
   if (code === "signup_disabled") {
-    return "Registrace nových účtů je zatím zavřená. Pokud už účet máte, přihlaste se jménem nebo e-mailem.";
+    return opts.registrace
+      ? "Účet s tímto e-mailem ještě neexistuje. Nový účet si nejprve založte na stránce registrace."
+      : "Registrace nových účtů je zatím zavřená. Pokud už účet máte, přihlaste se jménem nebo e-mailem.";
+  }
+  if (code === "SOUHLAS_CHYBI") {
+    return "Pro založení účtu je potřeba souhlasit s podmínkami na stránce registrace.";
   }
   if (code === "email_not_verified" || code === "EMAIL_NOT_VERIFIED") {
     return "Google u tohoto účtu nemá ověřený e-mail. Použijte prosím přihlášení jménem nebo e-mailem.";
@@ -49,12 +54,16 @@ export function chybaZGooglu(code: string | null): string | null {
 export function GoogleTlacitko({
   callbackURL,
   errorCallbackURL,
+  requestSignUp = false,
+  souhlas = false,
   disabled = false,
   predOdeslanim,
   onError,
 }: {
   callbackURL: string;
   errorCallbackURL: string;
+  requestSignUp?: boolean;
+  souhlas?: boolean;
   disabled?: boolean;
   predOdeslanim?: () => boolean;
   onError: (message: string) => void;
@@ -65,13 +74,15 @@ export function GoogleTlacitko({
     if (predOdeslanim && !predOdeslanim()) return;
     setCeka(true);
     try {
-      const res = await authClient.signIn.social({
-        provider: "google",
+      const payload = {
+        provider: "google" as const,
         callbackURL,
         errorCallbackURL,
-      });
+        ...(requestSignUp ? { requestSignUp: true, souhlas: Boolean(souhlas) } : { requestSignUp: false }),
+      };
+      const res = await authClient.signIn.social(payload as Parameters<typeof authClient.signIn.social>[0]);
       if (res?.error) {
-        onError("Přihlášení přes Google se nepovedlo. Zkuste to prosím znovu.");
+        onError(chybaZGooglu(res.error.code ?? null, { registrace: requestSignUp }) ?? "Přihlášení přes Google se nepovedlo.");
         setCeka(false);
       }
     } catch {

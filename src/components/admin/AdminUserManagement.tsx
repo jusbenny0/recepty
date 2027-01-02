@@ -228,7 +228,7 @@ export function AdminUserManagement({
     try {
       await resetUserPassword(resetUserId, resetPasswordVal);
       setResetInfo({
-        message: "Heslo bylo úspěšně resetováno.",
+        message: "Heslo bylo úspěšně resetováno (případný účet Google se odpojil, uživatel si ho znovu připojí v Nastavení).",
         password: resetPasswordVal,
       });
       setResetPasswordVal("");

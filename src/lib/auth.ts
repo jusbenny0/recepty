@@ -1,3 +1,4 @@
+import { createPublicKey, type JsonWebKey as CryptoJsonWebKey } from "node:crypto";
 import { platneJmeno } from "./jmeno";
 import { MIN_DELKA_HESLA } from "@/lib/heslo";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
@@ -6,7 +7,7 @@ import { username } from "better-auth/plugins/username";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { bearer } from "better-auth/plugins/bearer";
 import { captcha } from "better-auth/plugins/captcha";
-import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { addOAuthServerContext, APIError, createAuthMiddleware, getOAuthState, isAPIError } from "better-auth/api";
 import { deleteSessionCookie, expireCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
 import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
@@ -19,12 +20,12 @@ import { resolveAuthBaseUrl, resolveTrustedOrigins, checkTrustedOrigin } from "@
 import { CLIENT_IP_HEADERS } from "@/lib/client-ip";
 import { posliEmail } from "@/lib/email";
 import * as sablony from "@/lib/email-sablony";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { registraceOtevrena } from "@/lib/registrace";
 import { overTurnstile, siteverifyOverride, turnstileZapnuty } from "@/lib/turnstile";
 import { CHYB_DO_CAPTCHY, smiPrihlaseni, chceCaptchu, zaznamenejChybu, zaznamenejUspech } from "@/lib/prihlaseni-limit";
 import { klicPrihlaseni } from "@/lib/prihlaseni-ucet";
-import { LIMITY, povolit } from "@/lib/limit";
+import { LIMITY, povolit, type Limit } from "@/lib/limit";
 import { clientIpFromHeaders } from "@/lib/client-ip";
 import { bezpecnyNavrat } from "@/lib/navrat";
 import { cisteJmenoZGooglu, googleOAuthOverride, googleZapnuty, stahniProfilovkuZGooglu } from "@/lib/google";
@@ -89,6 +90,37 @@ function druhOverovacihoTokenu(token: string): "zmena" | "overeni" {
  */
 async function relacePozadavku(headers: Headers | undefined): Promise<{ user: { id: string } } | null> {
   return headers ? auth.api.getSession({ headers, query: { disableRefresh: true } }) : null;
+}
+
+async function overSoucasneHeslo(
+  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  userId: string,
+  moznosti: {
+    pouzeKdyzMaHeslo?: boolean;
+    limitKlic: string;
+    limit: Limit;
+    zpravaChybi: string;
+    zpravaLimit: string;
+  }
+) {
+  const account = await ctx.context.internalAdapter.findCredentialAccount(userId);
+  if (moznosti.pouzeKdyzMaHeslo && !account?.password) return;
+  const body = ctx.body as { currentPassword?: unknown; password?: unknown } | undefined;
+  const password =
+    typeof body?.currentPassword === "string"
+      ? body.currentPassword
+      : typeof body?.password === "string" && moznosti.pouzeKdyzMaHeslo
+        ? body.password
+        : "";
+  if (!password || password.length > ctx.context.password.config.maxPasswordLength) {
+    throw new APIError("BAD_REQUEST", { code: "CURRENT_PASSWORD_REQUIRED", message: moznosti.zpravaChybi });
+  }
+  if (!povolit(`${moznosti.limitKlic}:${userId}`, moznosti.limit)) {
+    throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: moznosti.zpravaLimit });
+  }
+  if (!account?.password || !(await ctx.context.password.verify({ hash: account.password, password }))) {
+    throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Současné heslo nesedí." });
+  }
 }
 
 /**
@@ -220,7 +252,7 @@ async function vynutDvoufazoveProOAuth(
   };
 }
 
-/** Jen pro lokální testy mimo produkci: přesměruje výměnu OAuth kódu Googlu na místní testovací server. */
+/** Jen pro lokální testy mimo produkci: přesměruje token i JWKS Googlu na místní testovací server. */
 const googleTestPlugin: BetterAuthPlugin = {
   id: "google-test-override",
   init(ctx) {
@@ -253,6 +285,16 @@ const googleTestPlugin: BetterAuthPlugin = {
         raw,
       };
     };
+    if (googleProvider.idToken && "jwks" in googleProvider.idToken) {
+      googleProvider.idToken.jwks = async (header) => {
+        const res = await fetch(`${googleOverride}/certs`, { redirect: "manual" });
+        if (!res.ok) throw new Error(`Certs fetch failed: ${res.status}`);
+        const data = (await res.json()) as { keys?: Array<Record<string, unknown> & { kid?: string }> };
+        const jwk = data.keys?.find((k) => !header.kid || k.kid === header.kid);
+        if (!jwk) throw new Error("JWK not found");
+        return createPublicKey({ key: jwk as unknown as CryptoJsonWebKey, format: "jwk" });
+      };
+    }
   },
 };
 
@@ -308,6 +350,9 @@ export const auth = betterAuth({
             disableDefaultScope: true,
             scope: ["openid", "email", "profile"],
             includeGrantedScopes: false,
+            // Z /login bez requestSignUp se nový účet nezaloží ani při otevřené registraci;
+            // se zavřenou registrací nejde nový účet založit vůbec.
+            disableImplicitSignUp: true,
             disableSignUp: !registraceOtevrena(),
             requireEmailVerification: true,
             ...(googleOverride ? { authorizationEndpoint: `${googleOverride}/auth` } : {}),
@@ -343,13 +388,18 @@ export const auth = betterAuth({
     onExistingUserSignUp: async ({ user }) => {
       await posliEmail(sablony.uzMateUcet(user.email, `${baseURL}/zapomenute-heslo`), { userId: user.id });
     },
-    // Po resetu odkazem: žádná vynucená změna hesla a žádost správci (pokud byla) je vyřízená.
+    // Po resetu odkazem: žádná vynucená změna hesla, žádost správci vyřízená a odpojený Google.
     onPasswordReset: async ({ user }) => {
       await zrusDuveruAVyzvy(user.id);
-      await db
-        .update(schema.user)
-        .set({ mustChangePassword: false, passwordResetRequestedAt: null, updatedAt: new Date() })
-        .where(eq(schema.user.id, user.id));
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(schema.account)
+          .where(and(eq(schema.account.userId, user.id), eq(schema.account.providerId, "google")));
+        await tx
+          .update(schema.user)
+          .set({ mustChangePassword: false, passwordResetRequestedAt: null, updatedAt: new Date() })
+          .where(eq(schema.user.id, user.id));
+      });
     },
   },
   emailVerification: {
@@ -465,16 +515,47 @@ export const auth = betterAuth({
       if (ctx.path === "/change-email") {
         const session = await relacePozadavku(ctx.headers);
         if (!session) throw new APIError("UNAUTHORIZED");
-        const password = ctx.body?.currentPassword;
-        if (typeof password !== "string" || !password || password.length > ctx.context.password.config.maxPasswordLength) {
-          throw new APIError("BAD_REQUEST", { code: "CURRENT_PASSWORD_REQUIRED", message: "Pro změnu e-mailu zadejte současné heslo." });
+        await overSoucasneHeslo(ctx, session.user.id, {
+          limitKlic: "zmenaEmailu",
+          limit: LIMITY.zmenaEmailu,
+          zpravaChybi: "Pro změnu e-mailu zadejte současné heslo.",
+          zpravaLimit: "Příliš mnoho změn e-mailu, zkuste to zítra.",
+        });
+      }
+      // Připojení Googlu u účtu s heslem vyžaduje současné heslo; u účtu bez hesla se heslo nežádá.
+      if (ctx.path === "/link-social") {
+        const session = await relacePozadavku(ctx.headers);
+        if (!session) throw new APIError("UNAUTHORIZED");
+        await overSoucasneHeslo(ctx, session.user.id, {
+          pouzeKdyzMaHeslo: true,
+          limitKlic: "hesloPripojeni",
+          limit: LIMITY.smazaniUctu,
+          zpravaChybi: "Pro připojení Googlu zadejte současné heslo.",
+          zpravaLimit: "Příliš mnoho pokusů. Zkuste to prosím za 15 minut.",
+        });
+      }
+      // Zahájení přihlášení/registrace přes Google:
+      // 1) S běžící relací a heslem vyžaduje současné heslo stejně jako /link-social.
+      // 2) Nový účet (`requestSignUp === true`) smí vzniknout jen se souhlasem (`souhlas === true`).
+      if (ctx.path === "/sign-in/social") {
+        const session = await relacePozadavku(ctx.headers);
+        if (session) {
+          await overSoucasneHeslo(ctx, session.user.id, {
+            pouzeKdyzMaHeslo: true,
+            limitKlic: "hesloPripojeni",
+            limit: LIMITY.smazaniUctu,
+            zpravaChybi: "Pro tuto akci zadejte současné heslo.",
+            zpravaLimit: "Příliš mnoho pokusů. Zkuste to prosím za 15 minut.",
+          });
         }
-        if (!povolit(`zmenaEmailu:${session.user.id}`, LIMITY.zmenaEmailu)) {
-          throw new APIError("TOO_MANY_REQUESTS", { code: "LIMIT", message: "Příliš mnoho změn e-mailu, zkuste to zítra." });
-        }
-        const account = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
-        if (!account?.password || !(await ctx.context.password.verify({ hash: account.password, password }))) {
-          throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Současné heslo nesedí." });
+        const body = (ctx.body ?? {}) as { requestSignUp?: unknown; souhlas?: unknown };
+        if (body.requestSignUp === true) {
+          if (body.souhlas !== true) {
+            throw new APIError("BAD_REQUEST", { code: "SOUHLAS_CHYBI", message: "Je potřeba souhlasit s podmínkami." });
+          }
+          await addOAuthServerContext({ souhlas: true });
+        } else if (body.requestSignUp !== undefined && body.requestSignUp !== false) {
+          return { context: { body: { ...ctx.body, requestSignUp: false } } };
         }
       }
       // Odpojení účtu: heslo se tímto endpointem nikdy neodebírá a poslední způsob přihlášení nejde odpojit.
@@ -585,14 +666,34 @@ export const auth = betterAuth({
     },
     user: {
       create: {
-        // Účet z registrace i z Googlu: čas souhlasu (D6 sloupec) a jméno pro zobrazení (účet nemá uživatelské jméno;
-        // autor receptu a člen skupiny se ukazuje podle display_username).
+        // Účet z registrace i z Googlu: čas souhlasu (D6 sloupec) jen po potvrzeném souhlasu s podmínkami,
+        // jméno pro zobrazení (účet nemá uživatelské jméno; autor receptu a člen skupiny se ukazuje podle display_username).
         before: async (data, context) => {
           if (context?.path === "/sign-up/email") {
             const jmeno = typeof data.name === "string" ? data.name.trim() : "";
             return { data: { termsAcceptedAt: new Date(), ...(jmeno ? { displayUsername: jmeno } : {}) } };
           }
           if (context?.path === "/callback/:id" || context?.path === "/sign-in/social") {
+            if (context.path === "/callback/:id") {
+              const oauthState = (await getOAuthState()) as {
+                requestSignUp?: unknown;
+                serverContext?: { souhlas?: unknown };
+              } | null;
+              if (oauthState?.requestSignUp !== true || oauthState?.serverContext?.souhlas !== true) {
+                throw new APIError("BAD_REQUEST", {
+                  code: "SOUHLAS_CHYBI",
+                  message: "Pro založení nového účtu je potřeba souhlasit s podmínkami na stránce registrace.",
+                });
+              }
+            } else {
+              const body = context.body as { requestSignUp?: unknown; souhlas?: unknown } | undefined;
+              if (body?.requestSignUp !== true || body?.souhlas !== true) {
+                throw new APIError("BAD_REQUEST", {
+                  code: "SOUHLAS_CHYBI",
+                  message: "Pro založení nového účtu je potřeba souhlasit s podmínkami na stránce registrace.",
+                });
+              }
+            }
             if (!data.emailVerified) {
               throw new APIError("FORBIDDEN", { code: "EMAIL_NOT_VERIFIED", message: "E-mail u Googlu není ověřený." });
             }

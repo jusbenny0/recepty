@@ -121,7 +121,7 @@ export function resetHesla(to: string, odkaz: string): EmailZprava {
     nadpis: "Nastavte si nové heslo",
     uvod: [
       "Někdo (nejspíš vy) požádal o nové heslo k vašemu účtu v Receptáři.",
-      "Na odkazu si zvolíte nové heslo. Dosavadní heslo platí, dokud ho nezměníte.",
+      "Na odkazu si zvolíte nové heslo. Dosavadní heslo platí, dokud ho nezměníte. Případně připojený účet Google se po obnovení hesla odpojí — znovu si ho připojíte v Nastavení.",
     ],
     tlacitko: "Nastavit nové heslo",
     odkaz,

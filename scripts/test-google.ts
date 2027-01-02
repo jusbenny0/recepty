@@ -122,7 +122,22 @@ interface Persona {
 }
 
 async function startGoogleStub(personas: Map<string, Persona>) {
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const publicJwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
+  const makeIdToken = (p: Persona) =>
+    new SignJWT({
+      sub: p.sub,
+      email: p.email,
+      email_verified: p.email_verified,
+      name: p.name,
+      ...(p.picture ? { picture: p.picture } : {}),
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setIssuer("https://accounts.google.com")
+      .setAudience(CLIENT_ID)
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(privateKey);
   const pngOk = await sharp({ create: { width: 120, height: 120, channels: 3, background: "#9c3b22" } }).png().toBuffer();
   const seenTokensRequests: string[] = [];
 
@@ -141,19 +156,7 @@ async function startGoogleStub(personas: Map<string, Persona>) {
         rs.end(JSON.stringify({ error: "invalid_grant" }));
         return;
       }
-      const idToken = await new SignJWT({
-        sub: p.sub,
-        email: p.email,
-        email_verified: p.email_verified,
-        name: p.name,
-        ...(p.picture ? { picture: p.picture } : {}),
-      })
-        .setProtectedHeader({ alg: "RS256", kid: "test-key" })
-        .setIssuer("https://accounts.google.com")
-        .setAudience(CLIENT_ID)
-        .setIssuedAt()
-        .setExpirationTime("5m")
-        .sign(privateKey);
+      const idToken = await makeIdToken(p);
       rs.writeHead(200, { "Content-Type": "application/json" });
       rs.end(
         JSON.stringify({
@@ -165,6 +168,11 @@ async function startGoogleStub(personas: Map<string, Persona>) {
           id_token: idToken,
         })
       );
+      return;
+    }
+    if (rq.method === "GET" && url.pathname === "/certs") {
+      rs.writeHead(200, { "Content-Type": "application/json" });
+      rs.end(JSON.stringify({ keys: [publicJwk] }));
       return;
     }
     if (url.pathname === "/photo/ok.png") {
@@ -197,15 +205,28 @@ async function startGoogleStub(personas: Map<string, Persona>) {
   });
 
   await new Promise<void>((res) => server.listen(STUB_PORT, "127.0.0.1", () => res()));
-  return { server, seenTokensRequests };
+  return { server, seenTokensRequests, makeIdToken };
 }
 
-async function oauthSignIn(code: string, opts: { callbackURL?: string; errorCallbackURL?: string; cookie?: string } = {}) {
+async function oauthSignIn(
+  code: string,
+  opts: {
+    callbackURL?: string;
+    errorCallbackURL?: string;
+    cookie?: string;
+    requestSignUp?: boolean;
+    souhlas?: boolean;
+    currentPassword?: string;
+  } = {}
+) {
   const start = await req("POST", "/api/auth/sign-in/social", {
     body: {
       provider: "google",
       callbackURL: opts.callbackURL ?? "/recepty",
       errorCallbackURL: opts.errorCallbackURL ?? "/login",
+      ...(opts.requestSignUp !== undefined ? { requestSignUp: opts.requestSignUp } : {}),
+      ...(opts.souhlas !== undefined ? { souhlas: opts.souhlas } : {}),
+      ...(opts.currentPassword !== undefined ? { currentPassword: opts.currentPassword } : {}),
     },
     headers: { Origin: BASE, ...(opts.cookie ? { Cookie: opts.cookie } : {}) },
   });
@@ -221,12 +242,13 @@ async function oauthSignIn(code: string, opts: { callbackURL?: string; errorCall
   return { start, authUrl, cb, cookies };
 }
 
-async function oauthLink(code: string, userCookie: string) {
+async function oauthLink(code: string, userCookie: string, currentPassword?: string) {
   const start = await req("POST", "/api/auth/link-social", {
     body: {
       provider: "google",
       callbackURL: "/nastaveni/zabezpeceni?google=pripojeno",
       errorCallbackURL: "/nastaveni/zabezpeceni",
+      ...(currentPassword !== undefined ? { currentPassword } : {}),
     },
     headers: { Origin: BASE, Cookie: userCookie },
   });
@@ -338,6 +360,21 @@ async function testOtevreno() {
     const reg = await req("GET", "/registrace");
     check("/registrace otevřená má tlačítko Pokračovat přes Google", reg.status === 200 && reg.text.includes("Pokračovat přes Google"));
 
+    // 0. Nový účet z /login (bez souhlasu / requestSignUp) nesmí projít ani při otevřené registraci
+    const emailZLog = `${PFX}zlog@example.test`;
+    personas.set("zlog", { sub: `sub-zlog-${RUN}`, email: emailZLog, email_verified: true, name: "Z Loginu" });
+    const rZLog = await oauthSignIn("zlog");
+    check("0) nový účet z /login odmítnut (signup_disabled)", rZLog.cb.status === 302 && (rZLog.cb.headers.get("location") ?? "").includes("error=signup_disabled") && !hasSessionCookie(rZLog.cb.headers));
+    eq("0) z /login účet nevznikl", Number((await pool.query(`SELECT count(*) AS n FROM "user" WHERE email = $1`, [emailZLog])).rows[0].n), 0);
+    const loginErr = await req("GET", "/login?error=signup_disabled");
+    check("0) /login?error=signup_disabled odkazuje na /registrace", loginErr.status === 200 && loginErr.text.includes('href="/registrace"'));
+
+    const bezSouhlasu = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", callbackURL: "/recepty", requestSignUp: true },
+      headers: { Origin: BASE },
+    });
+    eq("0) /sign-in/social s requestSignUp bez souhlasu → 400 SOUHLAS_CHYBI", [bezSouhlasu.status, bezSouhlasu.json?.code], [400, "SOUHLAS_CHYBI"]);
+
     // 1. Nový účet + stažení profilovky + žádné uložené tokeny + fungování bez username + export + odpojení posledního + smazání
     const email1 = `${PFX}novy1@example.test`;
     personas.set("novy1", {
@@ -347,7 +384,7 @@ async function testOtevreno() {
       name: "Marie Nová@evil.cz",
       picture: `${STUB_BASE}/photo/ok.png`,
     });
-    const r1 = await oauthSignIn("novy1");
+    const r1 = await oauthSignIn("novy1", { requestSignUp: true, souhlas: true, errorCallbackURL: "/registrace" });
     check("1) nový účet přes Google přihlášen", r1.cb.status === 302 && r1.cb.headers.get("location") === "/recepty" && hasSessionCookie(r1.cb.headers));
     const u1 = (await pool.query<{ id: string; name: string; username: string | null; display_username: string | null; email_verified: boolean; terms: boolean }>(
       `SELECT id, name, username, display_username, email_verified, terms_accepted_at IS NOT NULL AS terms FROM "user" WHERE email = $1`,
@@ -419,7 +456,7 @@ async function testOtevreno() {
     // Smazání účtu bez hesla (nový Google-only účet)
     const emailDel = `${PFX}del@example.test`;
     personas.set("del", { sub: `sub-del-${RUN}`, email: emailDel, email_verified: true, name: "Ke Smazání" });
-    const rDel = await oauthSignIn("del");
+    const rDel = await oauthSignIn("del", { requestSignUp: true, souhlas: true, errorCallbackURL: "/registrace" });
     const delWrong = await req("POST", "/api/ucet/smazat", {
       body: { potvrzeni: "spatne" },
       headers: { Cookie: rDel.cookies, Origin: BASE },
@@ -475,9 +512,76 @@ async function testOtevreno() {
     const localAcc = await createLocalUser("local", `${PFX}local@recepty.local`, true);
     const localCk = await signInLocal(localAcc.username, localAcc.password);
     personas.set("link_local", { sub: `sub-link-local-${RUN}`, email: `${PFX}jiny@example.test`, email_verified: true, name: "Local Linked" });
-    const linked = await oauthLink("link_local", localCk);
+    const linked = await oauthLink("link_local", localCk, localAcc.password);
     check("připojení Googlu po přihlášení v Nastavení funguje", linked.cb.status === 302 && (linked.cb.headers.get("location") ?? "").includes("google=pripojeno"));
     eq("Google připojen k lokálnímu účtu", Number((await pool.query(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [localAcc.id])).rows[0].n), 1);
+
+    // 3b. Připojení Googlu u účtu s heslem vyžaduje současné heslo na serveru (/link-social i /sign-in/social)
+    const pwUser = await createLocalUser("pwlink", `${PFX}pwlink@example.test`, true);
+    const pwCk = await signInLocal(pwUser.username, pwUser.password);
+    const linkNoPw = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni" },
+      headers: { Origin: BASE, Cookie: pwCk },
+    });
+    eq("3b) /link-social bez hesla → 400", linkNoPw.status, 400);
+    const linkBadPw = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni", currentPassword: "SpatneHeslo123" },
+      headers: { Origin: BASE, Cookie: pwCk },
+    });
+    eq("3b) /link-social se špatným heslem → 400", linkBadPw.status, 400);
+    const socialNoPw = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", callbackURL: "/recepty" },
+      headers: { Origin: BASE, Cookie: pwCk },
+    });
+    eq("3b) /sign-in/social s aktivní relací bez hesla → 400", socialNoPw.status, 400);
+    const socialBadPw = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", callbackURL: "/recepty", currentPassword: "SpatneHeslo123" },
+      headers: { Origin: BASE, Cookie: pwCk },
+    });
+    eq("3b) /sign-in/social s aktivní relací se špatným heslem → 400", socialBadPw.status, 400);
+
+    // Připojení Googlu u účtu bez hesla heslo nevyžaduje
+    const bezHeslaEmail = `${PFX}nopwlink@example.test`;
+    personas.set("nopw_u", { sub: `sub-nopw-${RUN}`, email: bezHeslaEmail, email_verified: true, name: "Bez Hesla" });
+    const rNoPw = await oauthSignIn("nopw_u", { requestSignUp: true, souhlas: true, errorCallbackURL: "/registrace" });
+    const linkBezHesla = await req("POST", "/api/auth/link-social", {
+      body: { provider: "google", callbackURL: "/nastaveni/zabezpeceni" },
+      headers: { Origin: BASE, Cookie: rNoPw.cookies },
+    });
+    eq("3b) /link-social u účtu bez hesla projde (200)", linkBezHesla.status, 200);
+
+    // 3c. Reset hesla (správcem i e-mailem) odpojí připojený Google
+    const { applyTemporaryPassword } = await import("../src/lib/password-reset");
+    const resetAdminUser = await createLocalUser("rstadm", `${PFX}rstadm@example.test`, true);
+    const resetAdminCk = await signInLocal(resetAdminUser.username, resetAdminUser.password);
+    personas.set("rstadm_g", { sub: `sub-rstadm-${RUN}`, email: resetAdminUser.email, email_verified: true, name: "Reset Admin" });
+    await oauthLink("rstadm_g", resetAdminCk, resetAdminUser.password);
+    eq("3c) Google před resetem správcem připojen", Number((await pool.query(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [resetAdminUser.id])).rows[0].n), 1);
+    await applyTemporaryPassword(resetAdminUser.id, await hashPassword("DocasneHeslo123"));
+    eq("3c) po resetu správcem je Google odpojen", Number((await pool.query(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [resetAdminUser.id])).rows[0].n), 0);
+
+    const resetMailUser = await createLocalUser("rstmail", `${PFX}rstmail@example.test`, true);
+    const resetMailCk = await signInLocal(resetMailUser.username, resetMailUser.password);
+    personas.set("rstmail_g", { sub: `sub-rstmail-${RUN}`, email: `${PFX}rstmail_g@example.test`, email_verified: true, name: "Reset Mail" });
+    await oauthLink("rstmail_g", resetMailCk, resetMailUser.password);
+    eq("3c) Google před resetem e-mailem připojen", Number((await pool.query(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [resetMailUser.id])).rows[0].n), 1);
+    await req("POST", "/api/auth/request-password-reset", {
+      body: { email: resetMailUser.email, redirectTo: "/reset-hesla" },
+      headers: { Origin: BASE },
+    });
+    const resetTokRow = (await pool.query<{ identifier: string }>(
+      `SELECT identifier FROM verification WHERE value = $1 AND identifier LIKE 'reset-password:%' ORDER BY created_at DESC LIMIT 1`,
+      [resetMailUser.id]
+    )).rows[0];
+    const resetTok = resetTokRow.identifier.slice("reset-password:".length);
+    const resetResp = await req("POST", "/api/auth/reset-password", {
+      body: { token: resetTok, newPassword: "NoveHesloPoResetu123" },
+      headers: { Origin: BASE },
+    });
+    eq("3c) reset hesla e-mailem → 200", resetResp.status, 200);
+    eq("3c) po resetu e-mailem je Google odpojen", Number((await pool.query(`SELECT count(*) AS n FROM account WHERE user_id = $1 AND provider_id = 'google'`, [resetMailUser.id])).rows[0].n), 0);
+    const odpojenyLogin = await oauthSignIn("rstmail_g");
+    check("3c) odpojený Google se po resetu e-mailem nepřihlásí (jiný e-mail)", odpojenyLogin.cb.status === 302 && !hasSessionCookie(odpojenyLogin.cb.headers));
 
     // 4. Google e-mail není ověřený (email_verified: false)
     const existOv = await createLocalUser("ov_gfalse", `${PFX}ov_gfalse@example.test`, true);
@@ -533,6 +637,25 @@ async function testOtevreno() {
     const r2faTrusted = await oauthSignIn("g2fa", { cookie: trustCookieOnly });
     check("2FA účet: důvěryhodné zařízení přes Google projde rovnou", r2faTrusted.cb.status === 302 && r2faTrusted.cb.headers.get("location") === "/recepty" && hasSessionCookie(r2faTrusted.cb.headers));
 
+    // 5b. Přihlášení přes platný ID token (/sign-in/social s idToken) u účtu s 2FA
+    const predIdTokRelaci = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM session WHERE user_id = $1`, [u2fa.id])).rows[0].n);
+    const validIdToken = await stub.makeIdToken(personas.get("g2fa")!);
+    const rIdTok = await req("POST", "/api/auth/sign-in/social", {
+      body: { provider: "google", idToken: { token: validIdToken } },
+      headers: { Origin: BASE },
+    });
+    eq("5b) ID token + 2FA → 200 s twoFactorRedirect", [rIdTok.status, rIdTok.json?.twoFactorRedirect], [200, true]);
+    check("5b) ID token + 2FA: bez tokenu, bez uživatele, bez session cookie i bez set-auth-token", !rIdTok.json?.token && !rIdTok.json?.user && !hasSessionCookie(rIdTok.headers) && !rIdTok.headers.get("set-auth-token"));
+    const poIdTokRelaci = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM session WHERE user_id = $1`, [u2fa.id])).rows[0].n);
+    eq("5b) ID token + 2FA: nevznikla žádná relace v DB", poIdTokRelaci, predIdTokRelaci);
+    const ckIdTok2fa = mergeCookies("", rIdTok.headers.getSetCookie());
+    eq("5b) ID token + 2FA: /api/recipes bez kódu → 401", (await req("GET", "/api/recipes", { headers: { Cookie: ckIdTok2fa } })).status, 401);
+    const verIdTok2fa = await req("POST", "/api/auth/two-factor/verify-totp", {
+      body: { code: await otp.totp() },
+      headers: { Cookie: ckIdTok2fa, Origin: BASE },
+    });
+    eq("5b) ID token + 2FA: po TOTP kódu → 200 + platná relace", [verIdTok2fa.status, hasSessionCookie(verIdTok2fa.headers)], [200, true]);
+
     // 6. Nedostupná / přesměrovaná / špatná / zakázaná fotka přihlášení nezablokuje
     for (const [klic, picUrl] of [
       ["404", `${STUB_BASE}/photo/404.png`],
@@ -543,7 +666,7 @@ async function testOtevreno() {
     ] as const) {
       const em = `${PFX}foto_${klic}@example.test`;
       personas.set(`f_${klic}`, { sub: `sub-f-${klic}-${RUN}`, email: em, email_verified: true, name: `Foto ${klic}`, picture: picUrl });
-      const rf = await oauthSignIn(`f_${klic}`);
+      const rf = await oauthSignIn(`f_${klic}`, { requestSignUp: true, souhlas: true, errorCallbackURL: "/registrace" });
       check(`nedostupná/neplatná fotka (${klic}) nezablokuje přihlášení`, rf.cb.status === 302 && rf.cb.headers.get("location") === "/recepty" && hasSessionCookie(rf.cb.headers));
       eq(`fotka (${klic}) se neuložila (404)`, (await req("GET", "/api/nastaveni/fotka", { headers: { Cookie: rf.cookies } })).status, 404);
     }

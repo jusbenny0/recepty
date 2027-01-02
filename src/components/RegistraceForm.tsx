@@ -46,7 +46,7 @@ export function RegistraceForm({
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(() => chybaZGooglu(sp.get("error")));
+  const [error, setError] = useState<string | null>(() => chybaZGooglu(sp.get("error"), { registrace: true }));
   const [odeslano, setOdeslano] = useState<string | null>(null);
 
   const odeslat = async (e: React.FormEvent) => {
@@ -211,6 +211,8 @@ export function RegistraceForm({
                 <GoogleTlacitko
                   callbackURL="/recepty"
                   errorCallbackURL="/registrace"
+                  requestSignUp
+                  souhlas={souhlas}
                   disabled={loading}
                   predOdeslanim={() => {
                     setError(null);

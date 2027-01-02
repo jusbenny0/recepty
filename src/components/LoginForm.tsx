@@ -39,7 +39,8 @@ export function LoginForm({
 
   const [druhyKrok, setDruhyKrok] = useState(() => sp.get("dvoufazove") === "1");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(() => chybaZGooglu(sp.get("error")));
+  const chybaKod = sp.get("error");
+  const [error, setError] = useState<string | null>(() => chybaZGooglu(chybaKod, { registrace }));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [chceCaptchu, setChceCaptchu] = useState(false);
@@ -214,6 +215,14 @@ export function LoginForm({
           {error && (
             <p className="text-base text-danger" role="alert">
               {error}
+              {registrace && chybaKod === "signup_disabled" && (
+                <>
+                  {" "}
+                  <Link href="/registrace" className="font-semibold text-green underline underline-offset-4">
+                    Přejít na registraci
+                  </Link>
+                </>
+              )}
             </p>
           )}
 

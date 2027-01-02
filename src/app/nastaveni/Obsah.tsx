@@ -31,6 +31,7 @@ export async function Zabezpeceni({ id, aktualni, email, overeno, faktor, maHesl
       <GoogleUcet
         pripojeno={Boolean(googleAccount)}
         accountId={googleAccount?.id ?? null}
+        maHeslo={maHeslo}
         muzeOdpojit={maHeslo}
         zapnuto={googleZapnuty()}
         uspech={googleStatus === "pripojeno"}

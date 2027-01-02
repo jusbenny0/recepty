@@ -57,7 +57,7 @@ export function ResetHeslaForm({ token }: { token: string }) {
       <div className="space-y-6">
         <div className="flex items-start gap-3 rounded-sm border border-rule bg-paper p-4" role="status">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green" />
-          <p className="text-base text-ink">Heslo je změněné. Přihlaste se prosím novým heslem.</p>
+          <p className="text-base text-ink">Heslo je změněné. Přihlaste se prosím novým heslem. Pokud jste měli připojený Google, z bezpečnostních důvodů se odpojil — znovu ho připojíte v Nastavení.</p>
         </div>
         <Link href="/login" className={buttonVariants({ className: "w-full" })}>
           Přejít na přihlášení
