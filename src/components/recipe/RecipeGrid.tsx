@@ -150,6 +150,12 @@ export function RecipeGrid({ timerSound = true, initialRecipes, currentUserId, h
     return Array.from(set).sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), "cs"));
   }, [recipeTagKeys]);
 
+  // Obnovený štítek mohl mezitím zaniknout (přejmenování, smazání, sloučení): jinak by přehled zůstal prázdný.
+  // Recepty přicházejí v props už ze serveru, takže se tu filtr neshodí před jejich načtením.
+  useEffect(() => {
+    if (selectedTag && !allTags.includes(selectedTag)) setSelectedTag(null);
+  }, [selectedTag, allTags, setSelectedTag]);
+
   // Oblíbené recepty (pro horizontální řadu nad mřížkou) — bez ohledu na aktivní filtry
   const favoriteRecipes = useMemo(() => {
     return recipes

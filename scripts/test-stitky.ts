@@ -4,6 +4,9 @@
  *
  *   npx tsx scripts/test-stitky.ts
  */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Tile, type Choice } from "../src/app/stitky/RecipeSelection";
 import { sharingNotice, tagKey, tagKeys, tagLabel } from "../src/lib/tag-labels";
 import { normalizeTags } from "../src/lib/recipe-input";
 import { placeholderLabel } from "../src/lib/placeholder-photo";
@@ -87,6 +90,13 @@ eq(normalizeTags(["Pečení", "sladke", "peceni", "Vánoce"]), ["peceni", "sladk
 // ── zástupná fotka podle klíče ──
 eq(placeholderLabel(["Polivka"]), "RECEPTÁŘ · POLÉVKA", "zástupná fotka pozná polivka");
 eq(placeholderLabel(["Oběd"]), "RECEPTÁŘ · OBĚD", "zástupná fotka pozná Oběd");
+
+// ── fotka v dlaždici štítku jde přímo z /api/photos (přes /_next/image vrací 400) ──
+const dlazdice = renderToStaticMarkup(createElement(Tile, {
+  recipe: { id: 1, title: "Guláš", photo_key: "a.webp", photo_placeholder: false, eligible: true } as Choice,
+  onClick: () => {},
+}));
+eq(dlazdice.match(/<img[^>]* src="([^"]*)"/)?.[1], "/api/photos/a.webp?thumb=1", "fotka dlaždice bez optimalizace Nextu");
 
 console.log(chyby === 0 ? "\nVšechny testy štítků prošly." : `\n${chyby} chyb.`);
 process.exit(chyby === 0 ? 0 : 1);
