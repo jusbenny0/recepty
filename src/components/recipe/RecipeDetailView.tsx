@@ -145,6 +145,8 @@ function subscribeDesktop(notify: () => void) {
   return () => media.removeEventListener("change", notify);
 }
 
+const noopSubscribe = () => () => {};
+
 export function RecipeDetailView({
   keepAwake = true,
   timerSound = true,
@@ -213,22 +215,25 @@ export function RecipeDetailView({
   const variationKey = selectedVariation ? String(selectedVariation.id) : "base";
 
   // Odškrtané kroky postupu v běžném zobrazení receptu (mimo režim vaření).
-  // Při změně variace se stav načte přes "adjust state during render" (bez efektu).
+  // Úložiště načteme po hydrataci a při změně receptu nebo variace.
+  const canLoadDetailSteps = React.useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  );
   const detailStepsKey = `${recipe.id}_${variationKey}`;
-  const [detailStepsState, setDetailStepsState] = useState<{ key: string; done: Set<number> }>({
-    key: detailStepsKey,
+  const [detailStepsState, setDetailStepsState] = useState<{ key: string | null; done: Set<number> }>({
+    key: null,
     done: new Set<number>(),
   });
-  if (detailStepsState.key !== detailStepsKey) {
+  if (canLoadDetailSteps && detailStepsState.key !== detailStepsKey) {
     let done = new Set<number>();
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem(`recepty_detail_${detailStepsKey}_steps_done`);
-        const parsed = stored ? JSON.parse(stored) : [];
-        done = new Set(Array.isArray(parsed) ? parsed : []);
-      } catch {
-        done = new Set<number>();
-      }
+    try {
+      const stored = localStorage.getItem(`recepty_detail_${detailStepsKey}_steps_done`);
+      const parsed = stored ? JSON.parse(stored) : [];
+      if (Array.isArray(parsed)) done = new Set(parsed);
+    } catch {
+      // Nedostupné nebo neplatné úložiště znamená prázdný stav.
     }
     setDetailStepsState({ key: detailStepsKey, done });
   }
