@@ -30,6 +30,11 @@ eq(stejnaSurovina("mléko", "mlékárna"), false, "jiné slovo se stejným zač�
 
 // ── přepínání ──
 eq(prepniDoma("máslo", []), ["máslo"], "zaškrtnutí přidá název");
+eq(jeDoma("7UP", ["7UP"]), true, "stejný neprázdný název bez klíčů je doma");
+eq(prepniDoma("7UP", []), ["7UP"], "zaškrtnutí názvu bez klíčů přidá název");
+eq(prepniDoma("7UP", ["7UP"]), [], "další stisk odebere název bez klíčů");
+eq(prepniDoma("7up", ["7UP", "7UP"]), [], "odškrtnutí odstraní i staré duplicity názvu bez klíčů");
+eq(jeDoma("7UP Zero", ["7UP"]), false, "rozdílné názvy bez klíčů se nespojí");
 eq(prepniDoma("Máslo", ["máslo", "cukr"]), ["cukr"], "odškrtnutí odebere stejnou surovinu v jiném tvaru");
 eq(jeDoma("smetana ke šlehání", ["smetana"]), false, "„smetana ke šlehání“ má víc klíčů než „smetana“");
 
