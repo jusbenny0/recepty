@@ -71,7 +71,7 @@ export function SidebarDrawer({ open, onClose, recipes }: SidebarDrawerProps) {
       }
       if (e.key === "Tab") {
         const focusables = document.querySelectorAll<HTMLElement>(
-          "aside[role=dialog] a[href], aside[role=dialog] button, aside[role=dialog] input"
+          "aside[role=dialog] :is(a[href], button:enabled, input:enabled)"
         );
         if (!focusables.length) return;
         const first = focusables[0];
