@@ -58,6 +58,7 @@ import {
   startTimer,
   useTimersForRecipe,
   getRemainingMs,
+  findStepTimer,
   formatRemaining,
   type TimerRecord,
 } from "@/lib/timers-store";
@@ -848,9 +849,7 @@ export function RecipeDetailView({
                               sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
                               label={`Krok ${idx + 1} · ${d.label}`}
                               seconds={d.seconds}
-                              timer={recipeTimers.find(
-                                (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
-                              )}
+                              timer={findStepTimer(recipeTimers, `step-${variationKey}-${idx}-${dIdx}`)}
                               large
                             />
                           ))}
@@ -1269,9 +1268,7 @@ export function RecipeDetailView({
                                   sourceKey={`step-${variationKey}-${idx}-${dIdx}`}
                                   label={`Krok ${idx + 1} · ${d.label}`}
                                   seconds={d.seconds}
-                                  timer={recipeTimers.find(
-                                    (t) => t.sourceKey === `step-${variationKey}-${idx}-${dIdx}`
-                                  )}
+                                  timer={findStepTimer(recipeTimers, `step-${variationKey}-${idx}-${dIdx}`)}
                                 />
                               ))}
                             </div>

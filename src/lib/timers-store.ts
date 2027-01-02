@@ -31,6 +31,11 @@ export interface TimerRecord {
   sourceKey?: string;
 }
 
+/** Timer displayed beside a recipe step, excluding completed timers awaiting acknowledgement. */
+export function findStepTimer(timers: TimerRecord[], sourceKey: string): TimerRecord | undefined {
+  return timers.find((timer) => timer.sourceKey === sourceKey && !timer.doneAck);
+}
+
 type Listener = () => void;
 
 let timers: TimerRecord[] = [];
