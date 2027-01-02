@@ -102,7 +102,7 @@ export function Tile({ recipe, selected, onClick }: {recipe: Choice; selected?: 
   const content = <>
     <div className="relative aspect-[4/3] w-full">
       {recipe.photo_placeholder ? <PhotoPlaceholder className="absolute inset-0"/> :
-        <Image src={getPhotoUrl(recipe.photo_key, {thumb:true})} fill sizes="(max-width:640px) 46vw, 240px" alt="" className="object-cover"/>}
+        <Image src={getPhotoUrl(recipe.photo_key, {thumb:true})} fill sizes="(max-width:640px) 46vw, 240px" alt="" className="object-cover" unoptimized/>}
       {selected !== undefined && <span aria-hidden className={cn("absolute top-2 right-2 grid size-7 place-items-center rounded-sm border",
         selected ? "border-green bg-green text-white" : "border-line bg-wash")}>{selected && <Check size={20}/>}</span>}
     </div>

@@ -137,6 +137,23 @@ try {
     assert.deepEqual(calls, width === 800 ? [["1", block]] : [["1", block], ["0", block]]);
     console.log("OK " + width + " px: zachovaný posun při změně kroku");
   }
+  // Uložený filtr štítku v přehledu: zaniklý štítek se zruší, platný přežije obnovení stránky.
+  const cards = `document.querySelectorAll('a[aria-label^="Otevřít recept"]').length`;
+  const storedTag = `JSON.parse(sessionStorage.getItem("recepty_list_filters"))?.selectedTag`;
+  const reloadWithTag = async (tag) => {
+    await evaluate(`sessionStorage.setItem("recepty_list_filters", JSON.stringify({searchQuery: "", selectedTag: "${tag}", onlyFavorites: false}))`);
+    await call("Page.reload");
+  };
+  await call("Page.navigate", {url: url + "/prehled"});
+  await until(() => evaluate(`location.pathname.endsWith("/prehled") && ${storedTag} === null`), "Přehled nenaběhl", 30000);
+  await reloadWithTag("smazany");
+  await until(() => evaluate(`${storedTag} === null && ${cards} === 2`), "Zaniklý štítek zůstal jako filtr a přehled je prázdný");
+  console.log("OK zaniklý štítek ve filtru se zruší");
+  await reloadWithTag("vanoce");
+  await until(() => evaluate(`${cards} === 1`), "Platný štítek se po obnovení stránky neobnovil");
+  await pause(200);
+  assert(await evaluate(`${storedTag} === "vanoce" && ${cards} === 1`), "Platný filtr se po obnovení stránky zrušil");
+  console.log("OK platný štítek ve filtru zůstane");
   if (failures.length) process.exitCode = 1;
 } finally {
   await stopBrowser();

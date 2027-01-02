@@ -45,6 +45,9 @@ git ls-files -z -- src public package.json package-lock.json tsconfig.json next.
   tar --null --no-recursion -T - -cf - | tar -xf - -C "$tmp/app"
 ln -s -- "$repo/node_modules" "$tmp/app/node_modules"
 cd "$tmp/app"
+# Strict Mode v next dev spouští efekty dvakrát a uložený filtr přehledu se přepíše dřív, než se obnoví
+# (produkční build to nedělá).
+sed -i 's/^const nextConfig: NextConfig = {$/&\n  reactStrictMode: false,/' next.config.ts
 fixture="test-navigace-$$"
 route="src/app/s/$fixture"
 mkdir "$route"
@@ -77,6 +80,20 @@ export default function Page() {
     <SidebarDrawer open={drawer} onClose={() => setDrawer(false)} recipes={[{ ...recipe, visibility: "private" }]} />
     <RecipeDetailView recipe={recipe} user={{ name: "Test" }} notes={[]} initialVariations={[]} initialVariationId={null} todayDecisionId={1} keepAwake={false} canEdit={false} />
   </>;
+}
+PAGE
+mkdir "$route/prehled"
+cat > "$route/prehled/page.tsx" <<'PAGE'
+"use client";
+
+import { RecipeGrid } from "@/components/recipe/RecipeGrid";
+
+const recipes = ["Oběd", "vanoce"].map((tag, i) => (
+  { id: i + 1, title: "Recept " + tag, description: null, photo_key: "", photo_placeholder: true, tags: [tag] }
+));
+
+export default function Page() {
+  return <RecipeGrid initialRecipes={recipes} />;
 }
 PAGE
 cat > "$tmp/font.cjs" <<'FONT'
