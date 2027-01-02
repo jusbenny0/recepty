@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { Ingredient } from "@/db/schema";
 import { cn } from "@/lib/utils";
 import { jeNadpis, nazevNadpisu, pocetVeSkupine, surovinText } from "@/lib/ingredients";
+import { handleIngredientCheckboxKeyDown, isNestedIngredientControl } from "@/lib/ingredient-checkbox";
 
 interface IngredientsListProps {
   recipeId?: number;
@@ -149,9 +150,13 @@ export function IngredientsList({
           return (
             <li
               key={idx}
-              onClick={() => toggleCheck(idx)}
+              onClick={(event) => {
+                if (!isNestedIngredientControl(event.target, event.currentTarget)) toggleCheck(idx);
+              }}
+              onKeyDown={(event) => handleIngredientCheckboxKeyDown(event, () => toggleCheck(idx))}
               role="checkbox"
               aria-checked={isChecked}
+              tabIndex={0}
               className={cn(
                 "flex min-h-[44px] cursor-pointer select-none items-center gap-3.5 border-b border-rule py-3 last:border-0",
                 large && "min-h-[56px] py-4"

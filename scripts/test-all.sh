@@ -20,6 +20,7 @@ run "test-nastaveni-hodnoty" node --import tsx scripts/test-nastaveni-hodnoty.ts
 run "test-timers" node --import tsx scripts/test-timers.ts
 run "test-ingredients" npx tsx scripts/test-ingredients.ts
 run "test-suroviny-kroku" npx tsx scripts/test-suroviny-kroku.ts
+run "test-ingredients-keyboard" node --import tsx scripts/test-ingredients-keyboard.ts
 run "test-vazby-kroku" npx tsx scripts/test-vazby-kroku.ts
 run "test-nakup" npx tsx scripts/test-nakup.ts
 run "test-stitky" npx tsx scripts/test-stitky.ts
